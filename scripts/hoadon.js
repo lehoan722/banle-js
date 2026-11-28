@@ -420,6 +420,7 @@ function isAdminUser() {
 // HT: tat quyen tu chon gia/KM tren ca hai trang ban NV.
 const NV_BASIC_PRICE_ONLY = true;
 function nvBasicPriceOnly() { return NV_BASIC_PRICE_ONLY && isBanNvPage(); }
+window.__HT_NV_BASIC_PRICE_ONLY = nvBasicPriceOnly;
 function applyRoleLockToPriceFields() {
     const lock = nvBasicPriceOnly() || !isAdminUser();
     ['gia', 'khuyenmai', 'thanhtien', 'chietkhau', 'chiet_khau'].forEach((id) => {
@@ -617,6 +618,10 @@ async function prepareKmXaContext(spData, masp, gia, defaultKm) {
     if (!kmEl) return ctx;
 
     if (nvBasicPriceOnly()) {
+        // Metadata only: clear any stale interactive clearance state.
+        resetKmXaContext();
+        ctx.confirmed = true;
+        window.__KM_XA_CTX = ctx;
         // Giu snapshot luat xa, khong hien hau to va khong mo o KM.
         kmEl.value = formatMoneyVN(ctx.defaultKm);
         kmEl.readOnly = true;
@@ -1400,6 +1405,13 @@ async function xuLyMaSanPham(quanlysizetheogia, maspVal, size45, nhapNhanh, opti
             if (sizeEl) sizeEl.value = typedSize;
         }
     }
+    // Batch NV: size 0 is explicit, not a two-digit barcode suffix.
+    if (nvBasicPriceOnly() && options?.tknExactSize === "0") {
+        typedSize = "0";
+        baseCode = baseCode.replace(/_0$/, "");
+        document.getElementById("masp").value = baseCode;
+        document.getElementById("size").value = "0";
+    }
     // Chuẩn hoá kiểu "MASP(3)" → "MASP"
     maspVal = layMaspGoc(baseCode);
 
@@ -1597,13 +1609,17 @@ async function xuLyMaSanPham(quanlysizetheogia, maspVal, size45, nhapNhanh, opti
         const sizeChosen = String(typedSize).trim();
         const nhapSizeMode = document.getElementById("nhapsize")?.checked === true;
         const forceExactSize = options?.forceExactSize === true;
+        const tknBasicBatch = nvBasicPriceOnly() && options?.tknExactSize != null;
 
+        if (tknBasicBatch && requireManagedSizeNow && sizeChosen === "0") {
+            throw new Error("Sản phẩm bắt buộc quản lý size 38–46, không nhận size 0.");
+        }
         if (requireManagedSizeNow || forceExactSize) {
             // → Hàng QUẢN-SIZE: thêm đúng size người dùng chọn
             if (sizeEl) sizeEl.value = sizeChosen;
             if (!slEl.value || parseInt(slEl.value, 10) <= 0) slEl.value = "1";
 
-            if (nhapSizeMode) {
+            if (nhapSizeMode && !tknBasicBatch) {
                 themVaoBang(sizeChosen, { afterAdd: "keepMaspFocusSize" }); // giữ ở #size để nhập tiếp
             } else {
                 themVaoBang(sizeChosen); // reset về #masp như yêu cầu
@@ -1715,8 +1731,10 @@ async function xuLyMaSanPham(quanlysizetheogia, maspVal, size45, nhapNhanh, opti
 // =======================================================
 window.hoadonNhanTuSalesCopilot = async function (payload = {}) {
     const masp = layMaspGoc(payload?.masp || "");
-    const size = String(payload?.size || "").trim().toUpperCase();
+    const size = String(payload?.size ?? "").trim().toUpperCase();
     const soluong = Math.max(1, parseInt(payload?.soluong || 1, 10) || 1);
+    const tknBasicBatch = payload?.tknBatch === true && nvBasicPriceOnly();
+    if (payload?.tknBatch === true && !tknBasicBatch) return {ok:false,error:"Trang bán chưa dùng chính sách giá/KM cơ bản."};
 
     if (!masp) {
         return { ok: false, error: "Thiếu mã sản phẩm." };
@@ -1734,8 +1752,9 @@ window.hoadonNhanTuSalesCopilot = async function (payload = {}) {
     // không để chuyenFocus()/themVaoBang phát alert lặp.
     if (size) {
         const allowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46"]);
+        if (tknBasicBatch) allowed.add("0");
         if (!allowed.has(size)) {
-            return { ok: false, error: `Size ${size} không hợp lệ (chỉ nhận 38–46).` };
+            return { ok: false, error: `Size ${size} không hợp lệ (chỉ nhận ${tknBasicBatch ? "0 hoặc 38–46" : "38–46"}).` };
         }
 
         // Bảo đảm parser hậu tố _NN luôn nhận size này kể cả dm_size đang tải nền.
@@ -1800,6 +1819,9 @@ window.hoadonNhanTuSalesCopilot = async function (payload = {}) {
         }
     }
 
+    // Batch: canonical cache key, sync DOM before the quantity snapshot.
+    if (tknBasicBatch) { window.sanPhamData[masp] = sp; ensureStateFromDOM(); }
+
     // Ghi form một lần để tái sử dụng toàn bộ logic giá/km/vị trí đang có trong xuLyMaSanPham.
     slEl.value = String(soluong);
     sizeEl.value = size || "";
@@ -1820,7 +1842,7 @@ window.hoadonNhanTuSalesCopilot = async function (payload = {}) {
             maspEl.value,
             size45,
             nhapNhanh,
-            { forceExactSize: !!size, source: "sales-copilot" }
+            { forceExactSize: !!size, source: "sales-copilot", ...(tknBasicBatch ? { tknExactSize: size || "0" } : {}) }
         );
 
         if (!processed) {

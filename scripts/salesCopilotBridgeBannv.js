@@ -97,7 +97,7 @@
       const pendingSize=normSize(ctx?.pendingSize||sizeEl?.value||"0")||"0";
       const formMasp=normMasp(maspEl?.value).replace(/_(38|39|40|41|42|43|44|45|46|0)$/,"");
       const clearanceEnabled=kmEl?.dataset?.clearanceEnabled==="1" || Number(ctx?.maxPct||0)>0;
-      const waiting=!!ctx && !ctx?.confirmed && clearanceEnabled;
+      const waiting=window.__HT_NV_BASIC_PRICE_ONLY?.()!==true && !!ctx && !ctx?.confirmed && clearanceEnabled && kmEl?.readOnly===false && kmEl?.dataset?.clearanceEnabled==="1";
       const sameMasp=(ctxMasp===masp)||(formMasp===masp);
       const sameSize=(pendingSize===size)||(size==="0"&&pendingSize==="0");
 
@@ -156,33 +156,50 @@
   }
 
   // Chỉ dùng cho V2 FAST mới; các nguồn Copilot cũ giữ nguyên consume cũ.
+  function batchQty(masp,size){
+    // DOM is synchronous in capNhatBangHTML; use it as the independent receipt.
+    const tbody=document.querySelector("#bangketqua tbody");
+    if(!tbody)throw new Error("Chưa có bảng bán.");
+    return Array.from(tbody.rows).reduce((total,row)=>{
+      const c=row.cells;
+      if(normMasp(c[0]?.innerText||c[0]?.textContent)!==masp || (normSize(c[2]?.innerText||c[2]?.textContent)||"0")!==size)return total;
+      return total+(Number(String(c[3]?.innerText||c[3]?.textContent||"0").replace(/[^\d.-]/g,""))||0);
+    },0);
+  }
   async function consumeTknBatch(payload){
     const results=[];
-    // Claim trước khi sửa hóa đơn: reload không tự phát lại phiên đang xử lý.
+    // Claim once; do not replay an interrupted invoice automatically.
     localStorage.removeItem(KEY);
-    let stop=false;
     try{
-      if(!await waitUntil(()=>pageBasicReady(),12000,60))throw new Error("Trang bán chưa sẵn sàng.");
-      if(!await getDirectApi())throw new Error("Không tìm thấy API hóa đơn.");
+      if(!await waitUntil(()=>window.__HT_TKN_NV_READY===true&&pageBasicReady()&&document.querySelector("#bangketqua tbody"),90000,100))throw new Error("Trang bán chưa đăng nhập/khởi tạo xong.");
+      const api=await getDirectApi();
+      if(!api)throw new Error("Không tìm thấy API hóa đơn.");
+      let blockedByUncertain=false;
       for(const item of payload.items){
-        const base={row_id:item.row_id,masp:item.masp,size:item.size};
-        if(stop){results.push({...base,ok:false,status:"not_processed"});continue;}
+        const masp=normMasp(item.masp),size=normSize(item.size)||"0",qty=Math.max(1,parseInt(item.soluong||1,10)||1);
+        const base={row_id:item.row_id,masp,size};
+        if(blockedByUncertain||window.__HT_TKN_NV_READY!==true){results.push({...base,ok:false,status:"not_processed",error:"Trang bán chưa sẵn sàng hoặc kết quả dòng trước chưa rõ."});continue;}
+        let before=null, result=null, error="";
         try{
-          const result=await addOne(item);
-          if(result?.pending_clearance){results.push({...base,ok:false,status:"pending_clearance"});stop=true;}
-          else if(result?.ok===true){results.push({...base,ok:true,status:"added"});}
-          else{results.push({...base,ok:false,status:"uncertain"});stop=true;}
-        }catch(e){
-          // Không ghi đè form nếu API lỗi giữa chừng; các dòng còn lại có thể gửi lại.
-          results.push({...base,ok:false,status:"uncertain",error:String(e?.message||e)});stop=true;
-        }
+          before=batchQty(masp,size);
+          result=await api({masp,size,soluong:qty,source:"sales-copilot",tknBatch:true});
+        }catch(e){error=String(e?.message||e);}
+        try{
+          if(before===null)throw new Error(error||"Không đọc được bảng trước khi thêm.");
+          const delta=batchQty(masp,size)-before;
+          if(delta===qty){results.push({...base,ok:true,status:"added"});}
+          else if(delta===0 && result?.ok===false && !error){results.push({...base,ok:false,status:"failed",error:error||result?.error||"Không thêm được dòng."});}
+          else {blockedByUncertain=true;results.push({...base,ok:false,status:"uncertain",error:error||`Số lượng thay đổi ${delta}, yêu cầu ${qty}.`});}
+        }catch(e){blockedByUncertain=true;results.push({...base,ok:false,status:"uncertain",error:String(e?.message||e)});}
+        // Continue after a definite rejection; stop on an ambiguous write. Basic NV never requests manual KM.
+        // Avoid retrying any item here: a partial write must be checked by the operator.
       }
-    }catch(e){for(const item of payload.items)results.push({row_id:item.row_id,masp:item.masp,size:item.size,ok:false,status:"not_processed",error:String(e?.message||e)});}
+    }catch(e){for(const item of payload.items.slice(results.length))results.push({row_id:item.row_id,masp:item.masp,size:item.size,ok:false,status:"not_processed",error:String(e?.message||e)});}
     finished=true;
-    const ack={id:payload.id,transfer_id:tx,consumed_at:new Date().toISOString(),results,count:results.filter(r=>r.ok).length,ok:results.every(r=>r.ok),mode:"tkn-batch-v1"};
+    const ack={id:payload.id,transfer_id:tx,consumed_at:new Date().toISOString(),results,count:results.filter(r=>r.ok).length,ok:results.every(r=>r.ok),mode:"tkn-batch-v551"};
     try{localStorage.setItem(ACK_KEY,JSON.stringify(ack));localStorage.removeItem(KEY);}catch(e){console.error("Không ghi được ACK",e);}
     cleanTxFromAddressBar();
-    if(!ack.ok)alert(`Đã nhận ${ack.count}/${payload.items.length} sản phẩm. Kiểm tra dòng đang xử lý trước khi tiếp tục.`);
+    if(!ack.ok)alert(`Đã nhận ${ack.count}/${payload.items.length} sản phẩm. Dòng chưa nhận: ${results.filter(r=>!r.ok).map(r=>`${r.masp}/${r.size}: ${r.error||r.status}`).join("; ")}. Kiểm tra bảng bán trước khi gửi lại.`);
     return ack.ok;
   }
 

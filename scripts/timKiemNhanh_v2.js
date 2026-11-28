@@ -809,13 +809,13 @@ function renderSelected(){
   preservePageHeight();
   const box=$("selectedList");$("selectedCount").textContent=`${state.selected.length} sản phẩm`;
   if(!state.selected.length){box.innerHTML='<div class="empty selected-empty">Chưa chọn sản phẩm.</div>';return}
-  const count=state.selected.filter(r=>r.saleChecked&&!r.salePending).length;
+  const count=state.selected.filter(r=>r.saleChecked).length;
   const done=state.selected.filter(r=>r.saleDone&&!r.salePending).length;
   box.innerHTML=state.selected.map((r,i)=>{
     const {kho,mau}=locationParts(r), formSizes=compactFormSizes(r);
-    const pending=!!r.salePending, sold=!!r.saleDone&&!pending, checked=!!r.saleChecked&&!pending;
+    const pending=!!r.salePending, sold=!!r.saleDone&&!pending, checked=!!r.saleChecked;
     const disabled=saleBusy||pending?"disabled":"";
-    return `<div class="selected-item ${checked?'sale-checked':''}"><div class="sel-line"><button type="button" class="sel-code" data-sel-stock="${esc(r.masp)}">${esc(r.masp)}</button><span class="sel-index">${i+1}</span><span class="sel-size">Size ${esc(r.size)}</span></div><div class="selected-info-line"><span class="selected-kho">Kho: ${esc(kho||"-")}</span><span class="selected-mau">Mẫu: ${esc(mau||"-")}</span><span class="selected-formstock">${esc(formSizes)}</span></div><div class="sel-actions"><button type="button" class="continue" data-continue="${esc(r.masp)}">Tìm tiếp</button><button type="button" class="research" data-research="${esc(r.id)}">Tìm lại</button><button type="button" class="remove ${sold?'remove-sold':''}" data-remove="${esc(r.id)}" ${saleBusy?'disabled':''}>${sold&&done>1?`Bỏ (${done})`:'Bỏ'}</button><button type="button" class="sale" data-sale="${esc(r.id)}" ${disabled}>${pending?'Chờ xác nhận':checked&&count>1?`Sang bán (${count})`:'Sang bán'}</button><button type="button" class="sale-tick ${checked?'active':''}" data-tick="${esc(r.id)}" aria-label="Chọn sang bán" aria-pressed="${checked}" ${disabled}>${checked?'✓':'□'}</button></div></div>`;
+    return `<div class="selected-item ${checked?'sale-checked':''}"><div class="sel-line"><button type="button" class="sel-code" data-sel-stock="${esc(r.masp)}">${esc(r.masp)}</button><span class="sel-index">${i+1}</span><span class="sel-size">Size ${esc(r.size)}</span></div><div class="selected-info-line"><span class="selected-kho">Kho: ${esc(kho||"-")}</span><span class="selected-mau">Mẫu: ${esc(mau||"-")}</span><span class="selected-formstock">${esc(formSizes)}</span></div><div class="sel-actions"><button type="button" class="continue" data-continue="${esc(r.masp)}">Tìm tiếp</button><button type="button" class="research" data-research="${esc(r.id)}">Tìm lại</button><button type="button" class="remove ${sold?'remove-sold':''}" data-remove="${esc(r.id)}" ${saleBusy?'disabled':''}>${sold&&done>1?`Bỏ (${done})`:'Bỏ'}</button><button type="button" class="sale" data-sale="${esc(r.id)}" ${disabled}>${checked&&count>1?`Sang bán (${count})`:'Sang bán'}</button><button type="button" class="sale-tick ${checked?'active':''}" data-tick="${esc(r.id)}" aria-label="Chọn sang bán" aria-pressed="${checked}" ${disabled}>${checked?'✓':'□'}</button></div></div>`;
   }).join("");
   box.querySelectorAll("[data-sel-stock]").forEach(b=>b.onclick=e=>window.StockQuick?.showFor(e.currentTarget,b.dataset.selStock));
   box.querySelectorAll("[data-research]").forEach(b=>b.onclick=()=>researchSelected(b.dataset.research));
@@ -888,52 +888,70 @@ function waitAckIsolated(id,ackKey,timeout=30000){
   });
 }
 
-// ACK riêng từng dòng; không suy đoán thành công từ việc mở tab.
+// ACK: success only if receiver verified invoice quantity. Never leave a final row locked.
+function unlockSaleRow(r,uncertain=false){
+  delete r.salePending;delete r.salePendingUntil;
+  if(uncertain)r.saleNeedsCheck=true;else delete r.saleNeedsCheck;
+}
 function reconcileSaleAck(ack){
   if(!ack?.id||!Array.isArray(ack.results))return false;
   const rows=state.selected.filter(r=>r.salePending===ack.id);
   if(!rows.length)return false;
   for(const r of rows){
     const result=ack.results.find(x=>String(x.row_id)===String(r.id));
-    if(!result)continue;
-    if(result.ok===true){r.saleDone=true;r.saleChecked=false;delete r.salePending;}
-    else if(result.status==="failed"||result.status==="not_processed"){delete r.salePending;}
-    // Trạng thái không chắc chắn/chờ KM: giữ khóa, tránh gửi lại trùng.
+    if(result?.ok===true){r.saleDone=true;r.saleChecked=false;unlockSaleRow(r);}
+    else{delete r.saleDone;unlockSaleRow(r,!result||!["failed","not_processed"].includes(result.status));}
   }
   saveSelected();renderSelected();return true;
 }
 function recoverSaleAcks(){
+  let changed=false;
   for(const tx of new Set(state.selected.map(r=>r.salePending).filter(Boolean))){
-    try{const ack=JSON.parse(localStorage.getItem(saleTransferStorageKeys(tx).ack)||"null");if(ack)reconcileSaleAck(ack)}catch{}
+    try{const ack=JSON.parse(localStorage.getItem(saleTransferStorageKeys(tx).ack)||"null");if(ack&&reconcileSaleAck(ack))continue;}catch{}
+    if(!saleBusy){
+      for(const r of state.selected.filter(r=>r.salePending===tx)){
+        if(!r.salePendingUntil||Date.now()>=r.salePendingUntil){
+          try{localStorage.removeItem(saleTransferStorageKeys(tx).pending)}catch{}
+          unlockSaleRow(r,true);changed=true;
+        }
+      }
+    }
   }
+  if(changed){saveSelected();renderSelected();toast("Có dòng chưa rõ kết quả chuyển. Kiểm tra tab bán trước khi gửi lại.",7000);}
 }
 window.addEventListener("storage",e=>{if(e.key?.startsWith("sales_copilot_ack_v2_")&&e.newValue){try{reconcileSaleAck(JSON.parse(e.newValue))}catch{}}});
 window.addEventListener("focus",recoverSaleAcks);
+window.addEventListener("pageshow",recoverSaleAcks);
+setInterval(()=>{if(!saleBusy&&state.selected.some(r=>r.salePending))recoverSaleAcks()},5000);
 async function pushOneToSale(id){
   if(saleBusy)return;
+  recoverSaleAcks();
+  if(state.selected.some(r=>r.salePending)){toast("Lượt chuyển trước vẫn đang xử lý.");return;}
   const row=state.selected.find(x=>String(x.id)===String(id));if(!row||row.salePending)return;
   if(!validBranch()){toast("Không xác định được cơ sở bán.",5000);return}
   const rows=row.saleChecked?state.selected.filter(x=>x.saleChecked&&!x.salePending):[row];
+  if(rows.some(r=>r.saleNeedsCheck)&&!confirm("Có dòng chưa rõ kết quả lượt trước. Hãy kiểm tra bảng bán để tránh gửi trùng. Bạn xác nhận muốn gửi các dòng đã chọn?"))return;
+  const timeout=Math.max(180000,60000+rows.length*20000);
   const payloadId=`TKN_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;
   const keys=saleTransferStorageKeys(payloadId);
   const payload={id:payloadId,transfer_id:payloadId,created_at:new Date().toISOString(),phien_id:null,diadiem:state.diadiem,makh:null,tenkh:null,tkn_batch_v1:true,items:rows.map(r=>({row_id:r.id,masp:r.masp,size:r.size,soluong:Number(r.soluong||1)}))};
   saleBusy=true;
   try{
     localStorage.setItem(keys.pending,JSON.stringify(payload));
-    for(const r of rows)r.salePending=payloadId;
+    for(const r of rows){r.salePending=payloadId;r.salePendingUntil=Date.now()+timeout;}
     saveSelected();renderSelected();
     const page=state.diadiem==="cs2"?"/bannvcs2.html":"/bannvcs1.html";
     const saleWindow=window.open(`${page}?copilot_tx=${encodeURIComponent(payloadId)}`,"_blank");
-    if(!saleWindow){localStorage.removeItem(keys.pending);for(const r of rows)delete r.salePending;saveSelected();toast("Trình duyệt chặn mở trang bán mới.",6000);return;}
+    if(!saleWindow){localStorage.removeItem(keys.pending);for(const r of rows)unlockSaleRow(r,!!r.saleNeedsCheck);saveSelected();toast("Trình duyệt chặn mở trang bán mới.",6000);return;}
     try{saleWindow.focus()}catch{}
     toast(`Đang chuyển ${rows.length} sản phẩm sang trang bán mới...`,4500);
-    const ack=await waitAckIsolated(payloadId,keys.ack,90000);
-    if(!ack||!Array.isArray(ack.results)){toast("Chưa có xác nhận từng dòng. Kiểm tra tab bán; không gửi lại để tránh trùng.",9000);return;}
+    const ack=await waitAckIsolated(payloadId,keys.ack,timeout);
+    if(!ack||!Array.isArray(ack.results)){localStorage.removeItem(keys.pending);for(const r of rows)if(r.salePending===payloadId)unlockSaleRow(r,true);saveSelected();toast("Chưa có xác nhận. Kiểm tra tab bán trước khi gửi lại.",9000);return;}
     reconcileSaleAck(ack);
     const ok=ack.results.filter(x=>x.ok===true).length;
     toast(`Đã sang bán ${ok}/${rows.length} sản phẩm.${ok<rows.length?' Kiểm tra các dòng chưa thành công.':''}`,7000);
   }catch(e){console.error(e);toast("Không hoàn tất chuyển dữ liệu. Kiểm tra tab bán trước khi thử lại.",7000);}
-  finally{saleBusy=false;renderSelected();}
+  finally{try{localStorage.removeItem(keys.pending)}catch{};for(const r of rows)if(r.salePending===payloadId)unlockSaleRow(r,true);saleBusy=false;saveSelected();renderSelected();}
 }
 
 let suggestTimer=null;
