@@ -767,6 +767,7 @@
 
             // Hàm được gọi khi đăng nhập thành công
             onLoginSuccess: async (nhanvien, { diadiem, session }) => {
+                window.__HT_TKN_NV_READY = false;
                 // 1. Lưu thông tin vào localStorage giống logic cũ
                 if (diadiem) {
                     localStorage.setItem("diadiem", diadiem);
@@ -841,6 +842,8 @@
 
                 const loginContainer = document.getElementById("login-container");
                 if (loginContainer) loginContainer.style.display = "none";
+                // Batch bridge must wait for login, startup and default checkboxes.
+                window.__HT_TKN_NV_READY = true;
             }
         });
     </script>
@@ -960,6 +963,7 @@
         }
 
         async function dangXuatApp() {
+            window.__HT_TKN_NV_READY = false;
             // Copy đoạn đăng xuất cũ ở đây hoặc gọi hàm logout bạn đã viết
             if (window.supabase && window.supabase.auth) {
                 await window.supabase.auth.signOut();
@@ -1864,7 +1868,7 @@ Shop chân thành cảm ơn!`;
     <script type="module" src="scripts/viettelInvoice.js"></script>
     <script src="scripts/stockQuickSimilar.js"></script>
     
-    <script src="/scripts/salesCopilotBridgeBannv.js?v=20261127-batch1"></script>
+    <script src="/scripts/salesCopilotBridgeBannv.js?v=20261128-batch-v551"></script>
     <script type="module" src="scripts/bannvSuaSize.js?v=2"></script>
 
     <script type="module" src="./scripts/khongInHoaDon.js?v=20261127v1"></script>
