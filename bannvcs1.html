@@ -384,17 +384,6 @@
         }
     </style>
 
-    <script>
-        // Restore the quick-action tabs, without changing checkbox values.
-        function switchTab(tabName) {
-            if (tabName !== 'thongtin' && tabName !== 'tacvu') return;
-            const pane = document.getElementById(tabName);
-            const btn = document.getElementById('btn_' + tabName);
-            if (!pane || !btn) return;
-            document.querySelectorAll('.sidebar .tab-pane').forEach(el => el.classList.toggle('active', el === pane));
-            document.querySelectorAll('.sidebar .tabs button').forEach(el => el.classList.toggle('active', el === btn));
-        }
-        document.addEventListener('DOMContentLoaded', () => switchTab('thongtin'));
     </script>
 
     <!-- banlemobile -->
@@ -403,25 +392,6 @@
 
     <!-- (ADD #2) Link CSS ghi đè cho mobile: đặt CUỐI <head> để nó override -->
     <link rel="stylesheet" href="banlemobilecs1.css?v=16">
-
-    <!-- Mobile quick actions: scoped to these employee sales pages only. -->
-    <style>
-        @media (max-width: 480px) {
-            #app-container > .main { flex: 0 0 auto; height: auto; overflow: visible; }
-            #app-container .sidebar { flex: 0 0 auto; width: 100%; min-width: 0; box-sizing: border-box; }
-            #app-container .sidebar .tabs button { min-height: 44px; }
-            #app-container #tacvu .checkbox-list label {
-                display: flex; align-items: center; gap: 10px;
-                width: 100%; min-height: 40px; padding: 4px 0;
-                box-sizing: border-box; overflow-wrap: anywhere;
-            }
-            #app-container #tacvu input[type="checkbox"] {
-                flex: 0 0 22px; width: 22px; height: 22px;
-                margin: 0; padding: 0;
-            }
-        }
-    </style>
-
 
     <!-- Cau hinh Zalo dung chung -->
     <script src="/scripts/zaloConfig.js"></script>
