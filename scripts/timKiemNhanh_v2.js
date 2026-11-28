@@ -569,7 +569,7 @@ function productCardHtml(sp,orderNo=0,totalNo=0){
   const form=formLabel(sp?.form)||"-";
   const sizeChoices=(sp.__size0_fallback ? [SIZE_FALLBACK_ZERO] : availableSizes(sp)).filter(sz=>stockFor(sp,sz)>0);
   const sizeButtons=sizeChoices.map(sz=>`<button type="button" class="pick-size has" data-add="${esc(sp.masp)}" data-size="${esc(sz)}" aria-label="Chọn ${esc(sp.masp)} size ${esc(sz)}, tồn ${stockFor(sp,sz)}"><span class="pick-size-number">${sz==="0"?"Size 0":esc(sz)}</span><span class="pick-size-stock">Tồn: ${stockFor(sp,sz)}</span></button>`).join("");
-  const orderText=orderNo>0?`${orderNo}/${totalNo||orderNo}`:"";
+  const orderText=sp.__source_reference?"Mã đang tìm · tham chiếu":orderNo>0?`${orderNo}/${totalNo||orderNo}`:"";
   const rulePct=Number(sp.goi_y_xa_pct||0);
   const adminPct=Number(sp.giam_gia_admin_pct ?? sp.giam_gia_pct ?? 0);
   const effectivePct=adminPct>0 ? adminPct : Number(sp.giam_gia_hieu_luc||rulePct||0);
@@ -598,23 +598,37 @@ function bindProductCards(cards){
 }
 function renderProducts({reset=true,rows=[]}={}){
   const box=$("productList");
+  const source=norm(state.sourceMasp);
+  const sourceIndex=source?state.products.findIndex(x=>norm(x.masp)===source):-1;
+  // If source appears on a later page, replace the reference and move real result first.
+  if(sourceIndex>0){
+    const [first]=state.products.splice(sourceIndex,1);
+    state.products.unshift(first);
+    reset=true;
+  }
+  if(sourceIndex===0&&box.querySelector("[data-source-reference]"))reset=true;
+  const reference=source&&sourceIndex<0&&norm(state.sourceProduct?.masp)===source
+    ? {...state.sourceProduct,__source_reference:true,__size0_fallback:!availableSizes(state.sourceProduct).length&&stockFor(state.sourceProduct,"0")>0}
+    : null;
   if(reset){
     preservePageHeight();
-    if(!state.products.length){
+    if(!state.products.length&&!reference){
       const msg=state.mode==="discount"
         ?"Không có sản phẩm giảm giá còn bán được ở size đã chọn, ±1 size hoặc size 0 tại cơ sở này."
         :"Không có sản phẩm còn đúng size tại cơ sở này theo tồn sau kiểm.";
       box.innerHTML=`<div class="empty" style="grid-column:1/-1">${esc(msg)}</div>`;return
     }
-    box.innerHTML=state.products.map((sp,i)=>productCardHtml(sp,i+1,state.total||state.products.length)).join("");
+    const referenceHtml=reference?productCardHtml(reference).replace('<article ','<article data-source-reference="true" '):"";
+    box.innerHTML=referenceHtml+state.products.map((sp,i)=>productCardHtml(sp,i+1,state.total||state.products.length)).join("");
     bindProductCards(Array.from(box.querySelectorAll(".product")));
     return;
   }
   if(!rows.length)return;
   box.querySelector(".empty")?.remove();
   const holder=document.createElement("div");
-  const startNo=Math.max(0,state.products.length-rows.length);
-  holder.innerHTML=rows.map((sp,i)=>productCardHtml(sp,startNo+i+1,state.total||state.products.length)).join("");
+  const displayed=new Set(Array.from(box.querySelectorAll("[data-card]"),card=>norm(card.dataset.card)));
+  const fresh=state.products.map((sp,i)=>({sp,i})).filter(({sp})=>!displayed.has(norm(sp.masp)));
+  holder.innerHTML=fresh.map(({sp,i})=>productCardHtml(sp,i+1,state.total||state.products.length)).join("");
   const cards=Array.from(holder.children);
   cards.forEach(card=>box.appendChild(card));
   bindProductCards(cards);
@@ -662,6 +676,7 @@ function jumpPageEdge(){
 }
 // V5.4: only the Mã button creates a bounded keyboard alignment session.
 let codeAlignTimer=null, codeAlignViewportHandler=null, codeAlignDeadline=null;
+let codeClickSelected=false;
 function clearCodeAlignment(){
   clearTimeout(codeAlignTimer);clearTimeout(codeAlignDeadline);
   codeAlignTimer=null;codeAlignDeadline=null;
@@ -690,7 +705,7 @@ function focusCodeNearTop(){
   const bar=el.closest(".quickbar")||el,wrap=document.querySelector("main.wrap");
   if(wrap){const top=wrap.getBoundingClientRect().top;const room=bar.getBoundingClientRect().top-top+Math.max(window.innerHeight,document.documentElement.clientHeight)-4;wrap.style.minHeight=`${Math.max(parseFloat(wrap.style.minHeight)||0,Math.ceil(room))}px`;}
   // Focus and select synchronously, then wait for native keyboard scrolling to settle.
-  el.focus({preventScroll:true});el.select();
+  el.focus({preventScroll:true});el.select();codeClickSelected=true;
   if(!mobile||wasFocused){alignCodeNearTop();return;}
   const finish=()=>{clearCodeAlignment();alignCodeNearTop();};
   codeAlignViewportHandler=()=>{clearTimeout(codeAlignTimer);codeAlignTimer=setTimeout(finish,250);};
@@ -754,7 +769,9 @@ function scrollSelectedIntoView(){clearCodeAlignment();setTimeout(()=>{releasePa
 function scrollToProduct(masp){
   const card=$("productList").querySelector(`[data-card="${CSS.escape(String(masp))}"]`);
   if(!card){toast("Sản phẩm này không còn trong danh sách kết quả hiện tại.",3800);return}
-  // V5.4: highlight only; no automatic page jump from Tìm tiếp.
+  // Explicit Tìm tiếp is allowed to jump to the matching result.
+  clearCodeAlignment();
+  jumpToElement(card,"center");
   card.classList.add("product-focus");setTimeout(()=>card.classList.remove("product-focus"),1600);
 }
 
@@ -1156,7 +1173,18 @@ function bind(){
     suggestTimer=setTimeout(()=>loadSuggestions(value,version),120);
   });
 
-  // Select only on the explicit Mã button; normal input clicks allow cursor editing.
+  // First tap selects all; next tap puts the caret at the end, without scrolling.
+  codeInput.addEventListener("click",()=>{
+    if(codeClickSelected){
+      codeInput.setSelectionRange(codeInput.value.length,codeInput.value.length);
+      codeClickSelected=false;
+    }else{
+      codeInput.select();
+      codeClickSelected=!!codeInput.value;
+    }
+  });
+  codeInput.addEventListener("blur",()=>{codeClickSelected=false;});
+  codeInput.addEventListener("input",()=>{codeClickSelected=false;});
 
   // Enter = nạp thông tin mã + tự mở StockQuickPopup của đúng mã đó.
   codeInput.addEventListener("keydown",e=>{
