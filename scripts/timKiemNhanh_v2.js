@@ -4,8 +4,8 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.3";
-console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.3");
+window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.4";
+console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.4");
 
 const supabase = getSupabaseClient();
 
@@ -154,7 +154,22 @@ function groupDisplayName(code){const row=groupRow(code);return String(row?.ten_
 function saveSelected(){localStorage.setItem(CART_KEY,JSON.stringify(state.selected))}
 function loadSelected(){try{const x=JSON.parse(localStorage.getItem(CART_KEY)||"[]");state.selected=Array.isArray(x)?x:[]}catch{state.selected=[]}}
 
+// Preserve enough document height to avoid browser clamping scroll when results shrink.
+function preservePageHeight(){
+  const wrap=document.querySelector("main.wrap");
+  if(!wrap)return;
+  const y=window.scrollY||0;
+  if(y<=0)return;
+  const top=wrap.getBoundingClientRect().top+y;
+  const required=Math.max(0,Math.ceil(y+window.innerHeight-top+8));
+  wrap.style.minHeight=`${Math.max(parseFloat(wrap.style.minHeight)||0,required)}px`;
+}
+function releasePageHeight(){
+  const wrap=document.querySelector("main.wrap");
+  if(wrap)wrap.style.minHeight="";
+}
 function clearResults(message=""){
+  preservePageHeight();
   state.products=[];state.offset=0;state.total=0;
   $("resultCount").textContent="";
   $("btnMore").style.display="none";
@@ -211,7 +226,8 @@ async function selectSizeFromUi(selected,fromGuide=false){
   if(!SIZE_LIST.includes(selected))return;
 
   // Trong bảng quy đổi: chạm cột là xác nhận luôn. Ở hàng gọn: bấm lại size đang chọn thì bỏ chọn như trước.
-  changedSearchConditions({keepMode:true});
+  preservePageHeight();
+  changedSearchConditions({keepMode:true,keepResults:true});
   state.size=fromGuide?selected:(state.size===selected?"":selected);
   state.sizeGuideOpen=false;
   renderSizes();
@@ -224,15 +240,17 @@ async function selectSizeFromUi(selected,fromGuide=false){
 
   // Mã vừa quét/nhập là sản phẩm đầu tiên khách đang quan tâm.
   if(state.sourceMasp&&state.sourceProduct){
-    addSelected(state.sourceMasp,state.size);
+    addSelected(state.sourceMasp,state.size,{jump:false});
   }
 
   if(state.sourceMasp&&state.sourceStockAfterCheck&&sourceQty(state.size)<=0){
+    clearResults("Chờ xác nhận kiểm kho hoặc chọn size khác.");
     showMissingSizePrompt(state.size);
     return;
   }
   hideSizeWarning();
   if(state.group)await search(true);
+  else clearResults("Chọn nhóm hàng để bắt đầu tìm kiếm.");
 }
 
 function showMissingSizePrompt(size){
@@ -328,7 +346,7 @@ function renderSubgroups(forceOpen=false){
   box.innerHTML=rows.map(g=>`<button type="button" class="subgroup ${norm(g.manhom)===norm(state.group)?"on":""}" data-group="${esc(g.manhom)}">${esc(g.ten_hien_thi||g.manhom)}</button>`).join("");
   box.classList.toggle("show",forceOpen);
   box.querySelectorAll(".subgroup").forEach(b=>b.onclick=async()=>{
-    changedSearchConditions();
+    changedSearchConditions({keepResults:true});
     state.group=b.dataset.group;
     clearSourceForManualFilter();
     renderGroups();
@@ -337,6 +355,7 @@ function renderSubgroups(forceOpen=false){
 
     // Chi den day moi duoc chay tim kiem theo nhom nho cu the.
     if(state.size)await search(true);
+    else clearResults("Chọn size để bắt đầu tìm kiếm.");
   });
 }
 
@@ -344,25 +363,27 @@ function renderSubgroups(forceOpen=false){
 let requestVersion=0;
 let activeCode="";
 let suggestionVersion=0;
-function cancelSuggestions(){
+function cancelSuggestions({hide=true}={}){
   clearTimeout(suggestTimer);
   suggestionVersion++;
-  $("suggestBox").style.display="none";
+  if(hide)$("suggestBox").style.display="none";
 }
-function invalidateLookup(){
+function invalidateLookup({keepSuggestions=false}={}){
   requestVersion++;
   activeCode="";
-  cancelSuggestions();
+  cancelSuggestions({hide:!keepSuggestions});
   if(state.loading)setLoading(false);
 }
 function resetSearchModeToDefault(){
   state.mode="similar";
   renderModes();
 }
-function changedSearchConditions({keepMode=false}={}){
+function changedSearchConditions({keepMode=false,keepResults=false}={}){
+  clearCodeAlignment();
+  preservePageHeight();
   invalidateLookup();
   if(!keepMode)resetSearchModeToDefault();
-  clearResults();
+  if(!keepResults)clearResults();
 }
 
 function renderModes(){
@@ -464,7 +485,9 @@ async function search(reset=true){
   if(!state.group||!state.size||state.loading)return;
   const version=++requestVersion;
   const off=reset?0:state.offset;
+  if(reset)preservePageHeight();
   setLoading(true,reset);
+  if(reset)$("resultCount").textContent="Đang tìm…";
   try{
     if(state.mode==="discount"){
       // V2.4: server xet TOAN BO ma con ban duoc theo size chon -> +1 -> -1 -> size 0.
@@ -527,6 +550,7 @@ async function search(reset=true){
     $("btnMore").style.display="none";
   }catch(e){
     if(version===requestVersion){console.error(e);
+    if(reset)clearResults("Không tải được kết quả. Hãy chọn lại điều kiện tìm kiếm.");
     toast("Lỗi tìm sản phẩm V2: "+(e.message||e),5000);}
   }finally{
     if(version===requestVersion){setLoading(false,reset);
@@ -569,12 +593,13 @@ function bindProductCards(cards){
   cards.forEach(card=>{
     card.querySelectorAll(".stock-link").forEach(b=>b.onclick=e=>window.StockQuick?.showFor(e.currentTarget,b.dataset.stock));
     card.querySelectorAll(".product-image").forEach(img=>img.onclick=e=>{e.preventDefault();e.stopPropagation();openImage(img.src,img.alt)});
-    card.querySelectorAll(".pick-size").forEach(b=>b.onclick=()=>{if(!b.disabled)addSelected(b.dataset.add,b.dataset.size)});
+    card.querySelectorAll(".pick-size").forEach(b=>b.onclick=()=>{if(!b.disabled&&!document.body.classList.contains("loading"))addSelected(b.dataset.add,b.dataset.size)});
   });
 }
 function renderProducts({reset=true,rows=[]}={}){
   const box=$("productList");
   if(reset){
+    preservePageHeight();
     if(!state.products.length){
       const msg=state.mode==="discount"
         ?"Không có sản phẩm giảm giá còn bán được ở size đã chọn, ±1 size hoặc size 0 tại cơ sở này."
@@ -626,44 +651,52 @@ function updatePageJumpButton(){
   btn.setAttribute("aria-label",goBottom?"Đi đến cuối trang":"Trở về đầu trang");
 }
 function jumpPageEdge(){
+  clearCodeAlignment();
   const goBottom=isNearPageTop();
+  releasePageHeight();
   const root=document.documentElement;
   const prev=root.style.scrollBehavior;root.style.scrollBehavior="auto";
   if(goBottom){window.scrollTo({top:Math.max(document.body.scrollHeight,document.documentElement.scrollHeight),behavior:"auto"});}
   else{window.scrollTo({top:0,behavior:"auto"});}
   requestAnimationFrame(()=>{root.style.scrollBehavior=prev;updatePageJumpButton();});
 }
-// V5.3: only the Mã button starts custom alignment. Typing cancels any pending correction.
-let codeAlignTimers=[];
+// V5.4: only the Mã button creates a bounded keyboard alignment session.
+let codeAlignTimer=null, codeAlignViewportHandler=null, codeAlignDeadline=null;
 function clearCodeAlignment(){
-  codeAlignTimers.forEach(clearTimeout);
-  codeAlignTimers=[];
+  clearTimeout(codeAlignTimer);clearTimeout(codeAlignDeadline);
+  codeAlignTimer=null;codeAlignDeadline=null;
+  if(codeAlignViewportHandler)window.visualViewport?.removeEventListener("resize",codeAlignViewportHandler);
+  codeAlignViewportHandler=null;
 }
 function alignCodeNearTop(){
   const el=$("codeInput");
   if(!el||document.activeElement!==el)return;
   const bar=el.closest(".quickbar")||el;
-  const visibleTop=window.visualViewport?.offsetTop||0;
-  const delta=bar.getBoundingClientRect().top-visibleTop-12;
-  if(Math.abs(delta)>3)window.scrollTo({top:Math.max(0,window.scrollY+delta),behavior:"instant"});
-}
-function scheduleCodeAlignment(){
-  if(document.activeElement!==$("codeInput"))return;
-  clearCodeAlignment();
-  // One bounded correction after keyboard animation; do not rearm on input/resize.
-  codeAlignTimers=[setTimeout(()=>{
-    codeAlignTimers=[];
-    alignCodeNearTop();
-  },550)];
+  const y=window.scrollY||0;
+  const target=Math.max(0,y+bar.getBoundingClientRect().top-(window.visualViewport?.offsetTop||0)-12);
+  const wrap=document.querySelector("main.wrap");
+  if(wrap){
+    const top=wrap.getBoundingClientRect().top+y;
+    wrap.style.minHeight=`${Math.max(parseFloat(wrap.style.minHeight)||0,Math.ceil(target+window.innerHeight-top+8))}px`;
+  }
+  window.scrollTo({top:target,behavior:"instant"});
 }
 function focusCodeNearTop(){
   const el=$("codeInput");if(!el)return;
-  document.body.classList.add("code-editing");
-  // Focus synchronously in the click handler so iOS opens the keyboard.
-  el.focus({preventScroll:true});
-  el.select();
-  alignCodeNearTop();
-  scheduleCodeAlignment();
+  clearCodeAlignment();
+  const mobile=window.matchMedia("(pointer: coarse)").matches;
+  const wasFocused=document.activeElement===el;
+  // Reserve scroll room before focus; do not scroll before iOS keyboard settles.
+  const bar=el.closest(".quickbar")||el,wrap=document.querySelector("main.wrap");
+  if(wrap){const top=wrap.getBoundingClientRect().top;const room=bar.getBoundingClientRect().top-top+Math.max(window.innerHeight,document.documentElement.clientHeight)-4;wrap.style.minHeight=`${Math.max(parseFloat(wrap.style.minHeight)||0,Math.ceil(room))}px`;}
+  // Focus and select synchronously, then wait for native keyboard scrolling to settle.
+  el.focus({preventScroll:true});el.select();
+  if(!mobile||wasFocused){alignCodeNearTop();return;}
+  const finish=()=>{clearCodeAlignment();alignCodeNearTop();};
+  codeAlignViewportHandler=()=>{clearTimeout(codeAlignTimer);codeAlignTimer=setTimeout(finish,250);};
+  window.visualViewport?.addEventListener("resize",codeAlignViewportHandler);
+  codeAlignTimer=setTimeout(finish,700);
+  codeAlignDeadline=setTimeout(finish,1200);
 }
 function initPageJump(){
   const btn=$("pageJumpBtn");if(!btn)return;
@@ -673,22 +706,16 @@ function initPageJump(){
     requestAnimationFrame(()=>{pageJumpTicking=false;updatePageJumpButton();});
   },{passive:true});
   $("pageCodeBtn")?.addEventListener("click",focusCodeNearTop);
-  const codeInput=$("codeInput");
-  codeInput?.addEventListener("blur",()=>{
-    clearCodeAlignment();
-    // Only clean up temporary space created by the Mã button.
-    if(document.body.classList.contains("code-editing")){
-      setTimeout(()=>{if(document.activeElement!==codeInput)document.body.classList.remove("code-editing");},250);
-    }
-  });
+  $("codeInput")?.addEventListener("blur",clearCodeAlignment);
+  document.addEventListener("pointerdown",e=>{if(!e.target.closest(".codebox,#pageCodeBtn"))clearCodeAlignment();},{passive:true});
   updatePageJumpButton();
 }
 
-function addSelected(masp,size){
-  const sp=state.products.find(x=>norm(x.masp)===norm(masp))||state.sourceProduct;if(!sp)return;
-  if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size))){toast("Mã + size này đã có trong Sản phẩm đã chọn.");scrollSelectedIntoView();return}
+function addSelected(masp,size,{jump=true}={}){
+  const sp=!jump&&norm(state.sourceProduct?.masp)===norm(masp)?state.sourceProduct:(state.products.find(x=>norm(x.masp)===norm(masp))||state.sourceProduct);if(!sp)return;
+  if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size))){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
   state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
-  saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);scrollSelectedIntoView();
+  saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);if(jump)scrollSelectedIntoView();
 }
 // V2 GOC - cau noi giao dien tim anh: KHONG thay doi tim kiem, filter hay state.products.
 // Chi cho phep them mot san pham da duoc lay thong tin bang RPC V2 hien co.
@@ -723,17 +750,19 @@ function jumpToElement(el,block="start"){
   el.scrollIntoView({behavior:"auto",block});
   requestAnimationFrame(()=>{root.style.scrollBehavior=prev});
 }
-function scrollSelectedIntoView(){setTimeout(()=>jumpToElement($("selectedSection"),"start"),0)}
+function scrollSelectedIntoView(){clearCodeAlignment();setTimeout(()=>{releasePageHeight();jumpToElement($("selectedSection"),"start")},0)}
 function scrollToProduct(masp){
   const card=$("productList").querySelector(`[data-card="${CSS.escape(String(masp))}"]`);
   if(!card){toast("Sản phẩm này không còn trong danh sách kết quả hiện tại.",3800);return}
-  jumpToElement(card,"center");
+  // V5.4: highlight only; no automatic page jump from Tìm tiếp.
   card.classList.add("product-focus");setTimeout(()=>card.classList.remove("product-focus"),1600);
 }
 
 function resetToInitialState(){
   if(saleBusy){toast("Đang chuyển sản phẩm, vui lòng chờ xác nhận.");return;}
   if(state.selected.some(r=>r.salePending)&&!confirm("Có sản phẩm chưa xác nhận kết quả. Bạn đã kiểm tra tab bán và muốn tạo lượt mới?"))return;
+  clearCodeAlignment();
+  preservePageHeight();
   invalidateLookup();
   closeMissingSizePrompt();
   try{state.scanner?.stopScan?.()}catch{}
@@ -747,8 +776,7 @@ function resetToInitialState(){
   $("formSelect").value="";$("colorSelect").value="";$("refPrice").value="";
   hideSizeWarning();renderSourceLocation();renderSelected();renderSizes();renderGroups();renderModes();
   clearResults("Quét mã hoặc nhập mã sản phẩm rồi nhấn Enter để bắt đầu.");
-  jumpToElement($("selectedSection"),"start");
-  setTimeout(()=>$("codeInput")?.focus({preventScroll:true}),0);
+  // Keep current viewport on Thêm mới; use Mã for explicit focus/scroll.
   toast("Đã tạo lượt tìm kiếm mới.");
 }
 
@@ -756,11 +784,12 @@ async function researchSelected(id){
   const row=state.selected.find(x=>String(x.id)===String(id));
   if(!row)return;
   await processCode(row.masp,{preselectedSize:String(row.size||""),autoSearch:true});
-  jumpToElement(document.querySelector("main.wrap > section.card:not(#selectedSection)"),"start");
+  // Keep current viewport on Tìm lại.
 }
 
 let saleBusy=false;
 function renderSelected(){
+  preservePageHeight();
   const box=$("selectedList");$("selectedCount").textContent=`${state.selected.length} sản phẩm`;
   if(!state.selected.length){box.innerHTML='<div class="empty selected-empty">Chưa chọn sản phẩm.</div>';return}
   const count=state.selected.filter(r=>r.saleChecked&&!r.salePending).length;
@@ -891,19 +920,35 @@ async function pushOneToSale(id){
 }
 
 let suggestTimer=null;
+const suggestionCache=new Map();
+let lastSuggestionRows=[],lastSuggestionBranch="",lastSuggestionTime=0,suggestionMarkup="";
+function renderSuggestionRows(rows){
+  const box=$("suggestBox");
+  const markup=rows.map(x=>`<button type="button" data-code="${esc(x.masp)}"><b>${esc(x.masp)}</b><small>${esc(x.tensp||"")}</small></button>`).join("");
+  box.style.display=rows.length?"block":"none";
+  if(markup===suggestionMarkup)return;
+  suggestionMarkup=markup;box.innerHTML=markup;
+  box.querySelectorAll("button").forEach(b=>b.onclick=()=>processCode(b.dataset.code,{openStockQuick:true}));
+}
 async function loadSuggestions(text,version){
-  const q=String(text||"").trim();
-  if(!q)return;
+  const q=norm(text);if(!q)return;
   const branch=state.diadiem;
-  const current=()=>version===suggestionVersion&&norm($("codeInput").value)===norm(q)&&state.diadiem===branch&&validBranch();
+  const current=()=>version===suggestionVersion&&norm($("codeInput").value)===q&&state.diadiem===branch&&validBranch();
+  if(!current())return;
   try{
-    const {data,error}=await supabase.rpc("sales_copilot_goi_y_ma_v1111",{p_text:q,p_limit:12});
-    if(error||!current())return;
-    const rows=data||[];
-    const box=$("suggestBox");
-    box.innerHTML=rows.map(x=>`<button type="button" data-code="${esc(x.masp)}"><b>${esc(x.masp)}</b><small>${esc(x.tensp||"")}</small></button>`).join("");
-    box.style.display=rows.length?"block":"none";
-    box.querySelectorAll("button").forEach(b=>b.onclick=()=>processCode(b.dataset.code,{openStockQuick:true}));
+    // Same direct lookup as retail autocomplete; retain original RPC as fallback.
+    let result=q.length>=2?await supabase.from("dmhanghoa").select("masp,tensp").ilike("masp",`%${q}%`).limit(100):{data:[]};
+    if(!current())return;
+    if(result.error||!result.data?.length){
+      result=await supabase.rpc("sales_copilot_goi_y_ma_v1111",{p_text:q,p_limit:12});
+    }
+    if(!current())return;
+    if(result.error)throw result.error;
+    const rows=result.data||[];
+    lastSuggestionRows=rows;lastSuggestionBranch=branch;lastSuggestionTime=Date.now();
+    suggestionCache.set(branch+":"+q,{rows,time:Date.now()});
+    if(suggestionCache.size>80)suggestionCache.delete(suggestionCache.keys().next().value);
+    renderSuggestionRows(rows);
   }catch(e){if(current())console.warn("[TimKiemNhanh] Lỗi gợi ý mã",e)}
 }
 
@@ -961,6 +1006,7 @@ async function processIncomingMaspFromUrl(maspRaw=""){
 
 async function processCode(raw,options={}){
   const code=norm(raw);if(!code)return;
+  clearCodeAlignment();
   if(activeCode===code)return;
   if(!validBranch()){toast("Không xác định được cơ sở đăng nhập. Hãy đăng nhập lại.",6000);return}
   invalidateLookup();
@@ -1094,21 +1140,23 @@ function bind(){
   };
   const codeInput=$("codeInput");
   codeInput.addEventListener("input",e=>{
-    clearCodeAlignment(); // Cancel a pending button-only correction as soon as typing starts.
-    invalidateLookup();
+    preservePageHeight();
+    invalidateLookup({keepSuggestions:true});
     if(state.mode!=="similar")resetSearchModeToDefault();
     const hadSource=!!(state.sourceMasp||state.sourceStockAfterCheck||state.sizeGuideOpen);
-    clearSourceForManualFilter();
-    if(hadSource)renderSizes();
-    clearResults("Nhập hoặc chọn mã sản phẩm để tiếp tục.");
-    const value=e.target.value,version=suggestionVersion;
-    if(norm(value))suggestTimer=setTimeout(()=>loadSuggestions(value,version),200);
+    if(hadSource){clearSourceForManualFilter();renderSizes();}
+    const message="Nhập hoặc chọn mã sản phẩm để tiếp tục.";
+    if(state.products.length||$("productList").textContent.trim()!==message)clearResults(message);
+    const value=norm(e.target.value),version=suggestionVersion;
+    if(!value){renderSuggestionRows([]);return;}
+    const cached=suggestionCache.get(state.diadiem+":"+value);
+    const preview=cached&&Date.now()-cached.time<30000?cached.rows:(lastSuggestionBranch===state.diadiem&&Date.now()-lastSuggestionTime<30000?lastSuggestionRows.filter(x=>norm(x.masp).includes(value)):[]);
+    renderSuggestionRows(preview);
+    // Never auto-confirm from suggestions. Refresh even after a local preview.
+    suggestTimer=setTimeout(()=>loadSuggestions(value,version),120);
   });
 
-  // Chạm/focus vào ô mã sản phẩm: bôi đen toàn bộ để nhập/quét mã mới nhanh hơn.
-  const selectAllCode=()=>setTimeout(()=>{try{codeInput.select()}catch{}},0);
-  codeInput.addEventListener("focus",selectAllCode);
-  codeInput.addEventListener("click",selectAllCode);
+  // Select only on the explicit Mã button; normal input clicks allow cursor editing.
 
   // Enter = nạp thông tin mã + tự mở StockQuickPopup của đúng mã đó.
   codeInput.addEventListener("keydown",e=>{
@@ -1124,10 +1172,10 @@ function bind(){
     if(e.key==="Enter"||e.key===" "){e.preventDefault();e.currentTarget.click()}
   };
   document.addEventListener("click",e=>{if(!e.target.closest(".codebox"))cancelSuggestions()});
-  $("formSelect").onchange=async e=>{changedSearchConditions();state.form=e.target.value;clearSourceForManualFilter();renderSizes();if(state.group&&state.size)await search(true)};
-  $("colorSelect").onchange=async e=>{changedSearchConditions();state.color=e.target.value;clearSourceForManualFilter();renderSizes();if(state.group&&state.size)await search(true)};
-  document.querySelectorAll(".mode").forEach(b=>b.onclick=async()=>{invalidateLookup();state.mode=b.dataset.mode;renderModes();if(state.group&&state.size)await search(true)});
-  $("refPrice").onchange=async e=>{invalidateLookup();state.referencePrice=Number(e.target.value||0);if(state.group&&state.size)await search(true)};
+  $("formSelect").onchange=async e=>{changedSearchConditions({keepResults:true});state.form=e.target.value;clearSourceForManualFilter();renderSizes();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.")};
+  $("colorSelect").onchange=async e=>{changedSearchConditions({keepResults:true});state.color=e.target.value;clearSourceForManualFilter();renderSizes();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.")};
+  document.querySelectorAll(".mode").forEach(b=>b.onclick=async()=>{clearCodeAlignment();preservePageHeight();invalidateLookup();state.mode=b.dataset.mode;renderModes();if(state.group&&state.size)await search(true)});
+  $("refPrice").onchange=async e=>{clearCodeAlignment();preservePageHeight();invalidateLookup();state.referencePrice=Number(e.target.value||0);if(state.group&&state.size)await search(true)};
   $("btnScan").onclick=async()=>{$("scanOverlay").classList.add("show");await state.scanner.startScan()};
   $("btnCloseScan").onclick=()=>{state.scanner.stopScan();$("scanOverlay").classList.remove("show")};
   $("flashBtn").onclick=()=>state.scanner.toggleTorch();
@@ -1170,7 +1218,7 @@ async function startApp(){
     bind();
 
     // Xử lý MASP trước scanner/bày mẫu để module phụ không thể chặn luồng này.
-    const openedFromStockQuick=await processIncomingMaspFromUrl(incomingMasp);
+    await processIncomingMaspFromUrl(incomingMasp);
 
     try{await initScanner();}
     catch(scannerErr){console.warn("[TimKiemNhanh] Scanner lỗi nhưng không chặn tìm kiếm:",scannerErr);}
@@ -1181,7 +1229,7 @@ async function startApp(){
       console.warn("[TimKiemNhanh] Yêu cầu bày mẫu lỗi nhưng không chặn tìm kiếm:",bayMauErr);
     }
 
-    if(!openedFromStockQuick)setTimeout(()=>$('codeInput')?.focus({preventScroll:true}),50);
+    // No automatic focus on page startup (especially on iOS).
   }catch(e){
     appStarted=false;
     console.error(e);
