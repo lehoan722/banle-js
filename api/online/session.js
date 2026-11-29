@@ -116,10 +116,37 @@ async function preview(client, u, b) {
 
 async function cartList(client, u) { return await rows(client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at').eq('owner_uid', u.uid).order('updated_at', { ascending: false }).limit(100)) }
 // V2: additive endpoints; legacy actions unchanged.
+// V2.05: thong tin KH noi bo, chi qua API da xac thuc.
+const customerFields='makh,tenkh,diem_hientai,hang_khach,so_lan_mua,tong_chi_tieu';
+function customerCode(v){const k=String(v??'').trim();if(!/^\d{10}$/.test(k))throw err('Mã KH phải đủ 10 số');return k;}
+async function customerRead(client,k){
+ const c=await rows(client.from('dmkhachhang').select(customerFields+',active,la_ncc').eq('makh',k).maybeSingle());
+ if(!c)return null;
+ if(c.la_ncc||c.active===false)throw err('Mã này là nhà cung cấp hoặc khách đã ngừng hoạt động');
+ const z=await rows(client.from('zalo_customer_status').select('da_gui_loi_moi,da_tham_gia_congdong').eq('makh',k).maybeSingle());
+ delete c.active;delete c.la_ncc;return {...c,da_gui_loi_moi:!!z?.da_gui_loi_moi,da_tham_gia_congdong:!!z?.da_tham_gia_congdong};
+}
+async function customerCreate(client,u,a){
+ const k=customerCode(a.makh),name=String(a.tenkh??'').trim(),age=String(a.tuoi??'').trim();
+ if(!name||name.length>120)throw err('Tên khách phải từ 1–120 ký tự');
+ if(age&&(!/^\d+$/.test(age)||Number(age)<16||Number(age)>80))throw err('Tuổi từ 16 đến 80 hoặc để trống');
+ const old=await customerRead(client,k);if(old)return {customer:old,existing:true};
+ const branch=u.cs||(['cs1','cs2'].includes(a.branch)?a.branch:null);
+ const {error}=await client.from('dmkhachhang').insert({makh:k,tenkh:name,dienthoai:k,thangsinh:null,namsinh:age?Number(new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()))-Number(age):null,diem_hientai:0,hang_khach:'THUONG',so_lan_mua:0,tong_chi_tieu:0,created_by_manv:u.manv,created_by_tennv:u.name||null,created_by_diadiem:branch});
+ if(error&&error.code!=='23505')throw err(error.message,400);
+ const c=await customerRead(client,k);if(!c)throw err('Không thể tạo khách');return {customer:c,existing:!!error};
+}
+async function customerZalo(client,u,a){
+ const k=customerCode(a.makh),c=await customerRead(client,k);if(!c)throw err('Không tìm thấy khách',404);
+ if(!['da_gui_loi_moi','da_tham_gia_congdong'].includes(a.field)||typeof a.checked!=='boolean')throw err('Trạng thái không hợp lệ');
+ const payload={makh:k,tenkh:c.tenkh,dienthoai:k,[a.field]:a.checked,updated_by_manv:u.manv,updated_by_tennv:u.name||'',updated_at:new Date().toISOString()};
+ await rows(client.from('zalo_customer_status').upsert(payload,{onConflict:'makh',defaultToNull:false}));
+ return await customerRead(client,k);
+}
 async function cartSearchV2(client,u,a){
  const page=Math.max(0,Math.min(10000,Number.isInteger(a.page)?a.page:0)), size=30;
  const owner=a.owner==='all'&&u.admin?null:(u.admin&&uuid(a.owner)?uuid(a.owner):u.uid);
- let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid');
+ let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,makh');
  if(owner)q=q.eq('owner_uid',owner);
  const keyword=text(a.keyword,150), product=text(a.product,100).toUpperCase(), customer=text(a.customer,150);
  const pattern=v=>'%'+v.replace(/[\\%_]/g,c=>'\\'+c)+'%';
@@ -136,16 +163,26 @@ async function cartSearchV2(client,u,a){
  // Filter by existing child/CRM data. Fail explicitly rather than silently truncate large matches.
  async function restrict(child,field){const r=await rows(child.limit(501));if(r.length>=501)throw err('Quá nhiều kết quả theo mã/khách; cần nâng cấp RPC tìm kiếm để truy vấn đầy đủ.');const ids=[...new Set(r.map(x=>x[field]).filter(Boolean))];return ids;}
  if(product){const ids=await restrict(client.from('online_gio_anh_ct').select('gio_id').eq('masp',product),'gio_id');if(!ids.length)return {rows:[],more:false};q=q.in('id',ids);}
- if(customer){let c=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)c=c.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);const [n,l]=await Promise.all([restrict(c.ilike('ten_khach',pattern(customer)),'gio_id'),restrict((()=>{let z=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)z=z.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);return z.ilike('lien_he',pattern(customer));})(),'gio_id')]);const ids=[...new Set([...n,...l])];if(!ids.length)return {rows:[],more:false};if(ids.length>500)throw err('Quá nhiều kết quả khách hàng');q=q.in('id',ids);}
+ if(customer){
+  const [names,codes]=await Promise.all([restrict(client.from('dmkhachhang').select('makh').ilike('tenkh',pattern(customer)),'makh'),restrict(client.from('dmkhachhang').select('makh').ilike('makh',pattern(customer)),'makh')]);
+  const keys=[...new Set([...names,...codes])];
+  let direct=[];if(keys.length){let z=client.from('online_gio_anh').select('id').in('makh',keys);if(owner)z=z.eq('owner_uid',owner);direct=await restrict(z,'id');}
+  const crmQuery=()=>{let z=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)z=z.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);return z;};
+  const [n,l]=await Promise.all([restrict(crmQuery().ilike('ten_khach',pattern(customer)),'gio_id'),restrict(crmQuery().ilike('lien_he',pattern(customer)),'gio_id')]);
+  const ids=[...new Set([...direct,...n,...l])];if(!ids.length)return {rows:[],more:false};if(ids.length>500)throw err('Quá nhiều kết quả khách hàng; nhập mã cụ thể hơn');q=q.in('id',ids);
+ }
  const data=await rows(q.order('updated_at',{ascending:false}).order('id',{ascending:false}).range(page*size,page*size+size));
  const ids=[...new Set(data.map(x=>x.owner_uid).filter(Boolean))];
  const labels=ids.length?await Promise.all([rows(client.from('dmnhanvien').select('user_id,manv').in('user_id',ids)),rows(client.from('admin_users').select('user_id,manv').in('user_id',ids))]):[[],[]];
  const map=new Map(labels.flat().map(x=>[x.user_id,x.manv]));
- return {more:data.length>size,rows:data.slice(0,size).map(x=>({...x,owner_label:map.get(x.owner_uid)||'—',editable:x.owner_uid===u.uid,share_token:x.owner_uid===u.uid?x.share_token:null}))};
+ const keys=[...new Set(data.map(x=>x.makh).filter(Boolean))];
+ const customers=keys.length?await rows(client.from('dmkhachhang').select('makh,tenkh').in('makh',keys)):[];
+ const names=new Map(customers.map(x=>[x.makh,x.tenkh]));
+ return {more:data.length>size,rows:data.slice(0,size).map(x=>({...x,tenkh:names.get(x.makh)||'',owner_label:map.get(x.owner_uid)||'—',editable:x.owner_uid===u.uid,share_token:x.owner_uid===u.uid?x.share_token:null}))};
 }
 async function cartDetailV2(client,u,id){
  const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
- let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,items:online_gio_anh_ct(masp,tensp,size,gia_bao,gia_sau_km,ghichu,stt)').eq('id',cid);
+ let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,makh,items:online_gio_anh_ct(masp,tensp,size,gia_bao,gia_sau_km,ghichu,stt)').eq('id',cid);
  if(!u.admin)q=q.eq('owner_uid',u.uid);
  const g=await rows(q.maybeSingle());if(!g)throw err('Không tìm thấy giỏ hoặc không có quyền',404);
  if((g.items||[]).some(x=>x.gia_sau_km==null)) g.items=await rows(client.rpc('online_v2_cart_price_items',{p_id:cid}));
@@ -177,7 +214,8 @@ async function cartSaveDynamic(client, u, a) {
     const clean = i.map(p => ({ masp: text(p.masp, 101).toUpperCase(), size: text(p.size, 31), ghichu: text(p.ghichu, 301) }));
     if (clean.some(p => !p.masp || p.masp.length > 100 || p.size.length > 30 || p.ghichu.length > 300)) throw err('San pham khong hop le');
     if (a.p_id) { const g = await rows(client.from('online_gio_anh').select('id').eq('id', uuid(a.p_id) || '00000000-0000-0000-0000-000000000000').eq('owner_uid', u.uid).maybeSingle()); if (!g) throw err('Khong du quyen sua gio', 403) }
-    const { data, error } = await client.rpc('online_v2_luu_gio_dong', { p_owner_uid: u.uid, p_id: uuid(a.p_id), p_tieu_de: title, p_kenh: a.p_kenh, p_diadiem: a.p_diadiem, p_items: clean, p_expected_updated_at: a.expected_updated_at || null });
+    const hasCustomer=Object.prototype.hasOwnProperty.call(a,'p_makh');
+    const { data, error } = await client.rpc(hasCustomer?'online_v2_luu_gio_khach':'online_v2_luu_gio_dong', { ...(hasCustomer?{p_makh:a.p_makh==null||a.p_makh===''?null:customerCode(a.p_makh)}:{}), p_owner_uid: u.uid, p_id: uuid(a.p_id), p_tieu_de: title, p_kenh: a.p_kenh, p_diadiem: a.p_diadiem, p_items: clean, p_expected_updated_at: a.expected_updated_at || null });
     if (error) throw err(error.message, error.code==='40001'?409:error.code==='42501'?403:400); return data;
 }
 async function cartLinkDynamic(client,u,a){
@@ -345,6 +383,9 @@ export default async function handler(req, res) {
                 if(result.error)throw err(result.error.message,result.error.code==='40001'?409:result.error.code==='42501'?403:400);
                 data=result.data;break;
             }
+            case 'customer_lookup_v2': data=await customerRead(client,customerCode(req.body.args?.makh));break;
+            case 'customer_create_v2': data=await customerCreate(client,u,req.body.args||{});break;
+            case 'customer_zalo_v2': data=await customerZalo(client,u,req.body.args||{});break;
             case 'cart_search_v2': data = await cartSearchV2(client,u,req.body.args||{}); break;
             case 'cart_detail_v2': data = await cartDetailV2(client,u,req.body.args?.id); break;
             case 'cart_list': data = await cartList(client, u); break;
