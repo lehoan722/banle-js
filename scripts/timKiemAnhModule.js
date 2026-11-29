@@ -981,6 +981,7 @@ function injectUi(){
         <button type="button" id="visualZaloOriginal" class="vs-zalo-gray" disabled>⬇ ZIP ẢNH GỐC</button>
       </div>
       <div class="vs-zalo-secondary">
+        <button type="button" id="visualZaloToOnline" class="vs-zalo-gray">Đưa mã đã chọn vào giỏ Online V2</button>
         <button type="button" id="visualZaloCopyList" class="vs-zalo-gray">📋 Copy mã + giá</button>
         <button type="button" id="visualZaloClear" class="vs-zalo-red">Xóa giỏ</button>
       </div>
@@ -1001,6 +1002,11 @@ function injectUi(){
   $("visualZaloDownload").addEventListener("click",()=>downloadZaloBatch(false));
   $("visualZaloOriginal").addEventListener("click",()=>downloadZaloBatch(true));
   $("visualZaloCopyList").addEventListener("click",copyZaloPriceList);
+  $("visualZaloToOnline").addEventListener("click",()=>{
+    const codes=[...new Set(Array.from(zaloSelection.values(),x=>x.masp))];
+    if(!codes.length){zaloStatus("Chưa chọn ảnh.","err");return;}
+    window.dispatchEvent(new CustomEvent("ht-cart-image-transfer",{detail:codes}));
+  });
   $("visualZaloClear").addEventListener("click",()=>{
     if(!zaloSelection.size)return;
     if(!confirm(`Xóa ${zaloSelection.size} ảnh khỏi giỏ tư vấn Zalo?`))return;
