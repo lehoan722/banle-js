@@ -19,11 +19,11 @@ const changed=()=>signature()!==savedSignature;
 function confirmLeave(){return !changed()||confirm("Giỏ có thay đổi chưa lưu. Bỏ thay đổi?");}
 function info(){ $("cartInfo").textContent=(cartId?"Giỏ "+cartId.slice(0,8):"Giỏ mới")+(readOnly?" · chỉ xem":""); }
 
-async function onlineAPI(action,args={}){
+async function onlineAPI(action,args={},signal){
  const {data:{session}}=await sb.auth.getSession();
  const headers={'Content-Type':'application/json'};
  if(session?.access_token)headers.Authorization='Bearer '+session.access_token;
- const res=await fetch('/api/online/session',{method:'POST',headers,credentials:'same-origin',body:JSON.stringify({action,args})});
+ const res=await fetch('/api/online/session',{method:'POST',headers,credentials:'same-origin',signal,body:JSON.stringify({action,args})});
  const body=await res.json().catch(()=>({}));
  if(!res.ok)throw new Error(body.error||`Lỗi server ${res.status}`);
  return body.data;
@@ -264,8 +264,31 @@ function drawCustomer(){
 }
 function setLinkedCustomer(code,data=null){hideCustomerSuggestions();linkedCustomerCode=code||null;linkedCustomer=data;$('customerCode').value=linkedCustomerCode||'';$('customerNote').textContent='';drawCustomer();}
 async function loadLinkedCustomer(){if(!linkedCustomerCode)return;try{linkedCustomer=await onlineAPI('customer_lookup_v2',{makh:linkedCustomerCode});drawCustomer();if(!linkedCustomer)$('customerNote').textContent='Không còn khách trong danh mục. Có thể bỏ liên kết.';}catch(e){$('customerNote').textContent='Không tải được khách: '+e.message;drawCustomer();}}
-let khTimer,khSeq=0,khRows=[],khIndex=-1;
-function hideCustomerSuggestions(){clearTimeout(khTimer);khSeq++;khRows=[];khIndex=-1;$('customerSuggestions').hidden=true;$('customerCode').setAttribute('aria-expanded','false');$('customerCode').removeAttribute('aria-activedescendant');}
+let khTimer,khSeq=0,khRows=[],khIndex=-1,khAbort=null;
+// Same direct authenticated Supabase read as the POS. Keep existing RLS.
+// The server endpoint remains the fallback for denied/empty direct reads.
+async function searchCustomerFast(k,seq){
+ if(!user||!/^\d{3,10}$/.test(k))return [];
+ const ctrl=new AbortController();khAbort=ctrl;
+ const current=()=>seq===khSeq&&!ctrl.signal.aborted&&!readOnly&&!busy&&$('customerCode').value===k;
+ try{
+   const {data,error}=await sb.from('dmkhachhang')
+     .select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc')
+     .or(`makh.ilike.%${k}%,dienthoai.ilike.%${k}%`)
+     .or('active.is.null,active.eq.true').or('la_ncc.is.null,la_ncc.eq.false')
+     .order('makh',{ascending:true}).limit(20).abortSignal(ctrl.signal);
+   if(!current())return [];
+   if(!error){
+     const result=(data||[]).filter(c=>/^\d{10}$/.test(c.makh)&&c.active!==false&&!c.la_ncc);
+     if(result.length)return result;
+   }
+   // An empty RLS result can also mean restricted visibility, not no customer.
+   // Do not relax RLS or treat a permission error as no matching customer.
+ }catch(e){if(!current())return [];}
+ if(!current())return [];
+ return await onlineAPI('customer_suggest_v2',{keyword:k},ctrl.signal);
+}
+function hideCustomerSuggestions(){clearTimeout(khTimer);khAbort?.abort();khAbort=null;khSeq++;khRows=[];khIndex=-1;$('customerSuggestions').hidden=true;$('customerCode').setAttribute('aria-expanded','false');$('customerCode').removeAttribute('aria-activedescendant');}
 function positionKh(){
  const box=$('customerSuggestions');if(box.hidden)return;
  const r=$('customerCode').getBoundingClientRect(),v=window.visualViewport;
@@ -280,7 +303,7 @@ window.addEventListener('scroll',positionKh,{passive:true});window.addEventListe
 function showKhMessage(msg){const box=$('customerSuggestions');box.replaceChildren();const el=document.createElement('div');el.textContent=msg;box.append(el);box.hidden=false;$('customerCode').setAttribute('aria-expanded','true');positionKh();}
 function highlightKh(){[...$('customerSuggestions').querySelectorAll('button')].forEach((el,i)=>el.setAttribute('aria-selected',String(i===khIndex)));if(khIndex>=0)$('customerCode').setAttribute('aria-activedescendant','kh-option-'+khIndex);}
 async function chooseKh(k){hideCustomerSuggestions();$('customerCode').value=k;await run(async()=>{const c=await onlineAPI('customer_lookup_v2',{makh:k});if(!c)throw new Error('Không tìm thấy khách');setLinkedCustomer(k,c);$('customerCode').blur();});}
-function scheduleKh(){hideCustomerSuggestions();const k=$('customerCode').value,seq=khSeq;if(busy||readOnly||k.length<3||k===linkedCustomerCode)return;khTimer=setTimeout(async()=>{try{const data=await onlineAPI('customer_suggest_v2',{keyword:k});if(seq!==khSeq||readOnly||$('customerCode').value!==k)return;khRows=Array.isArray(data)?data:[];if(!khRows.length){showKhMessage('Không có khách phù hợp. Enter để thêm mới.');return;}const box=$('customerSuggestions');box.replaceChildren();khRows.forEach((c,i)=>{const btn=document.createElement('button');btn.type='button';btn.id='kh-option-'+i;btn.setAttribute('role','option');btn.setAttribute('aria-selected',String(i===0));const strong=document.createElement('b');strong.textContent=c.makh;const small=document.createElement('small');small.textContent=`Điểm: ${c.diem_hientai||0} | Hạng: ${c.hang_khach||'THUONG'}`;btn.append(strong,document.createTextNode(' - '+(c.tenkh||'')),small);btn.addEventListener('mousedown',e=>e.preventDefault());btn.onclick=()=>chooseKh(c.makh);box.append(btn);});khIndex=0;highlightKh();box.hidden=false;$('customerCode').setAttribute('aria-expanded','true');positionKh();}catch(e){if(seq===khSeq)showKhMessage('Không tải được danh sách khách: '+e.message);}},100);}
+function scheduleKh(){hideCustomerSuggestions();const k=$('customerCode').value,seq=khSeq;if(!user||busy||readOnly||k.length<3||k===linkedCustomerCode)return;khTimer=setTimeout(async()=>{try{const data=await searchCustomerFast(k,seq);if(seq!==khSeq||busy||readOnly||$('customerCode').value!==k)return;khRows=Array.isArray(data)?data:[];if(!khRows.length){showKhMessage('Không có khách phù hợp. Enter để thêm mới.');return;}const box=$('customerSuggestions');box.replaceChildren();khRows.forEach((c,i)=>{const btn=document.createElement('button');btn.type='button';btn.id='kh-option-'+i;btn.setAttribute('role','option');btn.setAttribute('aria-selected',String(i===0));const strong=document.createElement('b');strong.textContent=c.makh;const small=document.createElement('small');small.textContent=`Điểm: ${c.diem_hientai||0} | Hạng: ${c.hang_khach||'THUONG'}`;btn.append(strong,document.createTextNode(' - '+(c.tenkh||'')),small);btn.addEventListener('mousedown',e=>e.preventDefault());btn.onclick=()=>chooseKh(c.makh);box.append(btn);});khIndex=0;highlightKh();box.hidden=false;$('customerCode').setAttribute('aria-expanded','true');positionKh();}catch(e){if(seq===khSeq&&!busy&&!readOnly)showKhMessage('Không tải được danh sách khách: '+e.message);}},100);}
 function openCustomerDialog(code=''){if(readOnly)return;hideCustomerSuggestions();$('customerNewCode').value=code;$('customerNewPhone').value=code;$('customerNewName').value='';$('customerNewAge').value='';$('customerError').textContent='';$('customerDialog').showModal();$('customerNewCode').focus();$('customerNewCode').select();}
 $('customerNewCode').addEventListener('input',()=>{const el=$('customerNewCode');el.value=el.value.replace(/[^0-9]/g,'').slice(0,10);$('customerNewPhone').value=el.value;});
 $('customerCode').addEventListener('input',()=>{$('customerCode').value=$('customerCode').value.replace(/[^0-9]/g,'').slice(0,10);$('customerNote').textContent=$('customerCode').value!==(linkedCustomerCode||'')?'Chọn khách hoặc Enter để xác nhận.':'';drawCustomer();scheduleKh();});
