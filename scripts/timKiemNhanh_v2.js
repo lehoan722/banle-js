@@ -1,3 +1,4 @@
+import { hienThiGiaKhuyenMai } from "./timKiemNhanhGiaKm.js?v=20261129-06";
 import { getSupabaseClient, khoiTaoDangNhapDungChung, dangXuatDungChung } from "./authModule.js";
 import { setupScanner } from "./scanner.js";
 import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
@@ -587,9 +588,10 @@ function productCardHtml(sp,orderNo=0,totalNo=0){
   const size0Tag=sp.__size0_fallback
     ? `<div class="size0-fallback-tag">Không quản lý size</div>`
     : "";
-  return `<article class="product${xaClass}${strongClass}" data-card="${esc(sp.masp)}"><div class="product-image-wrap"><img class="product-image" loading="lazy" decoding="async" src="${img}" alt="${esc(sp.masp)}" onerror="this.onerror=null;this.src='${IMAGE_BASE}NO-IMAGE.JPG'">${badge}</div><div class="pb"><button type="button" class="stock-link" data-stock="${esc(sp.masp)}">${esc(sp.masp)}</button><div class="product-info-line product-meta">${esc(form)}</div><div class="product-info-line product-kho">Kho: ${esc(kho||"-")}</div><div class="product-info-line product-mau">Mẫu: ${esc(mau||"-")}</div>${size0Tag}<div class="price-row"><div class="price">${money(sp.giale)} đ</div><div class="product-order" ${xaTitle?`title="${xaTitle}"`:""}>${esc(orderXaText)}</div></div>${sizeButtons?`<div class="pick-size-hint">Chạm size để chọn ↓</div><div class="pick-sizes">${sizeButtons}</div>`:`<div class="pick-size-hint">Không có size còn tồn</div>`}</div></article>`;
+  return `<article class="product${xaClass}${strongClass}" data-card="${esc(sp.masp)}"><div class="product-image-wrap"><img class="product-image" loading="lazy" decoding="async" src="${img}" alt="${esc(sp.masp)}" onerror="this.onerror=null;this.src='${IMAGE_BASE}NO-IMAGE.JPG'">${badge}</div><div class="pb"><button type="button" class="stock-link" data-stock="${esc(sp.masp)}">${esc(sp.masp)}</button><div class="product-info-line product-meta">${esc(form)}</div><div class="product-info-line product-kho">Kho: ${esc(kho||"-")}</div><div class="product-info-line product-mau">Mẫu: ${esc(mau||"-")}</div>${size0Tag}<div class="price-row"><div class="price" data-ht-gia-mac="${esc(sp.giale)}">${money(sp.giale)} đ</div><div class="product-order" ${xaTitle?`title="${xaTitle}"`:""}>${esc(orderXaText)}</div></div>${sizeButtons?`<div class="pick-size-hint">Chạm size để chọn ↓</div><div class="pick-sizes">${sizeButtons}</div>`:`<div class="pick-size-hint">Không có size còn tồn</div>`}</div></article>`;
 }
 function bindProductCards(cards){
+  void hienThiGiaKhuyenMai(supabase,cards);
   cards.forEach(card=>{
     card.querySelectorAll(".stock-link").forEach(b=>b.onclick=e=>window.StockQuick?.showFor(e.currentTarget,b.dataset.stock));
     card.querySelectorAll(".product-image").forEach(img=>img.onclick=e=>{e.preventDefault();e.stopPropagation();openImage(img.src,img.alt)});
