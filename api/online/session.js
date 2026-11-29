@@ -126,6 +126,12 @@ async function customerRead(client,k){
  const z=await rows(client.from('zalo_customer_status').select('da_gui_loi_moi,da_tham_gia_congdong').eq('makh',k).maybeSingle());
  delete c.active;delete c.la_ncc;return {...c,da_gui_loi_moi:!!z?.da_gui_loi_moi,da_tham_gia_congdong:!!z?.da_tham_gia_congdong};
 }
+async function customerSuggest(client,a){
+ const k=String(a.keyword??'').trim();
+ if(!/^\d{3,10}$/.test(k))return [];
+ const data=await rows(client.from('dmkhachhang').select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc').or(`and(or(makh.ilike.%${k}%,dienthoai.ilike.%${k}%),or(active.is.null,active.eq.true),or(la_ncc.is.null,la_ncc.eq.false))`).order('makh').limit(20));
+ return data.filter(c=>/^\d{10}$/.test(c.makh)&&c.active!==false&&!c.la_ncc).map(({makh,tenkh,diem_hientai,hang_khach})=>({makh,tenkh,diem_hientai,hang_khach}));
+}
 async function customerCreate(client,u,a){
  const k=customerCode(a.makh),name=String(a.tenkh??'').trim(),age=String(a.tuoi??'').trim();
  if(!name||name.length>120)throw err('Tên khách phải từ 1–120 ký tự');
@@ -383,6 +389,7 @@ export default async function handler(req, res) {
                 if(result.error)throw err(result.error.message,result.error.code==='40001'?409:result.error.code==='42501'?403:400);
                 data=result.data;break;
             }
+            case 'customer_suggest_v2': data=await customerSuggest(client,req.body.args||{});break;
             case 'customer_lookup_v2': data=await customerRead(client,customerCode(req.body.args?.makh));break;
             case 'customer_create_v2': data=await customerCreate(client,u,req.body.args||{});break;
             case 'customer_zalo_v2': data=await customerZalo(client,u,req.body.args||{});break;
