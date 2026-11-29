@@ -328,6 +328,14 @@ export default async function handler(req, res) {
             case 'online_v11_cart_choices': data = await choices(client, u); break;
             case 'online_v11_save': data = await save(client, u, req.body.args || {}); break;
             case 'online_v11_cart_preview': data = await preview(client, u, req.body.args || {}); break;
+            case 'cart_stock_batch_v2': {
+                const a=req.body.args||{};
+                if(!Array.isArray(a.codes)||a.codes.length<1||a.codes.length>50||!['cs1','cs2'].includes(a.branch)||a.codes.some(x=>typeof x!=='string'||!x.trim()||x.length>100))throw err('Danh sách mã hoặc cơ sở không hợp lệ');
+                const codes=[...new Set(a.codes.map(x=>x.trim().toUpperCase()))];
+                const result=await client.rpc('online_v2_stock_batch',{p_masps:codes,p_diadiem:a.branch});
+                if(result.error)throw err(result.error.message,400);
+                data=result.data;break;
+            }
             case 'cart_search_v2': data = await cartSearchV2(client,u,req.body.args||{}); break;
             case 'cart_detail_v2': data = await cartDetailV2(client,u,req.body.args?.id); break;
             case 'cart_list': data = await cartList(client, u); break;
