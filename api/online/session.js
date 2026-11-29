@@ -144,12 +144,11 @@ async function cartSearchV2(client,u,a){
  return {more:data.length>size,rows:data.slice(0,size).map(x=>({...x,owner_label:map.get(x.owner_uid)||'—',editable:x.owner_uid===u.uid,share_token:x.owner_uid===u.uid?x.share_token:null}))};
 }
 async function cartDetailV2(client,u,id){
- if(!u.admin)return cartDetail(client,u,id);
  const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
- const g=await rows(client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid').eq('id',cid).maybeSingle());if(!g)throw err('Không tìm thấy giỏ',404);
- if(g.owner_uid===u.uid)return {...await cartDetail(client,u,id),editable:true};
- const items=await rows(client.from('online_gio_anh_ct').select('masp,tensp,size,gia_bao,ghichu,stt').eq('gio_id',cid).order('stt'));
- return {...g,share_token:null,editable:false,items};
+ let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,items:online_gio_anh_ct(masp,tensp,size,gia_bao,ghichu,stt)').eq('id',cid);
+ if(!u.admin)q=q.eq('owner_uid',u.uid);
+ const g=await rows(q.maybeSingle());if(!g)throw err('Không tìm thấy giỏ hoặc không có quyền',404);
+ const editable=g.owner_uid===u.uid;delete g.owner_uid;return {...g,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
 }
 async function cartDetail(client, u, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
@@ -168,6 +167,22 @@ async function cartSave(client, u, a) {
     if (a.p_id) { const g = await rows(client.from('online_gio_anh').select('id').eq('id', uuid(a.p_id) || '00000000-0000-0000-0000-000000000000').eq('owner_uid', u.uid).maybeSingle()); if (!g) throw err('Khong du quyen sua gio', 403) }
     const { data, error } = await client.rpc('online_sso_luu_gio', { p_owner_uid: u.uid, p_id: uuid(a.p_id), p_tieu_de: title, p_kenh: a.p_kenh, p_diadiem: a.p_diadiem, p_items: clean });
     if (error) throw err(error.message, 400); return data;
+}
+async function cartSaveDynamic(client, u, a) {
+    const i = Array.isArray(a.p_items) ? a.p_items : null;
+    if (!i || i.length < 1 || i.length > 50) throw err('Gio phai co 1-50 san pham');
+    if (!['facebook', 'zalo', 'khac'].includes(a.p_kenh) || !['cs1', 'cs2'].includes(a.p_diadiem)) throw err('Kenh hoac co so khong hop le');
+    const title = text(a.p_tieu_de, 151); if (!title || title.length > 150) throw err('Tieu de khong hop le');
+    const clean = i.map(p => ({ masp: text(p.masp, 101).toUpperCase(), size: text(p.size, 31), ghichu: text(p.ghichu, 301) }));
+    if (clean.some(p => !p.masp || p.masp.length > 100 || p.size.length > 30 || p.ghichu.length > 300)) throw err('San pham khong hop le');
+    if (a.p_id) { const g = await rows(client.from('online_gio_anh').select('id').eq('id', uuid(a.p_id) || '00000000-0000-0000-0000-000000000000').eq('owner_uid', u.uid).maybeSingle()); if (!g) throw err('Khong du quyen sua gio', 403) }
+    const { data, error } = await client.rpc('online_v2_luu_gio_dong', { p_owner_uid: u.uid, p_id: uuid(a.p_id), p_tieu_de: title, p_kenh: a.p_kenh, p_diadiem: a.p_diadiem, p_items: clean, p_expected_updated_at: a.expected_updated_at || null });
+    if (error) throw err(error.message, error.code==='40001'?409:error.code==='42501'?403:400); return data;
+}
+async function cartLinkDynamic(client,u,a){
+ const id=uuid(a.id); if(!id||!['share','renew','revoke'].includes(a.operation))throw err('Thao tac khong hop le');
+ const {data,error}=await client.rpc('online_v2_link_action',{p_owner_uid:u.uid,p_id:id,p_action:a.operation,p_expected_updated_at:a.expected_updated_at||null});
+ if(error)throw err(error.message,error.code==='40001'?409:error.code==='42501'?403:400);return data;
 }
 async function cartAction(client, u, action, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
@@ -317,6 +332,8 @@ export default async function handler(req, res) {
             case 'cart_detail_v2': data = await cartDetailV2(client,u,req.body.args?.id); break;
             case 'cart_list': data = await cartList(client, u); break;
             case 'cart_detail': data = await cartDetail(client, u, req.body.args?.id); break;
+            case 'cart_save_dynamic_v2': data = await cartSaveDynamic(client,u,req.body.args||{}); break;
+            case 'cart_link_dynamic_v2': data = await cartLinkDynamic(client,u,req.body.args||{}); break;
             case 'cart_save': data = await cartSave(client, u, req.body.args || {}); break;
             case 'cart_share': data = await cartAction(client, u, 'share', req.body.args?.id); break;
             case 'cart_revoke': data = await cartAction(client, u, 'revoke', req.body.args?.id); break;
