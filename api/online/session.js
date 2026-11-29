@@ -145,9 +145,10 @@ async function cartSearchV2(client,u,a){
 }
 async function cartDetailV2(client,u,id){
  const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
- let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,items:online_gio_anh_ct(masp,tensp,size,gia_bao,ghichu,stt)').eq('id',cid);
+ let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,items:online_gio_anh_ct(masp,tensp,size,gia_bao,gia_sau_km,ghichu,stt)').eq('id',cid);
  if(!u.admin)q=q.eq('owner_uid',u.uid);
  const g=await rows(q.maybeSingle());if(!g)throw err('Không tìm thấy giỏ hoặc không có quyền',404);
+ if((g.items||[]).some(x=>x.gia_sau_km==null)) g.items=await rows(client.rpc('online_v2_cart_price_items',{p_id:cid}));
  const editable=g.owner_uid===u.uid;delete g.owner_uid;return {...g,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
 }
 async function cartDetail(client, u, id) {
@@ -332,8 +333,16 @@ export default async function handler(req, res) {
                 const a=req.body.args||{};
                 if(!Array.isArray(a.codes)||a.codes.length<1||a.codes.length>50||!['cs1','cs2'].includes(a.branch)||a.codes.some(x=>typeof x!=='string'||!x.trim()||x.length>100))throw err('Danh sách mã hoặc cơ sở không hợp lệ');
                 const codes=[...new Set(a.codes.map(x=>x.trim().toUpperCase()))];
-                const result=await client.rpc('online_v2_stock_batch',{p_masps:codes,p_diadiem:a.branch});
+                const result=await client.rpc('online_v2_stock_priced',{p_masps:codes,p_diadiem:a.branch});
                 if(result.error)throw err(result.error.message,400);
+                data=result.data;break;
+            }
+            case 'cart_delete_v2': {
+                if(!u.admin)throw err('Chỉ Admin được xóa giỏ',403);
+                const list=req.body.args?.items;
+                if(!Array.isArray(list)||list.length<1||list.length>30||list.some(x=>!uuid(x?.id)||typeof x.updated_at!=='string'||!Number.isFinite(Date.parse(x.updated_at))))throw err('Danh sách xóa không hợp lệ');
+                const result=await client.rpc('online_v2_delete_carts',{p_admin_uid:u.uid,p_items:list.map(x=>({id:x.id,updated_at:x.updated_at}))});
+                if(result.error)throw err(result.error.message,result.error.code==='40001'?409:result.error.code==='42501'?403:400);
                 data=result.data;break;
             }
             case 'cart_search_v2': data = await cartSearchV2(client,u,req.body.args||{}); break;
