@@ -129,7 +129,7 @@ async function customerRead(client,k){
 async function customerSuggest(client,a){
  const k=String(a.keyword??'').trim();
  if(!/^\d{3,10}$/.test(k))return [];
- const data=await rows(client.from('dmkhachhang').select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc').or(`and(or(makh.ilike.%${k}%,dienthoai.ilike.%${k}%),or(active.is.null,active.eq.true),or(la_ncc.is.null,la_ncc.eq.false))`).order('makh').limit(20));
+ const data=await rows(client.from('dmkhachhang').select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc').or(`makh.ilike.%${k}%,dienthoai.ilike.%${k}%`).or('active.is.null,active.eq.true').or('la_ncc.is.null,la_ncc.eq.false').order('makh').limit(20));
  return data.filter(c=>/^\d{10}$/.test(c.makh)&&c.active!==false&&!c.la_ncc).map(({makh,tenkh,diem_hientai,hang_khach})=>({makh,tenkh,diem_hientai,hang_khach}));
 }
 async function customerCreate(client,u,a){
