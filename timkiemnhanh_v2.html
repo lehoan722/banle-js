@@ -206,6 +206,20 @@
     #selectedSection button:disabled{cursor:default;}
     @media(max-width:520px){#selectedSection .sel-actions button{font-size:12px!important;}#selectedSection .sel-actions{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.65fr) 32px;}}
 </style>
+
+<style id="ht-search-price-km">
+#productList .price.ht-price-dual{display:flex;align-items:baseline;gap:5px;white-space:nowrap;min-width:0;line-height:1.25;}
+#productList .ht-price-old{color:#64748b;font-size:12px;font-weight:500;text-decoration:line-through;}
+#productList .ht-price-net{color:#d92d20;font-size:15px;font-weight:900;}
+#productList .price-row:has(.ht-price-dual){flex-wrap:wrap;gap:2px 6px;}
+@media(max-width:520px){
+ #productList .price-row:has(.ht-price-dual){display:flex;flex-wrap:wrap;}
+ #productList .price.ht-price-dual{flex:0 0 100%;gap:4px;}
+ #productList .ht-price-old{font-size:clamp(10px,2.9vw,12px);}
+ #productList .ht-price-net{font-size:clamp(12px,3.5vw,15px);}
+ #productList .price-row:has(.ht-price-dual) .product-order{font-size:12px!important;line-height:1.1;}
+}
+</style>
 </head>
 <body>
   <div id="login-container"></div>
@@ -284,7 +298,7 @@
 
 
   <script src="/scripts/stockQuickPopup.js?v=79"></script>
-  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261128-search-ux-v5-5-1"></script>
+  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261129-price-km-06"></script>
   <script type="module" src="/scripts/timKiemAnhModule.js?v=9-v2-zalo-cart-htbridge1"></script>
   <script type="module" src="/scripts/gioHangSearchBridge.js?v=20261129_03"></script>
 </body>
