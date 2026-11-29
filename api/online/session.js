@@ -115,6 +115,42 @@ async function preview(client, u, b) {
 }
 
 async function cartList(client, u) { return await rows(client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at').eq('owner_uid', u.uid).order('updated_at', { ascending: false }).limit(100)) }
+// V2: additive endpoints; legacy actions unchanged.
+async function cartSearchV2(client,u,a){
+ const page=Math.max(0,Math.min(10000,Number.isInteger(a.page)?a.page:0)), size=30;
+ const owner=a.owner==='all'&&u.admin?null:(u.admin&&uuid(a.owner)?uuid(a.owner):u.uid);
+ let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid');
+ if(owner)q=q.eq('owner_uid',owner);
+ const keyword=text(a.keyword,150), product=text(a.product,100).toUpperCase(), customer=text(a.customer,150);
+ const pattern=v=>'%'+v.replace(/[\\%_]/g,c=>'\\'+c)+'%';
+ if(keyword)q=uuid(keyword)?q.eq('id',keyword):q.ilike('tieu_de',pattern(keyword));
+ for(const [field,value,allowed] of [['kenh',a.channel,['facebook','zalo','khac']],['diadiem',a.branch,['cs1','cs2']]])if(allowed.includes(value))q=q.eq(field,value);
+ for(const d of [a.from,a.to])if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d))throw err('Ngày không hợp lệ');
+ if(a.from&&a.to&&a.from>a.to)throw err('Khoảng ngày không hợp lệ');
+ if(a.from)q=q.gte('created_at',a.from+'T00:00:00+07:00');
+ if(a.to)q=q.lt('created_at',new Date(Date.parse(a.to+'T00:00:00+07:00')+86400000).toISOString());
+ const now=new Date().toISOString();
+ if(a.link==='active')q=q.not('share_token','is',null).gt('share_expires_at',now);
+ if(a.link==='expired')q=q.not('share_token','is',null).lte('share_expires_at',now);
+ if(a.link==='none')q=q.is('share_token',null);
+ // Filter by existing child/CRM data. Fail explicitly rather than silently truncate large matches.
+ async function restrict(child,field){const r=await rows(child.limit(501));if(r.length>=501)throw err('Quá nhiều kết quả theo mã/khách; cần nâng cấp RPC tìm kiếm để truy vấn đầy đủ.');const ids=[...new Set(r.map(x=>x[field]).filter(Boolean))];return ids;}
+ if(product){const ids=await restrict(client.from('online_gio_anh_ct').select('gio_id').eq('masp',product),'gio_id');if(!ids.length)return {rows:[],more:false};q=q.in('id',ids);}
+ if(customer){let c=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)c=c.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);const [n,l]=await Promise.all([restrict(c.ilike('ten_khach',pattern(customer)),'gio_id'),restrict((()=>{let z=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)z=z.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);return z.ilike('lien_he',pattern(customer));})(),'gio_id')]);const ids=[...new Set([...n,...l])];if(!ids.length)return {rows:[],more:false};if(ids.length>500)throw err('Quá nhiều kết quả khách hàng');q=q.in('id',ids);}
+ const data=await rows(q.order('updated_at',{ascending:false}).order('id',{ascending:false}).range(page*size,page*size+size));
+ const ids=[...new Set(data.map(x=>x.owner_uid).filter(Boolean))];
+ const labels=ids.length?await Promise.all([rows(client.from('dmnhanvien').select('user_id,manv').in('user_id',ids)),rows(client.from('admin_users').select('user_id,manv').in('user_id',ids))]):[[],[]];
+ const map=new Map(labels.flat().map(x=>[x.user_id,x.manv]));
+ return {more:data.length>size,rows:data.slice(0,size).map(x=>({...x,owner_label:map.get(x.owner_uid)||'—',editable:x.owner_uid===u.uid,share_token:x.owner_uid===u.uid?x.share_token:null}))};
+}
+async function cartDetailV2(client,u,id){
+ if(!u.admin)return cartDetail(client,u,id);
+ const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
+ const g=await rows(client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid').eq('id',cid).maybeSingle());if(!g)throw err('Không tìm thấy giỏ',404);
+ if(g.owner_uid===u.uid)return {...await cartDetail(client,u,id),editable:true};
+ const items=await rows(client.from('online_gio_anh_ct').select('masp,tensp,size,gia_bao,ghichu,stt').eq('gio_id',cid).order('stt'));
+ return {...g,share_token:null,editable:false,items};
+}
 async function cartDetail(client, u, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
     const g = await rows(client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid').eq('id', cid).eq('owner_uid', u.uid).maybeSingle());
@@ -277,6 +313,8 @@ export default async function handler(req, res) {
             case 'online_v11_cart_choices': data = await choices(client, u); break;
             case 'online_v11_save': data = await save(client, u, req.body.args || {}); break;
             case 'online_v11_cart_preview': data = await preview(client, u, req.body.args || {}); break;
+            case 'cart_search_v2': data = await cartSearchV2(client,u,req.body.args||{}); break;
+            case 'cart_detail_v2': data = await cartDetailV2(client,u,req.body.args?.id); break;
             case 'cart_list': data = await cartList(client, u); break;
             case 'cart_detail': data = await cartDetail(client, u, req.body.args?.id); break;
             case 'cart_save': data = await cartSave(client, u, req.body.args || {}); break;
