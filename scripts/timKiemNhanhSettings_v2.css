@@ -3,3 +3,15 @@
 
 /* V5.5.2 — group autocomplete, scoped to settings dialog */
 .tkn-settings-v55 .tkn-picker{flex:1;min-width:min(220px,100%);position:relative;align-self:flex-start}.tkn-settings-v55 .tkn-picker .tkn-pick-input{width:100%;min-width:0}.tkn-settings-v55 .tkn-pick-list{max-height:220px;overflow:auto;overscroll-behavior:contain;border:1px solid #b8c9da;border-radius:6px;background:#fff;margin-top:3px;padding:3px}.tkn-settings-v55 .tkn-pick-list[hidden]{display:none}.tkn-settings-v55 .tkn-pick-list button{display:block;width:100%;text-align:left;border:0;border-radius:4px;white-space:normal;padding:8px 10px}.tkn-settings-v55 .tkn-pick-list button:hover,.tkn-settings-v55 .tkn-pick-list button[aria-selected=true]{background:#e1f0ff;color:#075da8}.tkn-settings-v55 .tkn-pick-empty{padding:9px;color:#526678;font-size:13px}@media(max-width:520px){.tkn-settings-v55 .tkn-picker{min-width:160px}.tkn-settings-v55 .tkn-picker .tkn-pick-input{font-size:16px}.tkn-settings-v55 .tkn-pick-list{max-height:160px}}
+
+
+/* V5.5.3 — rule overview */
+.tkn-settings-v55 .tkn-rule-overview{margin-top:10px;border-top:1px solid #d9e5ef;padding-top:10px}
+.tkn-settings-v55 .tkn-rule-summary{display:flex;flex-direction:column;gap:6px}
+.tkn-settings-v55 .tkn-rule-line{display:flex;align-items:flex-start;gap:6px;text-align:left;white-space:normal;line-height:1.35;padding:8px 10px;background:#f8fbfe}
+.tkn-settings-v55 .tkn-rule-line-current{background:#e2f1ff;border-color:#7bb7e8}
+.tkn-settings-v55 .tkn-rule-no{font-weight:700;min-width:24px}
+.tkn-settings-v55 .tkn-rule-map{color:#0f4771;font-weight:600}
+.tkn-settings-v55 .tkn-rule-missing{margin-top:10px;font-size:14px;display:flex;align-items:flex-start;gap:6px;flex-wrap:wrap}
+.tkn-settings-v55 .tkn-chip-link{border-radius:999px;padding:5px 10px;background:#fff}
+@media(max-width:520px){.tkn-settings-v55 .tkn-rule-line{padding:8px}.tkn-settings-v55 .tkn-rule-map{display:block;width:100%}}
