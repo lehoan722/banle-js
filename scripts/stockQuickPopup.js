@@ -3121,7 +3121,13 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       const selectCode = code => {
         input.value = normalizeNhomHangCode(code);
         close();
-        input.focus();
+        // Chỉ tự lưu khi admin chọn một mã trong danh mục.
+        if (getIsAdminLocal()) {
+          const saveBtn = row.querySelector('.sq-vitri-save-btn[data-loai="nhomhang"]');
+          if (saveBtn && !saveBtn.disabled) saveBtn.click();
+        } else {
+          input.focus();
+        }
       };
 
       const refreshActive = () => {
@@ -3181,8 +3187,14 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       const loai = row.dataset.loai || (btn ? btn.dataset.loai : "kho") || "kho";
 
       if (!btn || !input || !coso) return;
+      // Sau khi lưu, bindVitriActions được gọi lại. Không bind trùng nút nhóm.
+      if (loai === "nhomhang") {
+        if (btn.dataset.sqGroupSaveBound === "1") return;
+        btn.dataset.sqGroupSaveBound = "1";
+      }
+      let groupSaving = false;
 
-      const runSave = async () => {
+      const performSave = async () => {
         const masp = String(popup.dataset.masp || "").trim().toUpperCase();
         let vitri = String(input.value || "").trim();
 
@@ -3242,6 +3254,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
             Object.prototype.hasOwnProperty.call(rs, "vitri_moi") ? rs.vitri_moi : vitri
           ).trim();
 
+          if (loai === "nhomhang") popup.dataset.nhomhang = vitriMoi;
           const isAdminNow = getIsAdminLocal();
           const btnLabel =
             loai === "baymau"
@@ -3302,6 +3315,14 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
         input.focus();
         input.select();
+      };
+
+      const runSave = async () => {
+        if (loai !== "nhomhang") return performSave();
+        if (groupSaving || btn.disabled) return;
+        groupSaving = true;
+        try { await performSave(); }
+        finally { groupSaving = false; }
       };
 
       btn.addEventListener("click", (e) => {
