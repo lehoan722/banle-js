@@ -5,8 +5,8 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.5-DYNAMIC";
-console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.5-DYNAMIC");
+window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.5.2-DYNAMIC";
+console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.5.2-DYNAMIC");
 
 const supabase = getSupabaseClient();
 
@@ -100,7 +100,7 @@ function applyPendingConfig(){
 }
 async function openDynamicSettings(){
   try{
-    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261130-01");
+    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261130-02");
     await openSettings({supabase,onSaved:async p=>{
       if(!state.loading){if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;applyPendingConfig();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.");}
       else if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;
