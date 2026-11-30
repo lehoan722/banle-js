@@ -5,8 +5,8 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.4";
-console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.4");
+window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.5-DYNAMIC";
+console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.5-DYNAMIC");
 
 const supabase = getSupabaseClient();
 
@@ -61,12 +61,52 @@ const ACK_KEY="sales_copilot_ack_v1";
 const CART_KEY="tim_kiem_nhanh_selected_v2";
 const RELATED_SHIRT_GROUPS = new Set(["AP", "APB", "APTR", "SM", "SMC", "SMD"]);
 
-const MAIN_GROUPS={
+const LEGACY_MAIN_GROUPS={
   AO_HE:{label:"Áo hè",defaultGroup:"APB",groups:["APB","APTR","SM","SMC","SMD","3LO","BOC"]},
   QUAN:{label:"Quần",defaultGroup:"QB",groups:["QB","QT","QV","NGO","QNI"]},
-  AO_RET:{label:"Áo rét",defaultGroup:"AOKHOAC",groups:["AOKHOAC","TD","SO","LEN","DA","BOD"]},
+  AO_RET:{label:"Áo rét",defaultGroup:"AOKHOAC",groups:["AOKHOAC","TD","SO","LEN","AODA","BOD"]},
   GIAY_DEP:{label:"Giày dép",defaultGroup:"GIAYTHOITRANG",groups:["DEP","GIAYDA","GIAYSUC","GIAYTHOITRANG"]}
 };
+
+let MAIN_GROUPS=LEGACY_MAIN_GROUPS;
+let dynamicVersion=null, pendingConfig=null, settingsAdmin=false;
+function applyDynamicConfig(payload){
+  const groups=payload?.config?.groups;
+  if(!Array.isArray(groups)||!groups.length||!payload.version)throw new Error("Cấu hình V2 không hợp lệ");
+  const next=Object.create(null), rows=[];
+  for(const g of groups){
+    if(!g.active)continue;
+    const items=g.items.filter(i=>i.active);
+    next[g.id]={label:g.name,groups:items.map(i=>i.code)};
+    rows.push(...items.map(i=>({manhom:i.code,ten_hien_thi:i.name})));
+  }
+  MAIN_GROUPS=next;state.groups=rows;dynamicVersion=payload.version;
+  settingsAdmin=payload.is_admin===true;
+  $("btnSettings").hidden=!settingsAdmin;
+  state.mainGroup=state.group?mainKeyForGroup(state.group):(MAIN_GROUPS[state.mainGroup]?state.mainGroup:"");
+}
+async function readDynamicConfig(){
+  const {data,error}=await supabase.rpc("tkn_v2_get_config");
+  if(error||!data)throw error||new Error("Không có cấu hình V2");
+  return data;
+}
+async function checkDynamicConfig(){
+  try{const p=await readDynamicConfig();settingsAdmin=p.is_admin===true;$("btnSettings").hidden=!settingsAdmin;if(Number(p.version)>Math.max(Number(dynamicVersion||0),Number(pendingConfig?.version||0)))pendingConfig=p;}
+  catch(e){console.warn("[V5.5] Không cập nhật được cấu hình",e);}
+}
+function applyPendingConfig(){
+  if(!pendingConfig||Number(pendingConfig.version)<=Number(dynamicVersion||0))return;
+  applyDynamicConfig(pendingConfig);pendingConfig=null;renderGroups();
+}
+async function openDynamicSettings(){
+  try{
+    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261130-01");
+    await openSettings({supabase,onSaved:async p=>{
+      if(!state.loading){if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;applyPendingConfig();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.");}
+      else if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;
+    }});
+  }catch(e){toast("Cài đặt: "+(e.message||e),6000);}
+}
 
 const state={
   manv:String(localStorage.getItem("manv")||"").trim(),
@@ -184,13 +224,11 @@ function showSizeWarning(text="Chọn size để tìm sản phẩm phù hợp"){
 function hideSizeWarning(){$("sizeWarning").classList.remove("show")}
 
 async function loadConfig(){
-  const [g,c]=await Promise.all([
-    supabase.from("cauhinh_nhom_tu_van").select("*").eq("active",true).order("thu_tu"),
-    supabase.from("dmmausac").select("mamau,tenmau").order("tenmau")
-  ]);
-  if(g.error)throw g.error;
+  const [p,c]=await Promise.all([readDynamicConfig().catch(e=>{console.warn("[V5.5] Dùng cấu hình V5.4",e);return null;}),supabase.from("dmmausac").select("mamau,tenmau").order("tenmau")]);
   if(c.error)throw c.error;
-  state.groups=g.data||[];state.colors=c.data||[];
+  if(p)applyDynamicConfig(p);
+  else{const g=await supabase.from("cauhinh_nhom_tu_van").select("*").eq("active",true).order("thu_tu");if(g.error)throw g.error;state.groups=g.data||[];}
+  state.colors=c.data||[];
   $("colorSelect").innerHTML='<option value="">Màu</option>'+state.colors.map(x=>`<option value="${esc(x.mamau)}">${esc(x.tenmau)}</option>`).join("");
 }
 
@@ -332,7 +370,8 @@ function renderGroups(){
 function renderSubgroups(forceOpen=false){
   const box=$("subGroups"),cfg=MAIN_GROUPS[state.mainGroup];
   if(!cfg){box.innerHTML="";box.classList.remove("show");return}
-  const rows=state.groups.filter(g=>cfg.groups.some(x=>norm(x)===norm(g.manhom)));
+  const rows=dynamicVersion!==null?cfg.groups.map(code=>groupRow(code)).filter(Boolean):state.groups.filter(g=>cfg.groups.some(x=>norm(x)===norm(g.manhom)));
+  if(dynamicVersion===null){
   const known=new Set(rows.map(x=>norm(x.manhom)));
   for (const code of cfg.groups) {
     if (RELATED_SHIRT_GROUPS.has(code) && !known.has(code)) {
@@ -343,6 +382,7 @@ function renderSubgroups(forceOpen=false){
   if(state.group&&cfg.groups.some(x=>norm(x)===norm(state.group))&&!known.has(norm(state.group))){rows.unshift({manhom:state.group,ten_hien_thi:state.group})}
   if(state.mainGroup==="AO_HE"){
     rows.sort((a,b)=>cfg.groups.indexOf(norm(a.manhom))-cfg.groups.indexOf(norm(b.manhom)));
+  }
   }
   box.innerHTML=rows.map(g=>`<button type="button" class="subgroup ${norm(g.manhom)===norm(state.group)?"on":""}" data-group="${esc(g.manhom)}">${esc(g.ten_hien_thi||g.manhom)}</button>`).join("");
   box.classList.toggle("show",forceOpen);
@@ -469,7 +509,8 @@ async function enrichProductsAfterCheck(rows){
 
 
 async function fetchDiscountPageV24(offset=0,limit=40){
-  const {data,error}=await supabase.rpc("timkiemnhanh_giamgia_v24_nhom_ao",{
+  const {data,error}=await supabase.rpc(dynamicVersion===null?"timkiemnhanh_giamgia_v24_nhom_ao":"timkiemnhanh_giamgia_v24_dynamic",{
+    ...(dynamicVersion===null?{}:{p_config_version:dynamicVersion}),
     p_diadiem:state.diadiem,
     p_nhomhang:state.group,
     p_size:state.size,
@@ -484,6 +525,7 @@ async function fetchDiscountPageV24(offset=0,limit=40){
 async function search(reset=true){
   if(!validBranch()){toast("Không xác định được cơ sở đăng nhập. Hãy đăng nhập lại.",5000);return}
   if(!state.group||!state.size||state.loading)return;
+  if(reset)applyPendingConfig();
   const version=++requestVersion;
   const off=reset?0:state.offset;
   if(reset)preservePageHeight();
@@ -516,7 +558,7 @@ async function search(reset=true){
     }
 
     // V2: 1 RPC duy nhất đã xử lý tồn hiện tại + chênh lệch kiểm + size 0 fallback.
-    const {data,error}=await supabase.rpc("timkiemnhanh_search_v2_nhom_ao",paramsV2(off,40,state.mode));
+    const {data,error}=await supabase.rpc(dynamicVersion===null?"timkiemnhanh_search_v2_nhom_ao":"timkiemnhanh_search_v2_dynamic",{...paramsV2(off,40,state.mode),...(dynamicVersion===null?{}:{p_config_version:dynamicVersion})});
     if(error)throw error;
     if(version!==requestVersion)return;
     const raw=normalizeFastRows(data||[]);
@@ -1264,6 +1306,9 @@ async function startApp(){
     await loadConfig();
     renderGroups();
     bind();
+    $("btnSettings").onclick=openDynamicSettings;
+    window.addEventListener("focus",checkDynamicConfig);
+    setInterval(()=>{if(!document.hidden)checkDynamicConfig();},60000);
 
     // Xử lý MASP trước scanner/bày mẫu để module phụ không thể chặn luồng này.
     await processIncomingMaspFromUrl(incomingMasp);
