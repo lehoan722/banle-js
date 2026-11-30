@@ -569,6 +569,7 @@
         <script type="module">
             // 1) Import client chuẩn + module đăng nhập dùng chung
             import { supabase } from './scripts/supabaseClient.js';
+            import { taoGoiYNhom, tachMaNhom } from './scripts/inmavach_nhomhang_v1.js?v=20261130-01';
             import { khoiTaoDangNhapDungChung } from './scripts/authModule.js';
             import { tinhKhuyenMai } from './scripts/khuyenmai.js';
 
@@ -861,76 +862,14 @@
             let selectedColorOrder = [];
 
             // ==== QUY TẮC TỰ GÁN NHÓM HÀNG THEO HẬU TỐ MÃ SẢN PHẨM ====
-            const NHOMHANG_SUFFIX_MAP = {
-                'APB': 'APB',
-                'APTR': 'APTR',
-                'SMTR': 'SMTR',
-                'SMC': 'SMC',
-                'SMD': 'SMD',
-                'QB': 'QB',
-                'QT': 'QT',
-                'QV': 'QV',
-                'NG': 'NGO',
-                'QNI': 'QNI',
-                'K': 'AOKHOAC',
-                'TDB': 'TDB',
-                 'TDTR': 'TDTR',
-                'SO': 'SO',
-                'LENCOC': 'LENCOC',
-                'LENBE': 'LENBE',
-                'LENTR': 'LENTR',
-                'DA': 'AODA',
-                '3L': '3LO',
-                '3LO': '3LO',
-                'BOC': 'BOC',
-                'BOD': 'BOD'
-            };
-
-            function getNhomHangByMaspSuffix(masp) {
-                const code = (masp || '').trim().toUpperCase();
-                if (!code) return '';
-
-                const lastDashIndex = code.lastIndexOf('-');
-                if (lastDashIndex === -1) return '';
-
-                const suffix = code.slice(lastDashIndex + 1).trim().toUpperCase();
-                if (!suffix) return '';
-
-                // Ưu tiên mã dài hơn trước để tránh khớp nhầm
-                const suffixKeys = Object.keys(NHOMHANG_SUFFIX_MAP).sort((a, b) => b.length - a.length);
-
-                for (const key of suffixKeys) {
-                    if (suffix.startsWith(key)) {
-                        return NHOMHANG_SUFFIX_MAP[key];
-                    }
-                }
-
-                return '';
-            }
-
-            function autoFillNhomHangFromMasp(options = {}) {
-                const {
-                    force = false
-                } = options;
-
-                const masp = document.getElementById('maspInput')?.value.trim().toUpperCase() || '';
-                const nhomhangInput = document.getElementById('nhomhangInput');
-
-                if (!nhomhangInput) return;
-                if (!masp) return;
-
-                // Nếu không force thì chỉ tự điền khi ô nhóm hàng đang trống
-                if (!force && nhomhangInput.value.trim()) return;
-
-                const nhomhangAuto = getNhomHangByMaspSuffix(masp);
-
-                if (nhomhangAuto) {
-                    nhomhangInput.value = nhomhangAuto;
-                } else if (force) {
-                    // Nếu là mã mới và không khớp quy tắc thì để trống cho người dùng tự nhập
-                    nhomhangInput.value = '';
-                    mausacInput.value = '';
-                }
+            let goiYNhomMaSP;
+            function autoFillNhomHangFromMasp({force=false}={}) {
+                if (!force) return; // Khong suy doan khi dang go ma.
+                const ma = document.getElementById('maspInput').value;
+                const nhom = document.getElementById('nhomhangInput');
+                const exact = goiYNhomMaSP?.exact(ma);
+                if (exact) nhom.value = exact;
+                else nhom.value = '';
             }
 
             // Elements
@@ -1886,16 +1825,20 @@
 
                 // 4) NHÓM HÀNG: dmnhomhang → value = MÃ, label = "MÃ - TÊN"
                 try {
-                    const { data: nh, error: errNh } = await supabase
-                        .from('dmnhomhang')
-                        .select('manhom, tennhom')
-                        .order('manhom', { ascending: true });
-                    if (errNh) console.error('Load Nhóm hàng error:', errNh);
-                    document.getElementById('nhomhangList').innerHTML = (nh || [])
-                        .filter(r => r.manhom)
-                        .map(r => `<option value="${(r.manhom || '').toUpperCase()}"
-            label = "${(r.manhom || '').toUpperCase()} - ${r.tennhom || ''}" ></option > `)
-                        .join('');
+                    const nh = [];
+                    for (let offset=0;;offset+=500) {
+                        const {data, error} = await supabase.from('dmnhomhang').select('manhom, tennhom').order('manhom').range(offset,offset+499);
+                        if(error) throw error;
+                        nh.push(...(data||[]));
+                        if(!data || data.length<500) break;
+                    }
+                    const danhMuc = document.getElementById('nhomhangList');
+                    danhMuc.replaceChildren(...nh.filter(r=>r.manhom).map(r=>{
+                        const o=document.createElement('option');
+                        o.value=r.manhom.trim().toUpperCase();
+                        o.label=o.value+' - '+(r.tennhom||'');
+                        return o;
+                    }));
                 } catch (e) { console.error(e); }
 
             }
@@ -1970,6 +1913,8 @@
 
                 // Tránh gọi reset liên tục, chỉ fill dữ liệu khi có mã, không thì giữ nguyên input đang nhập
                 const { data, error } = await supabase.from('dmhanghoa').select('*').eq('masp', masp).maybeSingle();
+                if (document.getElementById('maspInput').value.trim().toUpperCase() !== masp) return;
+                if (error) { console.error('Lỗi kiểm tra mã sản phẩm:', error); return false; }
 
                 if (data) {
                     // Chế độ SỬA: điền dữ liệu vào form
@@ -2026,6 +1971,7 @@
                     // Mã mới: tự gán nhóm hàng theo hậu tố sau dấu "-"
                     autoFillNhomHangFromMasp({ force: true });
                 }
+                return true;
             }
 
 
@@ -2252,6 +2198,17 @@
             document.getElementById('addProductForm').onsubmit = async function (e) {
                 e.preventDefault();
 
+                const maDangLuu = document.getElementById('maspInput').value.trim().toUpperCase();
+                const nhomDangLuu = document.getElementById('nhomhangInput').value.trim().toUpperCase();
+                if (goiYNhomMaSP?.isBusy()) return;
+                if (tachMaNhom(maDangLuu)) {
+                    const exact = goiYNhomMaSP.exact(maDangLuu);
+                    if ((exact && exact !== nhomDangLuu) || (!exact && goiYNhomMaSP.hasPrefix(maDangLuu))) {
+                        const {data: cu,error: loi} = await supabase.from('dmhanghoa').select('masp').eq('masp',maDangLuu).maybeSingle();
+                        if(loi || document.getElementById('maspInput').value.trim().toUpperCase()!==maDangLuu) { alert('Chưa kiểm tra được mã sản phẩm. Vui lòng thử lại.'); return; }
+                        if(!cu){alert('Hãy chọn đúng nhóm hàng để hoàn thiện đuôi mã sản phẩm.');document.getElementById('maspInput').focus();goiYNhomMaSP.show();return;}
+                    }
+                }
                 const { valid, msg } = validateForm();
                 if (!valid) {
                     document.getElementById('addProductMessage').textContent = msg;
@@ -2581,6 +2538,22 @@ Bạn chưa nhập màu sắc.
 
             const maspInput = document.getElementById('maspInput');
             const maspSuggestDiv = document.getElementById('maspSuggestList');
+            goiYNhomMaSP = taoGoiYNhom({input:maspInput,group:document.getElementById('nhomhangInput'),list:document.getElementById('nhomhangList'),onChoose:async()=>{
+                maspSuggestDiv.style.display='none';
+                maspSuggestDiv.innerHTML='';
+                justSavedReturnToMasp=false;
+                skipNextAutoFillFromMaspBlur=false;
+                const maChon=maspInput.value;
+                const ok=await checkExistAndFillForm();
+                if(maspInput.value!==maChon) return;
+                if(!ok){document.getElementById('nhomhangInput').value='';throw new Error('Chưa kiểm tra được mã sản phẩm. Vui lòng thử lại.');}
+                updateMauSacPreview();
+                if(document.activeElement===maspInput){
+                    skipNextAutoFillFromMaspBlur=true;
+                    document.getElementById('tenspInput').focus();
+                }
+            }});
+
 
             // Xác định lại vị trí popup
 
@@ -2594,7 +2567,15 @@ Bạn chưa nhập màu sắc.
 
 
             maspInput.addEventListener('input', async function () {
-                autoFillNhomHangFromMasp();
+                skipNextAutoFillFromMaspBlur=false;
+                document.getElementById('nhomhangInput').value='';
+                if (tachMaNhom(maspInput.value)) {
+                    maspSuggestDiv.style.display='none';
+                    maspSuggestDiv.innerHTML='';
+                    goiYNhomMaSP.show();
+                    return;
+                }
+                goiYNhomMaSP.hide();
                 const val = maspInput.value.trim().toLowerCase();
                 if (val.length === 0) {
                     maspSuggestDiv.style.display = 'none';
@@ -2611,6 +2592,7 @@ Bạn chưa nhập màu sắc.
                     .order('masp')
                     .limit(100);
 
+                if (maspInput.value.trim().toLowerCase() !== val || tachMaNhom(maspInput.value) || document.activeElement!==maspInput) return;
                 if (!data || !data.length) {
                     maspSuggestDiv.style.display = 'none';
                     maspSuggestDiv.innerHTML = '';
@@ -2654,7 +2636,7 @@ Bạn chưa nhập màu sắc.
             window.addEventListener('scroll', positionMaspSuggestList);
 
             maspInput.addEventListener('focus', function () {
-                if (maspSuggestDiv.innerHTML.trim() !== '') maspSuggestDiv.style.display = 'block';
+                if (!tachMaNhom(maspInput.value) && maspSuggestDiv.innerHTML.trim() !== '') maspSuggestDiv.style.display = 'block';
                 positionMaspSuggestList();
             });
 
