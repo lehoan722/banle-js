@@ -737,8 +737,10 @@
                 try {
                     const module = await import("./scripts/main.js");
                     if (typeof module.khoiTaoUngDung === "function") {
-                        module.khoiTaoUngDung();
+                        await module.khoiTaoUngDung();
                     }
+                    const tl = await import("./scripts/traLaiNccGroupedV1.js?v=2");
+                    tl.initTraLaiNccGrouped();
                 } catch (e) {
                     console.error("Lỗi import ./scripts/main.js sau đăng nhập:", e);
                 }
@@ -1190,8 +1192,8 @@
 
             if (bangObj) {
                 window.bangKetQua = bangObj; // lưu vào global
-                renderBangKetQua(bangObj);
-                capNhatTongTien(bangObj);
+                window.renderBangKetQua(bangObj);
+                window.capNhatTongTien(bangObj);
                 // xoá hash để F5 không nạp lại
                 history.replaceState(null, '', location.pathname);
             }
@@ -1463,7 +1465,7 @@
                     console.log("[GS] tbody rows before/after capNhatBangHTML:", beforeCount, "→", afterCount);
 
                     // Nếu vẫn chưa có dữ liệu → tự render + tính tổng
-                    if (afterCount === beforeCount) {
+                    if (!window.__TL_NCC_GROUPED_V1 && afterCount === beforeCount) {
                         console.warn("[GS] capNhatBangHTML không vẽ ra bảng – dùng renderBangKetQua fallback.");
                         if (typeof window.renderBangKetQua === "function") window.renderBangKetQua(window.bangKetQua);
                         if (typeof window.capNhatTongTien === "function") window.capNhatTongTien(window.bangKetQua);
@@ -1539,7 +1541,7 @@
     <script type="module" src="scripts/viettelInvoice.js"></script>
 
     <script type="module">
-        import { popupNgang } from './scripts/popupNgang.js';
+        import { popupNgangTraLaiNcc as popupNgang } from './scripts/traLaiNccGroupedV1.js?v=2';
 
         // ✅ Nút "Nạp nhập tạm" (nhaptamcs2_) -> tự đổ dữ liệu size chi tiết vào bảng kết quả của nmcs2_
         async function napNhapTamTuSupabase() {
@@ -1763,11 +1765,9 @@
     </script>
 
     <!-- Adapter gom size theo mã cho trang CCN (chỉ chạy ở đây) -->
-    <script src="./scripts/ccnBangKetQuaAdapter.js"></script>
+    <!-- Return grouping is initialized after login. -->
     <script>
-        if (window.initCCNAdapter) {
-            window.initCCNAdapter();
-        }
+
     </script>
 
     <style>
