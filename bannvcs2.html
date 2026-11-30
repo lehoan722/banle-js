@@ -704,6 +704,7 @@
             <button id="btnCopy">Copy</button>
             <button id="btnDanExcel">Dán</button>
             <button id="btnCCN">CCN</button>
+            <button id="btn-logout" type="button">THOAT PM</button>
 
 
             <!-- Popup tìm khách hàng
@@ -941,53 +942,26 @@
     </script>
 
 
-    <!-- Overlay loading khi backup -->
-    <div id="backup-overlay" style="
-    display:none; position:fixed; left:0; top:0; width:100vw; height:100vh; z-index:99999;
-    background:rgba(0,0,0,0.18); backdrop-filter: blur(2px); text-align:center;">
-        <div style="position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);">
-            <img src="https://i.gifer.com/ZZ5H.gif" width="64" alt="loading...">
-            <div style="font-size:1.2em;font-weight:bold; color:#004;">Đang backup toàn bộ dữ liệu, vui lòng chờ...
-            </div>
-        </div>
-    </div>
-
+    <!-- Đăng xuất bán nhân viên: không backup, không hỏi xác nhận -->
     <script type="module">
-        import { backupAllTablesToZip } from './scripts/backup.js';
+        import { dangXuatDungChung } from './scripts/authModule.js';
 
         const btnLogout = document.getElementById('btn-logout');
-        if (btnLogout) {
-            btnLogout.onclick = async function () {
-                await dangXuatApp();
-            };
-        }
-
-        async function dangXuatApp() {
+        btnLogout.onclick = async function () {
+            if (btnLogout.disabled) return;
+            btnLogout.disabled = true;
             window.__HT_TKN_NV_READY = false;
-            // Copy đoạn đăng xuất cũ ở đây hoặc gọi hàm logout bạn đã viết
-            if (window.supabase && window.supabase.auth) {
-                await window.supabase.auth.signOut();
-                if (window.KhongInHoaDon) window.KhongInHoaDon.clearStorageKeepingPreferences();
-                else localStorage.clear();
-                sessionStorage.clear();
-                localStorage.removeItem("quyen_sua_hoadon");
+            try {
+                localStorage.removeItem('supabase_access_token');
+                localStorage.removeItem('sua_hoadon');
+                localStorage.removeItem('xoa_hoadon');
+                await dangXuatDungChung({ clearDraft: true, reloadPage: true });
+            } catch (err) {
+                console.error('Lỗi đăng xuất:', err);
+                btnLogout.disabled = false;
+                alert('Không thể đăng xuất. Vui lòng thử lại.');
             }
-            document.getElementById('login-manv').value = "";
-            document.getElementById('login-error').textContent = "";
-            document.getElementById('login-container').style.display = '';
-            document.getElementById('app-container').style.display = 'none';
-            const tbody = document.getElementById('bangketqua').querySelector('tbody');
-            if (tbody) tbody.innerHTML = '';
-            if (typeof window.bangKetQua !== "undefined") window.bangKetQua = {};
-            const idsToClear = ['mathang', 'tongsl', 'tongkm', 'phaithanhtoan', 'khachtra', 'conlai'];
-            idsToClear.forEach(id => {
-                const el = document.getElementById(id);
-                if (el) el.value = '';
-            });
-            localStorage.removeItem('draft_hoadon');
-            sessionStorage.removeItem('draft_hoadon');
-            document.getElementById('login-manv').focus();
-        }
+        };
     </script>
     <!-- Popup tồn/bán nhanh theo mã (xnt17_tonban_snapshot) -->
     <script src="/scripts/stockQuickPopup.js?v=77"></script>
