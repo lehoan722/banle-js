@@ -1,3 +1,4 @@
+// STOCK QUICK - NHOM HANG AUTO SAVE V2 (20261130)
 // HOAN TUYET - STOCK QUICK PHAT SINH 90 NGAY / TOAN BO V2
 // HOAN TUYET - STOCK QUICK ADMIN DISCOUNT OVERRIDE 0-LOCK V1
 // HOAN TUYET - STOCK QUICK BUSINESS DATE FIX V2
@@ -3063,6 +3064,8 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
   }
 
 
+  const sqGroupSaveHandlers = new WeakMap();
+
   function bindNhomHangDropdown(popup) {
     if (!popup) return;
     popup.querySelectorAll('.sq-vitri-action-row[data-loai="nhomhang"]').forEach(row => {
@@ -3119,12 +3122,15 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       };
 
       const selectCode = code => {
-        input.value = normalizeNhomHangCode(code);
+        const selected = normalizeNhomHangCode(code);
+        if (!options.includes(selected) || !input.isConnected) return;
+        if (closeTimer) clearTimeout(closeTimer);
+        input.value = selected;
         close();
-        // Chỉ tự lưu khi admin chọn một mã trong danh mục.
+        // Dùng chính handler của nút Lưu nhóm, không giả lập click DOM.
         if (getIsAdminLocal()) {
-          const saveBtn = row.querySelector('.sq-vitri-save-btn[data-loai="nhomhang"]');
-          if (saveBtn && !saveBtn.disabled) saveBtn.click();
+          const save = sqGroupSaveHandlers.get(input);
+          if (save) void save();
         } else {
           input.focus();
         }
@@ -3163,14 +3169,23 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
       }, true);
 
+      // Giữ focus khi dùng chuột; không chọn khi bắt đầu cuộn trên màn hình cảm ứng.
       dropdown.addEventListener("mousedown", e => {
-        const opt = e.target.closest(".sq-group-option[data-group]");
-        if (!opt) return;
-        e.preventDefault(); e.stopPropagation();
-        selectCode(opt.dataset.group);
+        if (e.target.closest(".sq-group-option[data-group]")) e.preventDefault();
       });
-      dropdown.addEventListener("click", e => e.stopPropagation());
-      input.addEventListener("blur", () => { closeTimer = setTimeout(close,120); });
+      const chooseOption = e => {
+        const opt = e.target.closest(".sq-group-option[data-group]");
+        if (!opt || !dropdown.classList.contains("show")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectCode(opt.dataset.group);
+      };
+      // Chuột: chọn ngay khi pointerdown; click là đường dự phòng và hỗ trợ chạm.
+      dropdown.addEventListener("pointerdown", e => {
+        if (e.pointerType === "mouse" && e.button === 0) chooseOption(e);
+      }, true);
+      dropdown.addEventListener("click", chooseOption, true);
+      input.addEventListener("blur", () => { closeTimer = setTimeout(close, 250); });
     });
   }
 
@@ -3324,6 +3339,8 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
         try { await performSave(); }
         finally { groupSaving = false; }
       };
+
+      if (loai === "nhomhang") sqGroupSaveHandlers.set(input, runSave);
 
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -3918,6 +3935,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
   }
 
   window.StockQuick = {
+    groupAutoSaveVersion: "20261130-v2",
     attach,
     showFor(card, masp) {
       return ensurePopup(card || document.body, masp);
