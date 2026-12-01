@@ -1,0 +1,1 @@
+PASS: Các điểm chèn và đảo ngược trùng khớp mã nguồn V3.4.1 đã phát hành. Replay cùng mã yêu cầu đứng trước các điều kiện ghi mới. Kiểm tra tĩnh, chưa chạy PostgreSQL.

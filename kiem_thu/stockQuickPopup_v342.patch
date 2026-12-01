@@ -1,0 +1,26 @@
+--- a/scripts/stockQuickPopup.js
++++ b/scripts/stockQuickPopup.js
+@@ -3809,6 +3809,10 @@
+ 
+     // V3.2: chỉ nạp module khi admin bấm ô tồn âm; giữ nguyên thao tác dòng size khác.
+     let cdv3Loading = false;
++    if (getIsAdminLocal()) {
++      const b=document.createElement('button'); b.type='button'; b.dataset.cdv3Coso=''; b.textContent='Phân tích / đồng bộ tồn kho'; b.style.margin='5px';
++      const layout=popup.querySelector('.sq-stock-layout'); if(layout)layout.after(b);else popup.append(b);
++    }
+     const cdv3Cell = e => e.target.closest?.('[data-cdv3-coso]');
+     const cdv3Stop = e => { if (cdv3Cell(e)) e.stopPropagation(); };
+     popup.addEventListener('pointerup', cdv3Stop, true);
+@@ -3820,9 +3824,9 @@
+       if (cdv3Loading) return;
+       cdv3Loading = true;
+       try {
+-        await import('/scripts/can_doi_ton_kho_v3.js?v=34');
+-        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=34');
+-        if (popup.isConnected) await window.CanDoiTonKhoPopupV3.mo(popup, masp, td.dataset.cdv3Coso.toUpperCase() + ' / size ' + td.closest('tr').dataset.size);
++        await import('/scripts/can_doi_ton_kho_v3.js?v=342');
++        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=342');
++        if (popup.isConnected) await window.CanDoiTonKhoPopupV3.mo(popup, masp, td.dataset.cdv3Coso ? td.dataset.cdv3Coso.toUpperCase() + ' / size ' + (td.closest('tr')?.dataset.size||'') : 'Kiểm tra tồn kho');
+       } catch (err) { alert('Không mở được phân tích V3: ' + err.message); }
+       finally { cdv3Loading = false; }
+     };
