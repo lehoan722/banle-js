@@ -3824,8 +3824,8 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       if (cdv3Loading) return;
       cdv3Loading = true;
       try {
-        await import('/scripts/can_doi_ton_kho_v3.js?v=342');
-        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=342');
+        await import('/scripts/can_doi_ton_kho_v3.js?v=343');
+        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=343');
         if (popup.isConnected) await window.CanDoiTonKhoPopupV3.mo(popup, masp, td.dataset.cdv3Coso ? td.dataset.cdv3Coso.toUpperCase() + ' / size ' + (td.closest('tr')?.dataset.size||'') : 'Kiểm tra tồn kho');
       } catch (err) { alert('Không mở được phân tích V3: ' + err.message); }
       finally { cdv3Loading = false; }
