@@ -238,6 +238,7 @@
     transform: none;
   }
 
+  .sq-stock-popup td.sq-cdv3-open {cursor:pointer;color:#a40000;font-weight:bold;text-decoration:underline;}
   .sq-red { color:#dc2626; font-weight:700; }
 .sq-blue { color:#2563eb; font-weight:700; }
 .sq-stock-popup .sq-tra-ncc { color:#b91c1c; font-size:0.85em; margin-left:4px; font-weight:600; }
@@ -2150,10 +2151,10 @@ data-color-masp="${targetMasp}"
               >GG…</span>
             </div>
           </td>
-          <td class="num sq-col-k1">
+          <td class="num sq-col-k1${isAdmin && Number(r.ton_cs1 || 0) < 0 ? " sq-cdv3-open" : ""}" ${isAdmin && Number(r.ton_cs1 || 0) < 0 ? 'data-cdv3-coso="cs1" tabindex="0" role="button" title="Bấm để phân tích tồn âm V3"' : ""}>
   ${renderTonLech(r.ton_cs1, r.lech_cs1, hasManocanh("cs1", sizeNum), getDangChuyenQty("cs1", sizeNum))}
 </td>
-          <td class="num sq-col-k2">
+          <td class="num sq-col-k2${isAdmin && Number(r.ton_cs2 || 0) < 0 ? " sq-cdv3-open" : ""}" ${isAdmin && Number(r.ton_cs2 || 0) < 0 ? 'data-cdv3-coso="cs2" tabindex="0" role="button" title="Bấm để phân tích tồn âm V3"' : ""}>
   ${renderTonLech(r.ton_cs2, r.lech_cs2, hasManocanh("cs2", sizeNum), getDangChuyenQty("cs2", sizeNum))}
 </td>
           <td class="num sq-col-b1">${r.ban_cs1 ? r.ban_cs1 : ""}</td>
@@ -3805,6 +3806,28 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
     // tự động gọi module phụ bày mẫu
     attachStockQuickBayMau(popup);
+
+    // V3.2: chỉ nạp module khi admin bấm ô tồn âm; giữ nguyên thao tác dòng size khác.
+    let cdv3Loading = false;
+    const cdv3Cell = e => e.target.closest?.('[data-cdv3-coso]');
+    const cdv3Stop = e => { if (cdv3Cell(e)) e.stopPropagation(); };
+    popup.addEventListener('pointerup', cdv3Stop, true);
+    popup.addEventListener('pointerdown', cdv3Stop, true);
+    const cdv3Open = async e => {
+      const td = cdv3Cell(e);
+      if (!td || (e.type === 'keydown' && !['Enter',' '].includes(e.key))) return;
+      e.preventDefault(); e.stopPropagation();
+      if (cdv3Loading) return;
+      cdv3Loading = true;
+      try {
+        await import('/scripts/can_doi_ton_kho_v3.js?v=31');
+        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=31');
+        if (popup.isConnected) await window.CanDoiTonKhoPopupV3.mo(popup, masp, td.dataset.cdv3Coso.toUpperCase() + ' / size ' + td.closest('tr').dataset.size);
+      } catch (err) { alert('Không mở được phân tích V3: ' + err.message); }
+      finally { cdv3Loading = false; }
+    };
+    popup.addEventListener('click', cdv3Open, true);
+    popup.addEventListener('keydown', cdv3Open, true);
 
     // bind click dòng size mở sản phẩm cùng nhóm
     bindOpenSimilarRows(popup);
