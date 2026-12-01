@@ -1,0 +1,5 @@
+3004-NG.GID tồn 2 lệch cache 0 gợi ý L09,L05,L05,L06,L06,L07,L07,L07,L04,L04,L04,L03
+3162-GMG.DEN tồn 8 lệch cache 2 gợi ý L01
+32011-QNI tồn 4 lệch cache 2 gợi ý L01
+3802-QBHD.XANH tồn 11 lệch cache 0 gợi ý L08,L04,L03,L03,L03,L03,L03,L03,L03
+PASS: 4 mẫu tổng hợp; kiểm tra chặn cache, bảo toàn tổng tồn, đề xuất kiểm kho và trả NCC.
