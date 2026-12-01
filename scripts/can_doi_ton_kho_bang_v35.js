@@ -10,6 +10,27 @@ function summarize(r,c){return (r.p?.rows||[]).filter(x=>x.coso===c&&Number(x.to
 function renderScan(){const b=table($('v35scan'),['STT','Mã SP','Nhóm','Tồn CS1','Tồn CS2','Tổng','Âm','Phương án ưu tiên','Bằng chứng','Thao tác']);const f=$('v35filter').value.trim().toUpperCase();let i=0;for(const r of getRecords().filter(r=>getVisible(r)&&r.masp.includes(f)).sort((a,b)=>{const group=r=>r.p?window.CanDoiTonKhoV3.nhom(r.p,r.raw):'C';return group(a).localeCompare(group(b))||a.masp.localeCompare(b.masp);})){const tr=E('tr'),p=r.p,g=p?window.CanDoiTonKhoV3.nhom(p,r.raw):'C',best=p?.toiUu?.phuong_an?.[0],gs=(best?.indices||[]).map(n=>p.goiY[n]);const m=B(r.masp,()=>window.StockQuick.showFor(document.body,r.masp));m.className='v35link';const action=E('div');if(['A','B'].includes(g)&&p&&!p.blocked&&!p.boQuaSize0&&(p.goiY||[]).some(x=>command({phuong_an:x,masp:r.masp}))) {const direct=B('Cân đối ngay',()=>openDirect(r.masp));direct.className='v35direct';action.append(direct);}action.append(B('Chi tiết',()=>openDetail(r.masp)));[String(++i),m,g,summarize(r,'cs1'),summarize(r,'cs2'),p?.tong??'—',p?.toiUu?.ban_dau??'—',gs.map(x=>x.noi_dung).join(' · ')||r.error||'—',gs.map(x=>'M'+(x.bang_chung?.muc??'—')).join(' / '),action].forEach(v=>td(tr,v));b.append(tr);}}
 function command(r){const g=r.phuong_an, x=(g.preview||[]).map(z=>({...z,delta:Number(z.sau)-Number(z.truoc)})),up=x.filter(z=>z.delta===1),down=x.filter(z=>z.delta===-1);if(x.length!==2||up.length!==1||down.length!==1)return null;const a=up[0],b=down[0];if(g.ma==='L04'&&a.coso!==b.coso&&a.size===b.size)return {loai:'thieu_chuyen',masp:r.masp,coso:b.coso,size_cu:b.size,sl:1};if(['L02','L03','L08'].includes(g.ma)&&a.coso===b.coso&&a.size!==b.size){const docs=(g.chungtu||[]).filter(z=>z.coso===a.coso&&z.loaihd==='ban'+a.coso&&z.size===a.size&&Number(z.sl)===1&&z.id!=null);if(docs.length)return {loai:'ban',masp:r.masp,coso:a.coso,size_cu:a.size,size_moi:b.size,sl:1,docs};}return null;}
 // V3.5.1: single-product direct action, reuses verified V34 RPC and UI.
+// V3.5.2: chỉ xử lý yêu cầu kiểm kho cũ của size trong nghiệp vụ đang chọn.
+async function xuLyYeuCau(req,oldRaw,notice){
+ const sizes=[...new Set([req.size_cu,req.size_moi].filter(x=>x!=null).map(String))];
+ const call=async(token=null)=>{const {data,error}=await window.supabase.rpc('rpc_xu_ly_yeu_cau_can_doi_v352',{p_masp:req.masp,p_sizes:sizes,p_xac_nhan:token});if(error)throw Error(error.message);if(data?.ok!==true)throw Error('Không xác nhận được yêu cầu kiểm kho');return data;};
+ const canon=x=>Array.isArray(x)?x.map(canon):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])])):x;
+ const snapshot=x=>{const {dau_vet,thoi_diem,yeu_cau_chuyen,...rest}=x;return JSON.stringify(canon(Object.fromEntries(Object.entries(rest).map(([k,v])=>[k,Array.isArray(v)?v.map(canon).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):v]))));};
+ const found=await call(), rows=found.yeu_cau;if(!Array.isArray(rows))throw Error('Kết quả yêu cầu không hợp lệ');if(!rows.length)return oldRaw;
+ const lines=rows.map(r=>`ID ${r.id??'khẩn'} | size ${r.size} | ${r.tu} → ${r.den} | SL ${r.sl} | ${r.trang_thai} | ${r.nguon??'—'} | ${r.ngay_tao??'—'} | ${r.co_the_huy?'Có thể hủy':'KHÔNG hủy'}`).join('\n');
+ if(rows.some(r=>r.co_the_huy!==true))throw Error('Có yêu cầu đang hoạt động hoặc chưa đủ điều kiện hủy. Không thay đổi yêu cầu nào. '+lines);
+ if(!confirm(`Mã ${req.masp}: ${rows.length} yêu cầu kiểm kho tự động cũ liên quan.\n${lines}\n\nChỉ xác nhận nếu đã kiểm tra và các yêu cầu này không còn cần thiết. Hủy yêu cầu, KHÔNG chuyển hàng hoặc sửa hóa đơn. Tiếp tục?`))return null;
+ const before=await window.CanDoiTonKhoPopupV3.tai(req.masp);
+ if(snapshot(oldRaw)!==snapshot(before.raw)||before.p.blocked||before.p.boQuaSize0||before.p.tong<0)throw Error('Dữ liệu nghiệp vụ đã thay đổi; đóng và mở lại Cân đối ngay. Chưa hủy yêu cầu.');
+ const result=await call(rows);if(result.so_huy!==rows.length)throw Error('Chưa xác nhận đủ số yêu cầu đã hủy; tải lại dữ liệu');
+ notice.textContent=`Đã hủy ${result.so_huy} yêu cầu kiểm kho cũ. Đang phân tích lại…`;
+ const fresh=await window.CanDoiTonKhoPopupV3.tai(req.masp);
+ document.dispatchEvent(new CustomEvent('cdv34-updated',{detail:{...fresh,focus:'Đã hủy yêu cầu kiểm kho cũ'}}));
+ // Không dùng phương án cũ nếu có bất kỳ thay đổi nguồn nào ngoài danh sách yêu cầu.
+ if(snapshot(oldRaw)!==snapshot(fresh.raw)||fresh.p.blocked||fresh.p.boQuaSize0||fresh.p.tong<0){notice.textContent+= ' Dữ liệu nghiệp vụ đã thay đổi.';throw Error('Đã hủy yêu cầu, nhưng cần đóng và mở lại Cân đối ngay để chọn phương án mới. Chưa ghi chứng từ.');}
+ notice.textContent=`Đã hủy ${result.so_huy} yêu cầu cũ và phân tích lại. Kiểm tra máy chủ theo dữ liệu mới; chưa ghi chứng từ.`;
+ return fresh.raw;
+}
 let directOpen=false;
 async function openDirect(code){
  if(directOpen||busy)return;directOpen=true;
@@ -20,11 +41,11 @@ async function openDirect(code){
  dlg.addEventListener('cancel',e=>e.preventDefault());dlg.addEventListener('close',()=>{directOpen=false;dlg.remove();});
  dlg.showModal();
  try{
-  await import('/scripts/can_doi_ton_kho_thuc_hien_v34.js?v=343');
+  await import('/scripts/can_doi_ton_kho_thuc_hien_v352.js?v=352');
   const {raw,p}=await window.CanDoiTonKhoPopupV3.tai(code);if(!dlg.isConnected)return;
   const group=window.CanDoiTonKhoV3.nhom(p,raw);
   if(!['A','B'].includes(group)||p.blocked||p.boQuaSize0){notice.textContent='Mã hiện không đủ điều kiện cân đối nhanh. Mở Chi tiết để kiểm tra.';return;}
-  const api=window.CanDoiTonKhoThucHienV34;
+  const api=window.CanDoiTonKhoThucHienV352;
   const rank=p.toiUu?.phuong_an?.[0]?.indices||[];
   const choices=(p.goiY||[]).map((g,i)=>({g,i,k:api.lenhTuGoiY(g,code)})).filter(x=>x.k&&['ban','thieu_chuyen'].includes(x.k.loai)&&x.k.sl===1).sort((a,b)=>Number(!rank.includes(a.i))-Number(!rank.includes(b.i))||a.i-b.i);
   if(!choices.length){notice.textContent='Không có nghiệp vụ đơn lẻ phù hợp. Mở Chi tiết.';return;}
@@ -32,11 +53,11 @@ async function openDirect(code){
   notice.textContent='Chỉ sửa một nghiệp vụ đã xác minh thực tế. Không cần lập hồ sơ. Căn cứ M3 chỉ là nghi vấn, không phải bằng chứng.';
   api.mount(host,raw,filtered,async saved=>{
    notice.textContent='ĐÃ LƯU: '+saved.sohd.join(' / ')+' · Âm '+saved.am_truoc+' → '+saved.am_sau;
-   try{const fresh=await window.CanDoiTonKhoPopupV3.tai(code);document.dispatchEvent(new CustomEvent('cdv34-updated',{detail:{...fresh,focus:'Đã lưu V3.5.1'}}));
+   try{const fresh=await window.CanDoiTonKhoPopupV3.tai(code);document.dispatchEvent(new CustomEvent('cdv34-updated',{detail:{...fresh,focus:'Đã lưu V3.5.2'}}));
     const active=document.querySelector('#sq-stock-host .sq-stock-popup');if(active?.dataset.masp===code&&window.StockQuick?.showFor)await window.StockQuick.showFor(document.body,code);
    }catch(e){notice.textContent+=' · Đã lưu, tải lại lỗi: '+e.message;}
    action.replaceChildren(E('p','Đã xác nhận giao dịch. Đóng cửa sổ để tiếp tục mã khác.'));dlg.dataset.pending='0';close.disabled=false;
-  });
+  }, (req,oldRaw)=>xuLyYeuCau(req,oldRaw,notice));
   const sel=action.querySelector('select');if(sel&&choices.length===1){sel.value='0';sel.dispatchEvent(new Event('change'));}
   // Preserve existing retry payload while an RPC is in flight; do not close mid-write.
   const observer=new MutationObserver(()=>{const controls=[...action.querySelectorAll('button')];const waiting=controls.some(b=>b.disabled&&b.textContent==='Kiểm tra phương án trên máy chủ');dlg.dataset.pending=waiting?'1':'0';close.disabled=waiting;});
