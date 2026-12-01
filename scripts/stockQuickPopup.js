@@ -3820,8 +3820,8 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       if (cdv3Loading) return;
       cdv3Loading = true;
       try {
-        await import('/scripts/can_doi_ton_kho_v3.js?v=33');
-        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=33');
+        await import('/scripts/can_doi_ton_kho_v3.js?v=34');
+        await import('/scripts/can_doi_ton_kho_popup_v3.js?v=34');
         if (popup.isConnected) await window.CanDoiTonKhoPopupV3.mo(popup, masp, td.dataset.cdv3Coso.toUpperCase() + ' / size ' + td.closest('tr').dataset.size);
       } catch (err) { alert('Không mở được phân tích V3: ' + err.message); }
       finally { cdv3Loading = false; }
