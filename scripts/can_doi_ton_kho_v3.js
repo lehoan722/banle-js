@@ -4,7 +4,7 @@
 const n=v=>Number(v||0), sum=a=>a.reduce((s,x)=>s+n(x),0), cs=['cs1','cs2'];
 const key=(c,s)=>JSON.stringify([c,s]);
 function phanTich(d){
- const map=new Map(), canhBao=[], goiY=[], lich=d.lich_su||[], kiem=d.kiem_ton||[];
+ const map=new Map(), canhBao=[], goiY=[], biLoai=[], lich=d.lich_su||[], kiem=d.kiem_ton||[];
  const get=(c,s)=>{const k=key(c,s);if(!map.has(k))map.set(k,{coso:c,size:s,ton_ct:0,ton_cache:null,nhap:0,tra:0,ban:0,nhan_cn:0,xuat_cn:0});return map.get(k)};
  for(const r of d.ton||[])Object.assign(get(r.coso,r.size),r);
  const sizes=[...new Set([...map.values()].map(r=>r.size))].sort((a,b)=>a.localeCompare(b,'vi',{numeric:true}));
@@ -13,24 +13,36 @@ function phanTich(d){
  const lechCache=valid.filter(r=>n(r.ton_ct)!==n(r.ton_cache)||n(r.so_dong)>1);
  const blocked=lechCache.length>0||(d.canh_bao_du_lieu||[]).length>0||(d.hanghoa||[]).length!==1;
  const tong=sum(valid.map(r=>r.ton_ct));
+ const hh=(d.hanghoa||[])[0]||{};
+ const managed=c=>hh.chungloai==='GD'||hh.quanlykichco===true||(hh.quanlysize_nhom===true&&['ALL',c.toUpperCase()].includes(String(hh.diadiem_nhom||'ALL').toUpperCase()));
+ const suspect=s=>s==='0'||/[^0-9A-Za-z]/.test(s);
+ const logs=d.log_can_doi||[];
+ const logged=x=>logs.some(l=>l.sohd===x.sohd); // kể cả log hoàn tác: cần xác minh thủ công
+ const eligible=(c,s)=>s!==''&&(s!=='0'||!managed(c));
+ if(!Object.hasOwn(hh,'chungloai')||!Object.hasOwn(hh,'diadiem_nhom'))canhBao.push('Thiếu chủng loại/địa điểm nhóm trong dữ liệu xuất cũ; phương án liên quan size 0 chỉ là giả thuyết.');
+ for(const c of cs){const rr=valid.filter(r=>r.coso===c&&n(r.ton_ct)!==0);if(rr.some(r=>suspect(r.size))&&(rr.some(r=>r.size!=='0')||managed(c)))canhBao.push(`L11: ${c.toUpperCase()} có size 0 hoặc mã size đặc biệt; kiểm tra chủng loại, nhóm, thiết lập lúc lập phiếu. Không tự chuẩn hóa size.`);}
+ if(logs.length)canhBao.push('Có lịch sử cân đối: loại chứng từ đã xuất hiện trong log khỏi ứng viên mô phỏng; cần xem cả lịch sử hoàn tác.');
  const add=(ma,muc,noi_dung,changes=[],chungtu=[],ly_do='')=>{
   const delta=new Map();for(const x of changes){const k=key(x.coso,x.size);delta.set(k,n(delta.get(k))+x.delta)}
   const preview=[...delta].map(([k,v])=>{const [coso,size]=JSON.parse(k),before=n(get(coso,size).ton_ct);return {coso,size,truoc:before,sau:before+v}});
-  goiY.push({ma,muc,noi_dung,preview,chungtu,ly_do});
+  const g={ma,muc,noi_dung,preview,chungtu,ly_do};
+  if(preview.length){const bad=preview.some(r=>r.sau<Math.min(0,r.truoc)||!Number.isFinite(r.sau));const conserved=sum(preview.map(r=>r.sau-r.truoc))===0;const improves=sum(preview.map(r=>Math.max(0,-r.sau)))<sum(preview.map(r=>Math.max(0,-r.truoc)));
+   if(bad||!conserved||!improves||blocked){biLoai.push({...g,ly_do_loai:bad?'Tạo/tăng tồn âm':!conserved?'Không bảo toàn tổng':blocked?'Dữ liệu bị chặn':'Không giảm tồn âm'});return;}}
+  goiY.push(g);
  };
- const sources=(c,s,types)=>lich.filter(x=>x.coso===c&&x.size===s&&types.includes(x.loaihd)&&n(x.sl)>0).sort((a,b)=>Number(n(a.ton_luy_ke)>=0)-Number(n(b.ton_luy_ke)>=0)||String(b.ngay).localeCompare(String(a.ngay)));
+ const sources=(c,s,types)=>lich.filter(x=>x.coso===c&&x.size===s&&types.includes(x.loaihd)&&n(x.sl)>0&&!logged(x)).sort((a,b)=>Number(n(a.ton_luy_ke)>=0)-Number(n(b.ton_luy_ke)>=0)||String(b.ngay).localeCompare(String(a.ngay)));
  if(lechCache.length)add('L01','C','Kiểm tra đồng bộ cache trước khi cân đối',[],[],'Không tạo phiếu để sửa sai lệch cache.');
  if((d.canh_bao_du_lieu||[]).length)canhBao.push('Có chứng từ thiếu cấu hình, size trống, ngày/cơ sở bất thường hoặc ngày tương lai.');
  if((d.hanghoa||[]).length!==1)canhBao.push('Mã sản phẩm chuẩn hóa không duy nhất.');
  if(tong<0)add('L09','C','Tổng tồn sản phẩm âm: kiểm tra nhập thiếu, bán trùng, kiểm kho.');
  const dangChuyen=(d.yeu_cau_chuyen||[]).filter(x=>!['da_chuyen','huy','het','khong_thay'].includes(x.trang_thai));
  if(dangChuyen.length)canhBao.push('Có yêu cầu chuyển chưa kết thúc: đối chiếu trước khi xử lý.');
- if((d.kiem_nhap_lech||[]).length)canhBao.push('Có phiếu kiểm nhập chuyển bị lệch; xem chi tiết.');
+ if((d.kiem_nhap_lech||[]).length)canhBao.push('Có phiếu kiểm nhập chuyển bị lệch; xem chi tiết. Phiếu kiểm gộp nhiều số chứng từ không xác định được riêng từng phiếu.');
  const ktRows=[];
  for(const k of kiem){
   const a=new Map(), b=new Map();for(const x of k.du_lieu_kiem_json||[])a.set(String(x.size),n(a.get(String(x.size)))+n(x.sl));for(const x of k.du_lieu_ton_json||[])b.set(String(x.size),n(b.get(String(x.size)))+n(x.sl));
   const kk=[...new Set([...a.keys(),...b.keys()])].map(size=>({size,kiem:n(a.get(size)),may:n(b.get(size)),lech:n(a.get(size))-n(b.get(size))}));
-  const usable=!k.da_loi_thoi&&!k.da_tao_nhap_kiem&&!k.da_tao_xuat_kiem&&['DA_KIEM','DA_CHOT'].includes(k.trang_thai)&&Array.isArray(k.du_lieu_kiem_json)&&Array.isArray(k.du_lieu_ton_json);
+  const usable=Number.isFinite(Date.parse(k.thoi_diem_chot_ton))&&!k.da_loi_thoi&&!k.da_tao_nhap_kiem&&!k.da_tao_xuat_kiem&&['DA_KIEM','DA_CHOT'].includes(k.trang_thai)&&Array.isArray(k.du_lieu_kiem_json)&&Array.isArray(k.du_lieu_ton_json);
   const later=lich.filter(x=>x.coso===k.coso&&(!x.created_at||Date.parse(x.created_at)>Date.parse(k.thoi_diem_chot_ton)||Date.parse(x.updated_at)>Date.parse(k.thoi_diem_chot_ton)||Date.parse(x.ct_updated_at)>Date.parse(k.thoi_diem_chot_ton)));
   ktRows.push({...k,kk,usable,later:later.length});
   if(usable&&kk.some(x=>x.lech)){
@@ -38,12 +50,12 @@ function phanTich(d){
    if(total!==0)add('L09','C',`${k.coso.toUpperCase()}: kiểm tồn lệch tổng ${total>0?'+':''}${total}; kiểm tra nhập/xuất/trả và kiểm lại.`,[],[] ,k.so_phieu);
    if(!blocked&&total===0){for(const from of kk.filter(x=>x.lech>0))for(const to of kk.filter(x=>x.lech<0)){
     let qty=Math.min(from.lech,-to.lech); const docs=sources(k.coso,from.size,[`ban${k.coso}`]).filter(x=>x.created_at&&Date.parse(x.created_at)<=Date.parse(k.thoi_diem_chot_ton));
-    qty=Math.min(qty,sum(docs.map(x=>x.sl))); if(qty>0)add('L08','C',`${k.coso.toUpperCase()}: nghi bán nhầm ${from.size} → ${to.size} × ${qty} theo kiểm tồn`,[{coso:k.coso,size:from.size,delta:qty},{coso:k.coso,size:to.size,delta:-qty}],docs,`${k.so_phieu}; ${later.length} dòng có phát sinh/sửa sau mốc kiểm. Cần kiểm lại, không cộng chênh vào tồn thật.`);
+    qty=Math.min(qty,sum(docs.map(x=>x.sl)),Math.max(0,n(get(k.coso,to.size).ton_ct))); if(!eligible(k.coso,to.size))qty=0; if(qty>0)add('L08','C',`${k.coso.toUpperCase()}: nghi bán nhầm ${from.size} → ${to.size} × ${qty} theo kiểm tồn`,[{coso:k.coso,size:from.size,delta:qty},{coso:k.coso,size:to.size,delta:-qty}],docs,`${k.so_phieu}; ${later.length} dòng có phát sinh/sửa sau mốc kiểm. Cần kiểm lại, không cộng chênh vào tồn thật.`);
    }}
   }
  }
  const pairs=new Map();
- for(const x of lich){const m=/^(xcncs1|xcncs2|ncncs1|ncncs2)_(\d+)$/.exec(x.sohd||'');if(!m)continue;const from=['xcncs1','ncncs2'].includes(m[1])?'cs1':'cs2',k=from+'|'+m[2];if(!pairs.has(k))pairs.set(k,[]);pairs.get(k).push(x);}
+ for(const x of lich){const m=/^(xcncs1|xcncs2|ncncs1|ncncs2)_(\d+)$/.exec(x.sohd||'');if(!m)continue;const from=['xcncs1','ncncs2'].includes(m[1])?'cs1':'cs2',k=from+'|'+m[2].replace(/^0+(?=\d)/,'');if(!pairs.has(k))pairs.set(k,[]);pairs.get(k).push(x);}
  for(const [k,ds] of pairs){const amounts=new Map();for(const x of ds)amounts.set(x.size,n(amounts.get(x.size))+n(x.bien_dong));if([...amounts.values()].some(v=>v!==0))add('L06','C',`Cặp chuyển ${k}: xuất/nhập lệch size hoặc thiếu đối ứng`,[],ds,'Ghép số phiếu theo quy tắc xcn/ncn cùng hậu tố; kiểm tra chứng từ gốc.');}
  if(!blocked){
  for(const s of sizes){const r1=get('cs1',s),r2=get('cs2',s), net=n(r1.nhap)+n(r2.nhap)-n(r1.tra)-n(r2.tra), ban=n(r1.ban)+n(r2.ban);
@@ -56,17 +68,54 @@ function phanTich(d){
    if(returns.length)add('L07','C',`${c.toUpperCase()} size ${s}: đối chiếu trả NCC`,[],returns,'Có nghiệp vụ trả NCC; chưa khẳng định phiếu sai.');
    if(qty>0)add('L04',(dangChuyen.length||returns.length||transferDocs.some(x=>n(x.ton_luy_ke)<0))?'C':'B',`${other.toUpperCase()} → ${c.toUpperCase()} size ${s} × ${qty} (nghi thiếu chuyển)`,[{coso:c,size:s,delta:qty},{coso:other,size:s,delta:-qty}],causes,`Nhập ròng ${net}, bán ${ban}; xác nhận hàng đã chuyển thực tế, loại trừ chuyển thừa/nhầm.`);
    const docs=sources(c,s,[`ban${c}`]);if(!docs.length)continue;
-   const targets=sizes.filter(t=>t!==s&&n(get(c,t).ton_ct)>0&&t!==''&&t!=='0').sort((a,b)=>{const dist=t=>/^\d+$/.test(t)&&/^\d+$/.test(s)?Math.abs(+t-+s):999;return dist(a)-dist(b)||a.localeCompare(b)});
+   const targets=sizes.filter(t=>t!==s&&n(get(c,t).ton_ct)>0&&eligible(c,t)).sort((a,b)=>{const dist=t=>/^\d+$/.test(t)&&/^\d+$/.test(s)?Math.abs(+t-+s):999;return dist(a)-dist(b)||a.localeCompare(b)});
    for(const t of targets){const q=Math.min(-n(r.ton_ct),n(get(c,t).ton_ct),sum(docs.map(x=>x.sl)));if(q>0)add(n(r1.nhap)+n(r2.nhap)===0&&ban>0?'L02':'L03','C',`${c.toUpperCase()}: nghi bán nhầm ${s} → ${t} × ${q}`, [{coso:c,size:s,delta:q},{coso:c,size:t,delta:-q}],docs,'Size gần chỉ để xếp thứ tự. Cần kiểm kho hoặc chứng từ xác nhận; không tự chọn hóa đơn.');}
   }
  }
- // Chuyển nhầm: mẫu đối xứng, kiểm tra cả hai chiều, không khẳng định cặp chứng từ.
- for(const a of sizes)for(const b of sizes){if(a===b)continue;const x=get('cs1',a),y=get('cs2',a),z=get('cs1',b),w=get('cs2',b);if(n(x.ton_ct)<0&&n(y.ton_ct)>0&&n(z.ton_ct)>0&&n(w.ton_ct)<0){const q=Math.min(-n(x.ton_ct),n(y.ton_ct),n(z.ton_ct),-n(w.ton_ct));add('L06','C',`Nghi chuyển nhầm size ${a}/${b} × ${q}`, [{coso:'cs1',size:a,delta:q},{coso:'cs2',size:a,delta:-q},{coso:'cs1',size:b,delta:-q},{coso:'cs2',size:b,delta:q}], [...sources('cs1',a,['xcncs1']),...sources('cs2',b,['xcncs2'])], 'Cần xác minh cặp xuất/nhập và size thực tế.');}}
+ // Chỉ mô phỏng chuyển nhầm khi tìm được cặp xuất/nhập cùng size, cùng lượng.
+ for(const [pk,ds] of pairs){const c=pk.split('|')[0],o=cs.find(x=>x!==c);
+  const outs=ds.filter(x=>x.loaihd===`xcn${c}`&&x.coso===c),ins=ds.filter(x=>x.loaihd===`ncn${o}`&&x.coso===o);
+  if(!outs.length||!ins.length||new Set(outs.map(x=>x.sohd)).size!==1||new Set(ins.map(x=>x.sohd)).size!==1)continue;
+  for(const x of outs){const a=x.size;if(logged(x)||n(get(c,a).ton_ct)>=0||n(x.sl)<=0)continue;
+   const matches=ins.filter(y=>y.size===a&&n(y.sl)===n(x.sl)&&!logged(y));if(matches.length!==1||outs.filter(y=>y.size===a).length!==1||ins.filter(y=>y.size===a).length!==1)continue;
+   const y=matches[0];const checks=(d.kiem_nhap_lech||[]).filter(k=>String(k.sohdccn||'').split(/[;,]/).map(v=>v.trim()).includes(x.sohd));
+   const exact=checks.filter(k=>String(k.sohdccn).trim()===x.sohd);
+   for(const b of sizes){if(a===b||!eligible(c,b)||!eligible(o,b))continue;
+    const q=Math.min(-n(get(c,a).ton_ct),n(get(o,a).ton_ct),n(get(c,b).ton_ct),-n(get(o,b).ton_ct),n(x.sl));if(q<=0)continue;
+    const evidence=exact.some(k=>k.size===a&&n(k.sl_lech)<0)&&exact.some(k=>k.size===b&&n(k.sl_lech)>0);
+    add('L06','C',`Nghi chuyển nhầm ${c.toUpperCase()} → ${o.toUpperCase()}: ${a} → ${b} × ${q}`,[{coso:c,size:a,delta:q},{coso:o,size:a,delta:-q},{coso:c,size:b,delta:-q},{coso:o,size:b,delta:q}],[x,y],`Cặp xuất/nhập ${x.sohd} / ${y.sohd}. ${evidence?'Kiểm nhập riêng phiếu có dấu hiệu khớp chiều lệch.':checks.length?'Có kiểm nhập liên quan (có thể gộp nhiều phiếu).':'Chưa có kiểm nhập xác nhận.'} Chỉ mô phỏng; cần xác minh hàng thực tế và đối ứng, không tự sửa phiếu.`);
+   }
+  }
+ }
+
  }
  if(goiY.filter(g=>g.preview.length).length>1)canhBao.push('L10: có nhiều phương án; không mặc định thực hiện tất cả. Chọn để mô phỏng, kiểm tra các ô dùng chung.');
- const priority={L01:0,L09:1,L05:2,L06:3,L07:4,L08:5,L02:6,L04:7,L03:8};goiY.sort((a,b)=>priority[a.ma]-priority[b.ma]);
- return {masp:d.masp,rows:valid.sort((a,b)=>a.size.localeCompare(b.size,'vi',{numeric:true})||a.coso.localeCompare(b.coso)),lechCache,blocked,tong,goiY,canhBao,ktRows,dangChuyen,lich};
+ for(const t of canhBao.filter(x=>x.startsWith('L11:')))add('L11','C',t);
+ const priority={L11:1,L01:0,L09:1,L05:2,L06:3,L07:4,L08:5,L02:6,L04:7,L03:8};goiY.sort((a,b)=>priority[a.ma]-priority[b.ma]);
+ const result={phien_ban:"3.3",masp:d.masp,rows:valid.sort((a,b)=>a.size.localeCompare(b.size,'vi',{numeric:true})||a.coso.localeCompare(b.coso)),lechCache,blocked,tong,goiY,canhBao,ktRows,dangChuyen,lich,biLoai};
+ result.toiUu=toiUu(result);return result;
 }
-function moPhong(p,indices){const m=new Map(p.rows.map(r=>[key(r.coso,r.size),n(r.ton_ct)])), used=new Set();let errors=[];for(const i of indices){const g=p.goiY[i];if(!g||!g.preview.length)continue;for(const r of g.preview){const k=key(r.coso,r.size),delta=r.sau-r.truoc;if(used.has(k))errors.push('Phương án dùng chung ô tồn '+r.coso+'/'+r.size+'; cần chọn lại để tránh xử lý trùng.');used.add(k);m.set(k,n(m.get(k))+delta);}}const rows=[...m].map(([k,sau])=>{const [coso,size]=JSON.parse(k);return {coso,size,sau}});if(sum(rows.map(r=>r.sau))!==p.tong)errors.push('Tổng tồn thay đổi');return {rows,errors,tong:p.tong,tongAm:sum(rows.map(r=>Math.max(0,-r.sau)))};}
+function moPhong(p,indices){
+ const m=new Map(p.rows.map(r=>[key(r.coso,r.size),n(r.ton_ct)])),used=new Set(),docs=new Set(),errors=[];
+ for(const i of indices){const g=p.goiY[i];if(!g||!g.preview.length){errors.push('Phương án không hợp lệ');continue;}
+ if(p.blocked)errors.push('Dữ liệu bị chặn');
+ for(const x of g.chungtu||[]){if(!x.sohd)continue;const k=x.sohd;if(docs.has(k))errors.push('Trùng chứng từ '+k);}
+ for(const x of g.chungtu||[])if(x.sohd)docs.add(x.sohd);
+ for(const r of g.preview){const k=key(r.coso,r.size),delta=r.sau-r.truoc;if(used.has(k))errors.push('Phương án dùng chung ô tồn '+r.coso+'/'+r.size);used.add(k);m.set(k,n(m.get(k))+delta);}}
+ const rows=[...m].map(([k,sau])=>{const [coso,size]=JSON.parse(k);return {coso,size,sau}});
+ const original=new Map(p.rows.map(r=>[key(r.coso,r.size),n(r.ton_ct)]));
+ if(rows.some(r=>!Number.isFinite(r.sau)||r.sau<Math.min(0,n(original.get(key(r.coso,r.size))))))errors.push('Tạo hoặc tăng tồn âm');
+ if(sum(rows.map(r=>r.sau))!==p.tong)errors.push('Tổng tồn thay đổi');
+ return {rows,errors,tong:p.tong,tongAm:sum(rows.map(r=>Math.max(0,-r.sau)))};
+}
+function toiUu(p){
+ const base=sum(p.rows.map(r=>Math.max(0,-n(r.ton_ct))));
+ const score=g=>g.ma==='L08'?5:g.ma==='L06'?(/Kiểm nhập riêng phiếu/.test(g.ly_do)?7:4):g.ma==='L02'?4:g.ma==='L04'?3:2;
+ const candidates=p.goiY.map((g,i)=>({g,i})).filter(x=>x.g.preview.length).sort((a,b)=>score(b.g)-score(a.g)||a.i-b.i);
+ let beam=[{indices:[],tongAm:base,score:0}];
+ for(const {g,i} of candidates){const next=beam.slice();for(const st of beam){const indices=[...st.indices,i],m=moPhong(p,indices);if(!m.errors.length)next.push({indices,tongAm:m.tongAm,score:st.score+score(g)});}
+  beam=next.sort((a,b)=>a.tongAm-b.tongAm||b.score-a.score||a.indices.length-b.indices.length).slice(0,32);}
+ return {ban_dau:base,phuong_an:beam.filter(x=>x.indices.length).slice(0,3),gioi_han:32,ghi_chu:'Tìm kiếm giới hạn, không bảo đảm tối ưu tuyệt đối; ưu tiên giảm âm và căn cứ, không xác nhận nghiệp vụ.'};
+}
 const api={phanTich,moPhong};if(typeof module!=='undefined')module.exports=api;else root.CanDoiTonKhoV3=api;
 })(typeof window!=='undefined'?window:globalThis);
