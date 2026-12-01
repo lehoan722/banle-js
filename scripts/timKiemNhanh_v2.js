@@ -100,7 +100,7 @@ function applyPendingConfig(){
 }
 async function openDynamicSettings(){
   try{
-    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261201-v554");
+    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261201-v555");
     await openSettings({supabase,onSaved:async p=>{
       if(!state.loading){if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;applyPendingConfig();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.");}
       else if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;
