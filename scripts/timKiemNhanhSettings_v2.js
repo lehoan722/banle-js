@@ -1,4 +1,4 @@
-// V5.5.2 — independent admin settings dialog. No global CSS or shared module changes.
+// V5.5.4 — preserve dialog scroll per tab; independent admin settings dialog. No global CSS or shared module changes.
 const norm=x=>String(x??'').trim().toUpperCase();
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -37,7 +37,12 @@ export async function openSettings({supabase,onSaved}){
   dlg=document.createElement('dialog');dlg.className='tkn-settings-v55';dlg.setAttribute('aria-label','Cài đặt Tìm kiếm nhanh V2');document.body.append(dlg);
   const btn=(action,text,attrs='')=>`<button type="button" data-act="${action}" ${attrs}>${text}</button>`;
   const reorder=(kind,i,n)=>btn(kind+'-up','↑',`data-i="${i}" ${i===0?'disabled':''} aria-label="Lên"`)+btn(kind+'-down','↓',`data-i="${i}" ${i===n-1?'disabled':''} aria-label="Xuống"`);
+  const scrollByTab=new Map();
+  let renderedTab=null;
   const render=()=>{
+   const previousBody=dlg.querySelector('.tkn-body');
+   if(previousBody&&renderedTab!==null)scrollByTab.set(renderedTab,previousBody.scrollTop);
+   const scrollTop=scrollByTab.get(tab)||0;
    const g=current(),used=new Set(draft.groups.flatMap(x=>x.items.map(i=>i.code))),rel=draft.rules[source]||[];
    const displayCodes=[...new Set(draft.groups.flatMap(x=>x.items.map(i=>i.code)))];
    const configuredCodes=displayCodes.filter(c=>(draft.rules[c]||[]).length);
@@ -53,7 +58,9 @@ export async function openSettings({supabase,onSaved}){
    }else{
     body=`<h3>Lịch sử cấu hình (100 bản gần nhất)</h3>${history.map(h=>`<div class="tkn-row"><span><b>V${esc(h.version)}</b> · ${esc(new Date(h.updated_at).toLocaleString('vi-VN'))}<br><small>${esc(h.updated_by||'Khởi tạo')}${h.restored_from?' · Khôi phục V'+esc(h.restored_from):''}</small></span>${btn('view-history','Xem',`data-version="${esc(h.version)}"`)}${btn('restore','Khôi phục',`data-version="${esc(h.version)}" ${h.version===payload.version?'disabled':''}`)}</div>`).join('')}<div id="tkn-history-preview"></div>`;
    }
-   dlg.innerHTML=`<header><b>⚙ Cài đặt Tìm kiếm nhanh V2</b>${btn('close','✕','aria-label="Đóng"')}</header><nav>${[['groups','Nhóm hàng'],['rules','Tương đương'],['history','Lịch sử']].map(([k,n])=>btn('tab',n,`data-tab="${k}" class="${tab===k?'tkn-on':''}"`)).join('')}</nav><div class="tkn-body">${body}</div><footer><span id="tkn-status" role="status">V${esc(payload.version)} · ${dirty?'Chưa lưu':'Đã đồng bộ'}</span>${btn('close','Đóng')}${btn('save','Lưu và áp dụng','class="tkn-primary" '+(!dirty||busy?'disabled':''))}</footer>`;
+   dlg.innerHTML=`<header><b>⚙ Cài đặt Tìm kiếm nhanh V2</b>${btn('close','✕','aria-label="Đóng"')}</header><nav>${[['groups','Nhóm hàng'],['rules','Tương đương'],['history','Lịch sử']].map(([k,n])=>btn('tab',n,`data-tab="${k}" class="${tab===k?'tkn-on':''}"`)).join('')}</nav><div class="tkn-body" style="overflow-anchor:none;scroll-behavior:auto">${body}</div><footer><span id="tkn-status" role="status">V${esc(payload.version)} · ${dirty?'Chưa lưu':'Đã đồng bộ'}</span>${btn('close','Đóng')}${btn('save','Lưu và áp dụng','class="tkn-primary" '+(!dirty||busy?'disabled':''))}</footer>`;
+   renderedTab=tab;
+   dlg.querySelector('.tkn-body').scrollTop=scrollTop;
   };
   function mark(){dirty=true;const el=dlg.querySelector('#tkn-status');if(el)el.textContent=`V${payload.version} · Chưa lưu`;const b=dlg.querySelector('[data-act="save"]');if(b)b.disabled=false;}
   function close(){if(busy)return;if(dirty&&!confirm('Bỏ thay đổi chưa lưu?'))return;dlg.close();}
@@ -66,7 +73,7 @@ export async function openSettings({supabase,onSaved}){
   dlg.addEventListener('focusout',e=>{const w=e.target.closest('[data-picker]');if(w&&!w.contains(e.relatedTarget))finishPicker(w);});
   dlg.addEventListener('pointerdown',e=>{const option=e.target.closest('[data-pick-code]');if(option)e.preventDefault();});
   dlg.addEventListener('click',e=>{const option=e.target.closest('[data-pick-code]');if(option&&!busy){choosePicker(option.closest('[data-picker]'),option.dataset.pickCode);return;}const input=e.target.closest('.tkn-pick-input');if(input&&input.getAttribute('aria-expanded')==='false'){input.select();showPicker(input.closest('[data-picker]'),true);}if(!e.target.closest('[data-picker]'))dlg.querySelectorAll('[data-picker]').forEach(finishPicker);});
-  dlg.addEventListener('keydown',e=>{if(!e.target.classList.contains('tkn-pick-input'))return;const input=e.target,w=input.closest('[data-picker]'),list=w.querySelector('.tkn-pick-list');if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();finishPicker(w);return;}if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;e.preventDefault();if(list.hidden){showPicker(w,true);if(e.key==='Enter')return;}const opts=[...list.querySelectorAll('[data-pick-code]')],i=opts.findIndex(o=>o.getAttribute('aria-selected')==='true');if(e.key==='Enter'){const exact=opts.find(o=>fold(o.dataset.pickCode)===fold(input.value));const choice=i>=0?opts[i]:exact|| (opts.length===1?opts[0]:null);if(choice)choosePicker(w,choice.dataset.pickCode);return;}if(!opts.length)return;const next=i<0?(e.key==='ArrowDown'?0:opts.length-1):Math.max(0,Math.min(opts.length-1,i+(e.key==='ArrowDown'?1:-1)));opts.forEach((o,j)=>o.setAttribute('aria-selected',String(j===next)));input.setAttribute('aria-activedescendant',opts[next].id);opts[next].scrollIntoView({block:'nearest'});});
+  dlg.addEventListener('keydown',e=>{if(!e.target.classList.contains('tkn-pick-input'))return;const input=e.target,w=input.closest('[data-picker]'),list=w.querySelector('.tkn-pick-list');if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();finishPicker(w);return;}if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;e.preventDefault();if(list.hidden){showPicker(w,true);if(e.key==='Enter')return;}const opts=[...list.querySelectorAll('[data-pick-code]')],i=opts.findIndex(o=>o.getAttribute('aria-selected')==='true');if(e.key==='Enter'){const exact=opts.find(o=>fold(o.dataset.pickCode)===fold(input.value));const choice=i>=0?opts[i]:exact|| (opts.length===1?opts[0]:null);if(choice)choosePicker(w,choice.dataset.pickCode);return;}if(!opts.length)return;const next=i<0?(e.key==='ArrowDown'?0:opts.length-1):Math.max(0,Math.min(opts.length-1,i+(e.key==='ArrowDown'?1:-1)));opts.forEach((o,j)=>o.setAttribute('aria-selected',String(j===next)));input.setAttribute('aria-activedescendant',opts[next].id);const optionRect=opts[next].getBoundingClientRect(),listRect=list.getBoundingClientRect();if(optionRect.top<listRect.top+list.clientTop)list.scrollTop+=optionRect.top-listRect.top-list.clientTop;else if(optionRect.bottom>listRect.top+list.clientTop+list.clientHeight)list.scrollTop+=optionRect.bottom-listRect.top-list.clientTop-list.clientHeight;});
   dlg.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||busy)return;const a=b.dataset.act,i=Number(b.dataset.i),g=current();try{
    if(a==='close'){close();return;}
    if(a==='tab'){tab=b.dataset.tab;if(tab==='history')history=await rpc('tkn_v2_history');render();return;}
