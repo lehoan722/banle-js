@@ -20,7 +20,7 @@ async function xuLyYeuCau(req,oldRaw,notice){
  return fresh.raw;
 }
 let directOpen=false;
-async function openDirect(code){
+async function openDirect(code,requested=null){
  if(directOpen||window.CanDoiV40Busy)return;directOpen=true;
  const dlg=E('dialog'),head=E('h3','Cân đối ngay · '+code),notice=E('p','Đang đọc dữ liệu mới nhất…'),host=E('div');host.className='cdv3-panel';
  const action=E('section');action.dataset.v34Action='';host.append(action);
@@ -37,6 +37,7 @@ async function openDirect(code){
   const rank=p.toiUu?.phuong_an?.[0]?.indices||[];
   const choices=(p.goiY||[]).map((g,i)=>({g,i,k:api.lenhTuGoiY(g,code)})).filter(x=>x.k&&['ban','thieu_chuyen','chuyen_nham'].includes(x.k.loai)&&x.k.sl===1).sort((a,b)=>Number(!rank.includes(a.i))-Number(!rank.includes(b.i))||a.i-b.i);
   if(!choices.length){notice.textContent='Không có nghiệp vụ đơn lẻ phù hợp. Mở Chi tiết.';return;}
+  if(requested&&(requested.vet!==raw.dau_vet||!choices.some(x=>x.i===requested.index&&x.g.noi_dung===requested.label))){notice.textContent='Dữ liệu hoặc phương án đã thay đổi. Đóng, đọc lại dữ liệu và chọn lại. Chưa ghi chứng từ.';return;}
   const filtered={...p,goiY:choices.map(x=>x.g),toiUu:{...p.toiUu,phuong_an:[{indices:choices.map((x,i)=>rank.includes(x.i)?i:-1).filter(i=>i>=0)}]}};
   notice.textContent='Chỉ sửa một nghiệp vụ đã xác minh thực tế. Không cần lập hồ sơ. Căn cứ M3 chỉ là nghi vấn, không phải bằng chứng.';
   api.mount(host,raw,filtered,async saved=>{
@@ -46,7 +47,7 @@ async function openDirect(code){
    }catch(e){notice.textContent+=' · Đã lưu, tải lại lỗi: '+e.message;}
    action.replaceChildren(E('p','Đã xác nhận giao dịch. Đóng cửa sổ để tiếp tục mã khác.'));dlg.dataset.pending='0';close.disabled=false;
   }, (req,oldRaw)=>xuLyYeuCau(req,oldRaw,notice));
-  const sel=action.querySelector('select');if(sel&&choices.length===1){sel.value='0';sel.dispatchEvent(new Event('change'));}
+  const sel=action.querySelector('select');if(sel&&(requested||choices.length===1)){const target=requested?String(choices.findIndex(x=>x.i===requested.index)):'0';if([...sel.options].some(o=>o.value===target)){sel.value=target;sel.dispatchEvent(new Event('change'));}else if(requested){notice.textContent='Phương án hiện bị chặn. Không tự chọn phương án khác.';}}
   // Preserve existing retry payload while an RPC is in flight; do not close mid-write.
   const observer=new MutationObserver(()=>{const controls=[...action.querySelectorAll('button')];const waiting=controls.some(b=>b.disabled&&b.textContent==='Kiểm tra phương án trên máy chủ');dlg.dataset.pending=waiting?'1':'0';close.disabled=waiting;});
   observer.observe(action,{subtree:true,attributes:true,attributeFilter:['disabled'],childList:true});dlg.addEventListener('close',()=>observer.disconnect(),{once:true});
