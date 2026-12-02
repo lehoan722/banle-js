@@ -1,3 +1,4 @@
+import {xuLyTuongTacKhach,xuLyTuongTacNhanVien} from '../../lib/online_xu_ly_tuong_tac_v211.js';
 import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online_product_search.js';
 import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini } from '../../lib/online_ai_helpers.js';
 import { createClient } from '@supabase/supabase-js';
@@ -360,8 +361,11 @@ export default async function handler(req, res) {
     try {
         const action = String(req.body?.action || '');
         if (action === 'logout') { res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=0`); return res.status(200).json({ ok: true }) }
-        const client = db(), u = await identity(req, client); let data;
+        const client = db();
+        if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{})});
+        const u = await identity(req, client); let data;
         switch (action) {
+            case 'tuong_tac_nhan_vien_v211': data=await xuLyTuongTacNhanVien(client,u,req.body.args||{});break;
             case 'identity': data = { id: u.uid, manv: u.manv, name: u.name, admin: u.admin }; break;
             case 'online_v11_admin_ok': data = u.admin; break;
             case 'online_v1_staff_ok': data = true; break;
