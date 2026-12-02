@@ -535,7 +535,7 @@
         <script type="module">
             // 1) Import client chuẩn + module đăng nhập dùng chung
             import { supabase } from './scripts/supabaseClient.js';
-            import { taoGoiYNhom, tachMaNhom } from './scripts/inmavach_nhomhang_v1.js?v=20261202-02';
+            import { taoGoiYNhom, tachMaNhom } from './scripts/inmavach_nhomhang_v1.js?v=20261202-03';
             import { khoiTaoDangNhapDungChung } from './scripts/authModule.js';
             import { tinhKhuyenMai } from './scripts/khuyenmai.js';
 
@@ -2565,7 +2565,7 @@ Bạn chưa nhập màu sắc.
 
             const maspInput = document.getElementById('maspInput');
             const maspSuggestDiv = document.getElementById('maspSuggestList');
-            goiYNhomMaSP = taoGoiYNhom({input:maspInput,group:document.getElementById('nhomhangInput'),list:document.getElementById('nhomhangList'),onChoose:async()=>{
+            goiYNhomMaSP = taoGoiYNhom({keyboardExternally:true,input:maspInput,group:document.getElementById('nhomhangInput'),list:document.getElementById('nhomhangList'),onChoose:async()=>{
                 anGoiYMa();
                 justSavedReturnToMasp=false;
                 skipNextAutoFillFromMaspBlur=false;
@@ -2581,11 +2581,31 @@ Bạn chưa nhập màu sắc.
             }});
 
 
-            // V1.1: hai danh sach doc lap, tim san pham theo ma goc.
+            // V1.3: loc theo toan bo ma dang nhap va dieu huong hai danh sach.
             let phienGoiYMa = 0;
             let tuKhoaGoiYMa = null;
+            let dongGoiYMa = -1;
+            const cacDongGoiYMa = () => [...maspSuggestDiv.querySelectorAll('tr[data-goi-y-ma]')];
+            function chonDongGoiYMa(i) {
+                dongGoiYMa = i;
+                const rows = cacDongGoiYMa();
+                rows.forEach((r,j)=>{r.style.background=j===i?'#dceeff':'';});
+                const r=rows[i];
+                if(r){const a=r.getBoundingClientRect(),b=maspSuggestDiv.getBoundingClientRect();
+                    const h=(maspSuggestDiv.firstElementChild?.offsetHeight||0)+(maspSuggestDiv.querySelector('th')?.offsetHeight||0);
+                    if(a.top<b.top+h)maspSuggestDiv.scrollTop-=b.top+h-a.top;
+                    else if(a.bottom>b.bottom)maspSuggestDiv.scrollTop+=a.bottom-b.bottom;
+                }
+            }
+            function diChuyenGoiYMa(dir) {
+                const rows=cacDongGoiYMa();
+                const i=dongGoiYMa<0?(dir>0?0:rows.length-1):dongGoiYMa+dir;
+                if(i<0||i>=rows.length)return false;
+                chonDongGoiYMa(i);return true;
+            }
             function anGoiYMa() {
                 ++phienGoiYMa;
+                dongGoiYMa = -1;
                 tuKhoaGoiYMa = null;
                 maspSuggestDiv.style.display = 'none';
                 maspSuggestDiv.replaceChildren();
@@ -2609,9 +2629,9 @@ Bạn chưa nhập màu sắc.
             async function capNhatGoiYMa() {
                 const ma = maspInput.value.trim();
                 const p = tachMaNhom(ma);
-                const val = (p ? p.dau.slice(0,-1) : ma).trim().toLowerCase();
+                const val = ma.toLowerCase();
                 if (!val) { anGoiYMa(); return; }
-                // Khong truy van lai khi chi thay doi hau to nhom.
+                // Chi bo qua khi toan bo tu khoa khong doi.
                 if (val === tuKhoaGoiYMa) return;
                 anGoiYMa();
                 tuKhoaGoiYMa = val;
@@ -2631,7 +2651,7 @@ Bạn chưa nhập màu sắc.
                     const literal = val.replace(/[\\%_]/g, c => '\\'+c);
                     const pattern = '"%' + literal.replace(/["\\]/g, c => '\\'+c) + '%"';
                     const {data,error} = await supabase.from('dmhanghoa').select('masp, tensp')
-                        .or(`masp.ilike.${pattern},tensp.ilike.${pattern}`).order('masp').limit(100);
+                        .or(p ? `masp.ilike.${pattern}` : `masp.ilike.${pattern},tensp.ilike.${pattern}`).order('masp').limit(100);
                     if (phien !== phienGoiYMa || document.activeElement !== maspInput) return;
                     if (error) throw error;
                     if (!data?.length) { hienThiThongBao('Không tìm thấy mã phù hợp.'); return; }
@@ -2642,6 +2662,7 @@ Bạn chưa nhập màu sắc.
                     for(const label of ['Mã SP','Tên hàng']) {const th=document.createElement('th');th.textContent=label;head.append(th);}
                     for(const sp of data) {
                         const row=table.insertRow();
+                        row.dataset.goiYMa = "1";
                         row.insertCell().textContent=sp.masp;
                         row.insertCell().textContent=sp.tensp || '';
                         row.addEventListener('click', async ()=>{
@@ -2678,7 +2699,30 @@ Bạn chưa nhập màu sắc.
             maspInput.addEventListener('blur', anGoiYMa);
             maspInput.addEventListener('dblclick', anGoiYMa);
             maspInput.addEventListener('keydown', e=>{
-                if(e.key==='Enter' || e.key==='Escape') anGoiYMa();
+                if(e.isComposing)return;
+                if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+                    if(!goiYNhomMaSP.isOpen()&&maspSuggestDiv.style.display==='none')return;
+                    e.preventDefault();e.stopImmediatePropagation();
+                    const dir=e.key==='ArrowDown'?1:-1;
+                    if(goiYNhomMaSP.hasSelection()){
+                        if(!goiYNhomMaSP.moveSelection(dir)&&dir>0&&diChuyenGoiYMa(1))goiYNhomMaSP.clearSelection();
+                    }else if(dongGoiYMa>=0){
+                        if(!diChuyenGoiYMa(dir)&&dir<0&&goiYNhomMaSP.moveSelection(-1))chonDongGoiYMa(-1);
+                    }else if(dir>0){
+                        if(!diChuyenGoiYMa(1))goiYNhomMaSP.moveSelection(1);
+                    }else{
+                        if(!goiYNhomMaSP.moveSelection(-1))diChuyenGoiYMa(-1);
+                    }
+                    return;
+                }
+                if(e.key==='Enter'){
+                    const row=cacDongGoiYMa()[dongGoiYMa];
+                    if(row){e.preventDefault();e.stopImmediatePropagation();row.click();return;}
+                    if(goiYNhomMaSP.hasSelection()){e.preventDefault();e.stopImmediatePropagation();goiYNhomMaSP.chooseSelected();return;}
+                    goiYNhomMaSP.hide();anGoiYMa();
+                }else if(e.key==='Escape'){
+                    goiYNhomMaSP.hide();anGoiYMa();e.preventDefault();e.stopImmediatePropagation();
+                }
             },true);
             window.addEventListener('resize', positionMaspSuggestList);
             window.addEventListener('scroll', positionMaspSuggestList,true);
