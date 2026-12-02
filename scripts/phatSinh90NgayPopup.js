@@ -191,7 +191,7 @@ function buildRows(history) {
     const tich = getCumulativeText(r);
     const cells = [
       historyCell("Ngày", `<span class="ps90-date-full">${esc(vnDate(ngay))}</span><span class="ps90-date-short">${esc(vnDate(ngay).replace(/(\d{2}\/\d{2}\/)\d{2}(\d{2})$/, "$1$2"))}</span>`, "ps90-date"),
-      historyCell("Nhập mua", esc(blankZero(nhap)), "n"),
+      historyCell("Nhập mua", num(nhap) !== 0 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="nhap_mua" title="Xem hóa đơn nhập mua">${movementHtml(nhap)}</button>` : "", "n"),
       historyCell("Bán CS1", movementHtml(b1, r.size_ban_cs1), "n", formattedMovement(b1, r.size_ban_cs1)),
       historyCell("Bán CS2", movementHtml(b2, r.size_ban_cs2), "n", formattedMovement(b2, r.size_ban_cs2)),
       historyCell("CS1 → CS2", c12 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="cs1_cs2" title="Xem hóa đơn chuyển CS1 → CS2">${movementHtml(c12, r.size_chuyen_cs1_cs2)}</button>` : "", "n", formattedMovement(c12, r.size_chuyen_cs1_cs2)),
@@ -391,6 +391,12 @@ async function fetchTransferInvoices(masp, ngay, direction) {
   return normalizeArray(data);
 }
 
+async function fetchPurchaseInvoices(masp, ngay) {
+  const { data, error } = await supabase.rpc("rpc_ps90_hoa_don_nhap_mua_ngay_v1", { p_masp: masp, p_ngay: ngay });
+  if (error) throw error;
+  return normalizeArray(data);
+}
+
 function openTransferInvoice(sohd) {
   const url = `${window.location.origin}/xemhoadon111.html?sohd=${encodeURIComponent(sohd)}`;
   // "noopener" có thể trả về null dù tab mới đã mở thành công.
@@ -482,14 +488,15 @@ async function open(maspRaw) {
   async function showTransferDetail(button) {
     const ngay = button.dataset.date;
     const direction = button.dataset.direction;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay || "") || !["cs1_cs2", "cs2_cs1"].includes(direction)) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay || "") || !["cs1_cs2", "cs2_cs1", "nhap_mua"].includes(direction)) return;
     closeDetail();
     const req = detailRequest;
     const popup = document.createElement("div");
     popup.className = "ps90-detail";
     popup.setAttribute("role", "dialog");
+    const isPurchase = direction === "nhap_mua";
     const heading = direction === "cs1_cs2" ? "CS1 → CS2" : "CS2 → CS1";
-    popup.innerHTML = `<div class="ps90-detail-header"><div><strong>Hóa đơn chuyển ${heading}</strong><div class="ps90-detail-small">${esc(masp)} · ${esc(vnDate(ngay))}</div></div><button class="ps90-detail-close" type="button" aria-label="Đóng">×</button></div><div class="ps90-detail-content">Đang lấy hóa đơn...</div>`;
+    popup.innerHTML = `<div class="ps90-detail-header"><div><strong>${isPurchase ? "Hóa đơn nhập mua" : `Hóa đơn chuyển ${heading}`}</strong><div class="ps90-detail-small">${esc(masp)} · ${esc(vnDate(ngay))}</div></div><button class="ps90-detail-close" type="button" aria-label="Đóng">×</button></div><div class="ps90-detail-content">Đang lấy hóa đơn...</div>`;
     overlay.appendChild(popup);
     detailPanel = popup;
     popup.addEventListener("click", e => e.stopPropagation());
@@ -506,16 +513,16 @@ async function open(maspRaw) {
     };
     move();
     try {
-      const rows = await fetchTransferInvoices(masp, ngay, direction);
+      const rows = isPurchase ? await fetchPurchaseInvoices(masp, ngay) : await fetchTransferInvoices(masp, ngay, direction);
       if (req !== detailRequest || !popup.isConnected) return;
       const content = popup.querySelector(".ps90-detail-content");
       if (!rows.length) {
-        content.innerHTML = `<div class="ps90-detail-warn">Không tìm thấy chứng từ xuất chuyển tương ứng trong hóa đơn đã lưu. Có thể số tổng hợp gồm điều chỉnh khác; hãy đối chiếu sổ chi tiết tồn.</div>`;
+        content.innerHTML = `<div class="ps90-detail-warn">Không tìm thấy chứng từ ${isPurchase ? "nhập mua" : "xuất chuyển"} tương ứng trong hóa đơn đã lưu. Có thể số tổng hợp gồm điều chỉnh khác; hãy đối chiếu sổ chi tiết tồn.</div>`;
       } else {
         const total = rows.reduce((s,r)=>s+num(r.qty),0);
         content.innerHTML = `<div><strong>${esc(String(total))} sản phẩm · ${rows.length} hóa đơn</strong></div>` +
           rows.map(r => `<div class="ps90-detail-row"><strong>${esc(r.sohd)}</strong>` +
-            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}</div>` +
+            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}</div>` +
             `<button class="ps90-detail-open" data-sohd="${esc(r.sohd)}" type="button">Xem hóa đơn</button></div>`).join("");
         content.querySelectorAll(".ps90-detail-open").forEach(btn => btn.addEventListener("click", () => openTransferInvoice(btn.dataset.sohd)));
       }
