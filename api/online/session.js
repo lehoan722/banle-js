@@ -59,8 +59,16 @@ function db() { if (!URL || !KEY) throw err('Chua cau hinh Supabase server', 500
 async function identity(req, client) {
     const p = verifyCookie(req);
     if (p) {
-        const { data: n, error: e } = await client.from('dmnhanvien').select('manv,tennv,user_id,trangthai').eq('manv', p.manv).maybeSingle();
-        if (e || !n || n.trangthai !== true || !n.user_id) throw err('Nhan vien chua hoat dong hoac chua co user_id', 403);
+        // Ma trong cookie da duoc ky va chuyen thanh chu hoa. So khop khong phan biet hoa thuong,
+        // escape dau gach duoi (wildcard LIKE) va kiem tra lai ma chinh xac; khong chap nhan ma trung.
+        const mau = p.manv.replace(/[\\%_]/g, c => '\\' + c);
+        const { data: ds, error: e } = await client.from('dmnhanvien').select('manv,tennv,user_id,trangthai').ilike('manv', mau).limit(2);
+        if (e) { console.error('[Online] Loi doc dmnhanvien', e.code || 'DB_ERROR'); throw err('Không đọc được danh mục nhân viên. Kiểm tra Supabase/Vercel (NV_DB).', 503); }
+        const khop = (ds || []).filter(x => String(x.manv).toUpperCase() === p.manv);
+        if (khop.length !== 1) throw err(khop.length ? 'Mã nhân viên trùng khi không phân biệt hoa thường (NV_TRUNG).' : 'Không tìm thấy mã nhân viên của phiên đăng nhập (NV_KHONG_TIM_THAY).', 403);
+        const n = khop[0];
+        if (n.trangthai !== true) throw err('Nhân viên chưa hoạt động (NV_NGUNG).', 403);
+        if (!n.user_id) throw err('Nhân viên chưa được liên kết user_id (NV_THIEU_UID). Liên hệ quản lý.', 403);
         return { uid: n.user_id, manv: n.manv, name: n.tennv, admin: false, cs: p.cs };
     }
     const header = String(req.headers.authorization || ''); if (!header.startsWith('Bearer ')) throw err('Chua dang nhap, hay dung login ban le', 401);
