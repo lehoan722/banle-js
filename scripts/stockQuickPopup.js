@@ -3820,7 +3820,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       if (cdv3Loading) return;
       cdv3Loading = true;
       try {
-        await import('/scripts/can_doi_ton_kho_stockquick_v41.js?v=20261202_411');
+        await import('/scripts/can_doi_ton_kho_stockquick_v41.js?v=20261202_412');
         if (popup.isConnected) await window.CanDoiStockQuickV41.mo(popup, masp, td.dataset.cdv3Coso, td.closest('tr')?.dataset.size || '');
       } catch (err) { alert('Không mở được cân đối: ' + err.message); }
       finally { cdv3Loading = false; }
