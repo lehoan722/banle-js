@@ -318,6 +318,14 @@ $('customerForm').onsubmit=async e=>{e.preventDefault();if(busy||readOnly)return
 $('customerUnlink').onclick=()=>{if(!busy&&!readOnly&&confirm('Bỏ liên kết khách khỏi giỏ này? Hồ sơ khách vẫn giữ nguyên.'))setLinkedCustomer(null);};
 for(const [id,field] of [['customerInvited','da_gui_loi_moi'],['customerJoined','da_tham_gia_congdong']])$(id).onchange=()=>{const checked=$(id).checked;run(async()=>{try{linkedCustomer=await onlineAPI('customer_zalo_v2',{makh:linkedCustomerCode,field,checked});say('Đã lưu trạng thái Zalo của khách.');}finally{drawCustomer();}});};
 $('customerHistory').onclick=()=>run(async()=>{$('filterCustomer').value=linkedCustomerCode;for(const id of ['filterText','filterProduct','filterFrom','filterTo','filterChannel','filterBranch','filterLink'])$(id).value='';$('filterOwner').value=user.admin?'all':'';page=0;await loadHistory();$('historyTitle').scrollIntoView({behavior:'smooth'});});
+// Nut thoat phai hoat dong ngay ca khi identity bi 403.
+$('logout-online').onclick=async()=>{
+  if(user&&!confirmLeave())return;
+  allowNavigation=true;
+  sessionStorage.removeItem(DRAFT_KEY);sessionStorage.removeItem(TRANSFER_KEY);
+  await logoutAndClear();
+  location.replace('/login.html?redirect='+encodeURIComponent(location.pathname+location.search));
+};
 async function start(){
   try{
     // Cung bo nho phien voi trang login (authModulemoi.js); dung getSession de tranh duoc session tu tab khac.
@@ -325,7 +333,7 @@ async function start(){
     if(!session?.access_token){allowNavigation=true;location.replace('/login.html?redirect='+encodeURIComponent(location.pathname+location.search));return;}
     user=await onlineAPI('identity');
     $('online-account').textContent=user.manv||user.name||'NV';
-    $('logout-online').onclick=async()=>{if(!confirmLeave())return;allowNavigation=true;sessionStorage.removeItem(DRAFT_KEY);sessionStorage.removeItem(TRANSFER_KEY);await logoutAndClear();location.replace('/login.html?redirect='+encodeURIComponent(location.pathname))};
+
     $('branch').value=['cs1','cs2'].includes(localStorage.getItem('diadiem'))?localStorage.getItem('diadiem'):'cs1';
     $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
     import('./online_tuong_tac_nhan_vien_v211.js?v=211vn').then(({khoiTaoTuongTacNhanVien})=>khoiTaoTuongTacNhanVien({api:onlineAPI,user,getCartId:()=>cartId})).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp V2.11.'));});
