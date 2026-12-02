@@ -535,7 +535,7 @@
         <script type="module">
             // 1) Import client chuẩn + module đăng nhập dùng chung
             import { supabase } from './scripts/supabaseClient.js';
-            import { taoGoiYNhom, tachMaNhom } from './scripts/inmavach_nhomhang_v1.js?v=20261130-01';
+            import { taoGoiYNhom, tachMaNhom } from './scripts/inmavach_nhomhang_v1.js?v=20261202-02';
             import { khoiTaoDangNhapDungChung } from './scripts/authModule.js';
             import { tinhKhuyenMai } from './scripts/khuyenmai.js';
 
@@ -2566,8 +2566,7 @@ Bạn chưa nhập màu sắc.
             const maspInput = document.getElementById('maspInput');
             const maspSuggestDiv = document.getElementById('maspSuggestList');
             goiYNhomMaSP = taoGoiYNhom({input:maspInput,group:document.getElementById('nhomhangInput'),list:document.getElementById('nhomhangList'),onChoose:async()=>{
-                maspSuggestDiv.style.display='none';
-                maspSuggestDiv.innerHTML='';
+                anGoiYMa();
                 justSavedReturnToMasp=false;
                 skipNextAutoFillFromMaspBlur=false;
                 const maChon=maspInput.value;
@@ -2582,90 +2581,107 @@ Bạn chưa nhập màu sắc.
             }});
 
 
-            // Xác định lại vị trí popup
-
+            // V1.1: hai danh sach doc lap, tim san pham theo ma goc.
+            let phienGoiYMa = 0;
+            let tuKhoaGoiYMa = null;
+            function anGoiYMa() {
+                ++phienGoiYMa;
+                tuKhoaGoiYMa = null;
+                maspSuggestDiv.style.display = 'none';
+                maspSuggestDiv.replaceChildren();
+            }
             function positionMaspSuggestList() {
                 const rect = maspInput.getBoundingClientRect();
                 maspSuggestDiv.style.position = 'fixed';
-                maspSuggestDiv.style.top = (rect.bottom) + 'px';
-                maspSuggestDiv.style.left = (rect.left) + 'px';
-                maspSuggestDiv.style.width = rect.width + 'px';
+                maspSuggestDiv.style.top = (rect.bottom + 3) + 'px';
+                maspSuggestDiv.style.left = Math.max(0, rect.left) + 'px';
+                maspSuggestDiv.style.width = Math.min(Math.max(rect.width, 260), window.innerWidth - Math.max(0, rect.left)) + 'px';
+                // V1.2: mo rong danh sach den hang nut Thêm mới / Lưu / Xóa.
+                const top = rect.bottom + 3;
+                const nut = document.getElementById('resetFormBtn');
+                const dayHangNut = nut ? nut.getBoundingClientRect().bottom : top + 330;
+                const gioiHan = Math.max(0, Math.min(dayHangNut - top, window.innerHeight - top - 8));
+                maspSuggestDiv.style.marginTop = '0';
+                maspSuggestDiv.style.height = 'auto';
+                maspSuggestDiv.style.maxHeight = gioiHan + 'px';
+                maspSuggestDiv.style.boxSizing = 'border-box';
             }
-
-
-            maspInput.addEventListener('input', async function () {
+            async function capNhatGoiYMa() {
+                const ma = maspInput.value.trim();
+                const p = tachMaNhom(ma);
+                const val = (p ? p.dau.slice(0,-1) : ma).trim().toLowerCase();
+                if (!val) { anGoiYMa(); return; }
+                // Khong truy van lai khi chi thay doi hau to nhom.
+                if (val === tuKhoaGoiYMa) return;
+                anGoiYMa();
+                tuKhoaGoiYMa = val;
+                const phien = phienGoiYMa;
+                function hienThiThongBao(msg) {
+                    maspSuggestDiv.replaceChildren();
+                    const title = document.createElement('div');
+                    title.textContent = 'Sản phẩm đã tồn tại';
+                    Object.assign(title.style,{padding:'5px',fontWeight:'bold',background:'#edf5fc',position:'sticky',top:'0',zIndex:'2'});
+                    maspSuggestDiv.append(title);
+                    if (msg) { const el=document.createElement('div'); el.textContent=msg; el.style.padding='6px'; maspSuggestDiv.append(el); }
+                    maspSuggestDiv.style.display='block'; positionMaspSuggestList();
+                }
+                hienThiThongBao('Đang tìm mã sản phẩm…');
+                try {
+                    // Quote PostgREST filter values; escape LIKE wildcards.
+                    const literal = val.replace(/[\\%_]/g, c => '\\'+c);
+                    const pattern = '"%' + literal.replace(/["\\]/g, c => '\\'+c) + '%"';
+                    const {data,error} = await supabase.from('dmhanghoa').select('masp, tensp')
+                        .or(`masp.ilike.${pattern},tensp.ilike.${pattern}`).order('masp').limit(100);
+                    if (phien !== phienGoiYMa || document.activeElement !== maspInput) return;
+                    if (error) throw error;
+                    if (!data?.length) { hienThiThongBao('Không tìm thấy mã phù hợp.'); return; }
+                    hienThiThongBao('');
+                    const table=document.createElement('table');
+                    const head=table.insertRow();
+                    Object.assign(head.style,{position:'sticky',top:(maspSuggestDiv.firstElementChild?.offsetHeight || 0)+'px',background:'#fff',zIndex:'1'});
+                    for(const label of ['Mã SP','Tên hàng']) {const th=document.createElement('th');th.textContent=label;head.append(th);}
+                    for(const sp of data) {
+                        const row=table.insertRow();
+                        row.insertCell().textContent=sp.masp;
+                        row.insertCell().textContent=sp.tensp || '';
+                        row.addEventListener('click', async ()=>{
+                            goiYNhomMaSP.hide(); anGoiYMa();
+                            maspInput.value=sp.masp;
+                            document.getElementById('tenspInput').value=sp.tensp || '';
+                            justSavedReturnToMasp=false;
+                            skipNextAutoFillFromMaspBlur=false;
+                            await checkExistAndFillForm();
+                            if(maspInput.value===sp.masp && document.activeElement===maspInput) maspInput.select();
+                        });
+                    }
+                    maspSuggestDiv.append(table);
+                } catch(e) {
+                    if(phien!==phienGoiYMa || document.activeElement!==maspInput) return;
+                    tuKhoaGoiYMa=null;
+                    hienThiThongBao('Lỗi tìm sản phẩm. Hãy nhập lại để thử lại.');
+                    console.error(e);
+                }
+            }
+            maspInput.addEventListener('input', function () {
                 skipNextAutoFillFromMaspBlur=false;
                 document.getElementById('nhomhangInput').value='';
-                if (tachMaNhom(maspInput.value)) {
-                    maspSuggestDiv.style.display='none';
-                    maspSuggestDiv.innerHTML='';
-                    goiYNhomMaSP.show();
-                    return;
-                }
-                goiYNhomMaSP.hide();
-                const val = maspInput.value.trim().toLowerCase();
-                if (val.length === 0) {
-                    maspSuggestDiv.style.display = 'none';
-                    maspSuggestDiv.innerHTML = '';
-                    return;
-                }
-
-
-                // Lọc mã & tên
-                let { data } = await supabase
-                    .from('dmhanghoa')
-                    .select('masp, tensp')
-                    .or(`masp.ilike.%${val}%,tensp.ilike.%${val}%`)
-                    .order('masp')
-                    .limit(100);
-
-                if (maspInput.value.trim().toLowerCase() !== val || tachMaNhom(maspInput.value) || document.activeElement!==maspInput) return;
-                if (!data || !data.length) {
-                    maspSuggestDiv.style.display = 'none';
-                    maspSuggestDiv.innerHTML = '';
-                    return;
-                }
-                // Hiển thị popup
-                let html = '<table><tr><th>Mã SP</th><th>Tên hàng</th></tr>';
-                for (let p of data) {
-                    html += `<tr data-masp="${p.masp}" data-tensp="${p.tensp || ''}"><td>${p.masp}</td><td>${p.tensp || ''}</td></tr>`;
-                }
-                html += '</table>';
-                maspSuggestDiv.innerHTML = html;
-                maspSuggestDiv.style.display = 'block';
-                positionMaspSuggestList();
-
-                // Sự kiện chọn
-                maspSuggestDiv.querySelectorAll('tr[data-masp]').forEach(row => {
-                    row.onclick = async function () {
-                        maspInput.value = row.dataset.masp;
-                        document.getElementById('tenspInput').value = row.dataset.tensp;
-                        maspSuggestDiv.style.display = 'none';
-                        autoFillNhomHangFromMasp();
-
-                        await checkExistAndFillForm(); // Tải info nếu có
-
-                        maspInput.focus();
-                        setTimeout(() => maspInput.select?.(), 10);
-                    }
-                });
+                if(tachMaNhom(maspInput.value)) goiYNhomMaSP.show();
+                else goiYNhomMaSP.hide();
+                void capNhatGoiYMa();
             });
-
-            // Ẩn popup khi click ra ngoài hoặc tab/blur
-            document.addEventListener('mousedown', function (e) {
-                if (!maspInput.contains(e.target) && !maspSuggestDiv.contains(e.target)) {
-                    maspSuggestDiv.style.display = 'none';
-                }
+            // Giu focus khi chon o mot trong hai danh sach, tranh blur kiem tra ma dang go.
+            maspSuggestDiv.addEventListener('pointerdown', e=>{ if(e.target.closest('tr') && e.pointerType==='mouse') e.preventDefault(); });
+            maspSuggestDiv.addEventListener('mousedown', e=>{ if(e.target.closest('tr')) e.preventDefault(); });
+            document.addEventListener('pointerdown', e=>{
+                if(e.target!==maspInput && !maspSuggestDiv.contains(e.target) && !document.getElementById('imv-goi-y-nhom')?.contains(e.target)) anGoiYMa();
             });
-
-            // Đặt lại vị trí popup khi resize/scroll
+            maspInput.addEventListener('blur', anGoiYMa);
+            maspInput.addEventListener('dblclick', anGoiYMa);
+            maspInput.addEventListener('keydown', e=>{
+                if(e.key==='Enter' || e.key==='Escape') anGoiYMa();
+            },true);
             window.addEventListener('resize', positionMaspSuggestList);
-            window.addEventListener('scroll', positionMaspSuggestList);
-
-            maspInput.addEventListener('focus', function () {
-                if (!tachMaNhom(maspInput.value) && maspSuggestDiv.innerHTML.trim() !== '') maspSuggestDiv.style.display = 'block';
-                positionMaspSuggestList();
-            });
+            window.addEventListener('scroll', positionMaspSuggestList,true);
 
 
             const gianhapInput = document.getElementById('gianhapInput');

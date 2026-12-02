@@ -2569,7 +2569,14 @@ Bạn chưa nhập màu sắc.
                 maspSuggestDiv.style.top = (rect.bottom + 3) + 'px';
                 maspSuggestDiv.style.left = Math.max(0, rect.left) + 'px';
                 maspSuggestDiv.style.width = Math.min(Math.max(rect.width, 260), window.innerWidth - Math.max(0, rect.left)) + 'px';
-                maspSuggestDiv.style.maxHeight = Math.max(0, Math.min(270, window.innerHeight - rect.bottom - 8)) + 'px';
+                // V1.2: mo rong danh sach den hang nut Thêm mới / Lưu / Xóa.
+                const top = rect.bottom + 3;
+                const nut = document.getElementById('resetFormBtn');
+                const dayHangNut = nut ? nut.getBoundingClientRect().bottom : top + 330;
+                const gioiHan = Math.max(0, Math.min(dayHangNut - top, window.innerHeight - top - 8));
+                maspSuggestDiv.style.marginTop = '0';
+                maspSuggestDiv.style.height = 'auto';
+                maspSuggestDiv.style.maxHeight = gioiHan + 'px';
                 maspSuggestDiv.style.boxSizing = 'border-box';
             }
             async function capNhatGoiYMa() {
@@ -2586,7 +2593,7 @@ Bạn chưa nhập màu sắc.
                     maspSuggestDiv.replaceChildren();
                     const title = document.createElement('div');
                     title.textContent = 'Sản phẩm đã tồn tại';
-                    Object.assign(title.style,{padding:'5px',fontWeight:'bold',background:'#edf5fc'});
+                    Object.assign(title.style,{padding:'5px',fontWeight:'bold',background:'#edf5fc',position:'sticky',top:'0',zIndex:'2'});
                     maspSuggestDiv.append(title);
                     if (msg) { const el=document.createElement('div'); el.textContent=msg; el.style.padding='6px'; maspSuggestDiv.append(el); }
                     maspSuggestDiv.style.display='block'; positionMaspSuggestList();
@@ -2604,6 +2611,7 @@ Bạn chưa nhập màu sắc.
                     hienThiThongBao('');
                     const table=document.createElement('table');
                     const head=table.insertRow();
+                    Object.assign(head.style,{position:'sticky',top:(maspSuggestDiv.firstElementChild?.offsetHeight || 0)+'px',background:'#fff',zIndex:'1'});
                     for(const label of ['Mã SP','Tên hàng']) {const th=document.createElement('th');th.textContent=label;head.append(th);}
                     for(const sp of data) {
                         const row=table.insertRow();
