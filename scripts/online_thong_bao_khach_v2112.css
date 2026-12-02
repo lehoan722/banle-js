@@ -1,0 +1,10 @@
+/* Chi ap dung trang gio khach; khong thay doi giao dien nhan vien. */
+.ht112-floating[hidden],.ht112-toast[hidden],.ht112-chat[hidden],.ht112-jump[hidden]{display:none!important}
+.ht112-floating{position:fixed;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:100002}
+.ht112-floating button{position:relative;border-radius:999px;padding:13px 17px;box-shadow:0 3px 16px #0005;font-weight:bold}
+.ht112-badge{display:inline-block;background:#b91c1c;color:white;border-radius:999px;min-width:20px;padding:3px;margin-left:6px;font-size:12px;text-align:center}
+.ht112-toast{position:fixed;z-index:100004;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;max-width:420px;margin:auto;background:#173f69;color:white;padding:12px;border-radius:12px;box-shadow:0 4px 20px #0005}
+.ht112-toast-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 10px}.ht112-toast button{margin-right:6px}
+.ht211-chat.ht112-chat:not([hidden]){display:flex;flex-direction:column;z-index:100003;bottom:var(--ht112-ban-phim,0px);max-height:calc(var(--ht112-chieu-cao,100dvh) - 12px);overflow:auto;overscroll-behavior:contain}
+.ht112-chat .ht211-messages{flex:1 1 auto;min-height:65px;max-height:min(45dvh,350px);overflow:auto}.ht112-chat .ht211-compose{flex-shrink:0}.ht112-chat .ht211-msg{flex-shrink:0}.ht112-chat .ht211-row h3{font-size:16px}.ht112-chat .ht211-status,.ht112-chat .ht211-ref{margin:4px 0}.ht112-chat .ht211-privacy{margin:5px 0}.ht112-chat .ht112-jump{align-self:center;min-height:32px;padding:5px 9px}
+body:has(.ht112-floating) main{padding-bottom:80px}
