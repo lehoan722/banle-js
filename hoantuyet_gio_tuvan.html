@@ -7,8 +7,7 @@ body.album-modal-open{overflow:hidden}
 .album-image-top{width:100%;display:flex;align-items:center;justify-content:space-between;color:white;font-size:17px;font-weight:bold;gap:10px}
 #album-image-close{border:0;border-radius:8px;background:#fff;color:#111;font-size:18px;padding:12px;cursor:pointer}
 @media(max-width:600px){main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:8px;overflow-wrap:anywhere}.card img{height:180px}.card h3{font-size:14px}.price{font-size:16px}.desc{font-size:12px}}
-.old-price{color:#64748b;font-weight:normal;font-size:.82em;margin-right:4px}.price{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}</style><link rel="stylesheet" href="./scripts/online_ai_tu_van_v2131.css?v=2131">
-</head><body><header><h2>SHOP HOÀN TUYẾT</h2><div>Album sản phẩm được nhân viên gửi tư vấn</div></header><main><h1 id="title"></h1><p class="desc">Giá trong album là giá sau khuyến mại cơ bản; vui lòng xác nhận lại giá, size và tình trạng hàng trước khi mua.</p><p id="status">Đang tải album…</p><div class="grid" id="items"></div></main>
+.old-price{color:#64748b;font-weight:normal;font-size:.82em;margin-right:4px}.price{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}</style></head><body><header><h2>SHOP HOÀN TUYẾT</h2><div>Album sản phẩm được nhân viên gửi tư vấn</div></header><main><h1 id="title"></h1><p class="desc">Giá trong album là giá sau khuyến mại cơ bản; vui lòng xác nhận lại giá, size và tình trạng hàng trước khi mua.</p><p id="status">Đang tải album…</p><div class="grid" id="items"></div></main>
 <div id="album-image-viewer" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" hidden>
   <div class="album-image-top"><span id="album-image-caption"></span><button id="album-image-close" type="button">✕ Đóng</button></div>
   <img id="album-image-full" alt="Ảnh sản phẩm lớn" />
@@ -43,7 +42,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
       const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
       card.append(img,h,code,price,note);document.getElementById('items').append(card);
     }
-    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=2131');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=2121vn');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
   }
 }
 </script></body></html>
