@@ -22,6 +22,10 @@ async function xuLyYeuCau(req,oldRaw,notice){
 const E=(t,v)=>{const e=document.createElement(t);if(v!=null)e.textContent=v;return e;};
 const B=(t,f)=>{const b=E('button',t);b.type='button';b.onclick=f;return b;};
 const N=v=>Number(v||0);
+// RPC V3.4 vẫn yêu cầu lý do 10–500 ký tự; ghi dấu hệ thống nếu người dùng không nhập.
+const ghiChuHeThong='CDTK StockQuick';
+function lyDoLuu(value){const note=String(value??'').trim();return !note?ghiChuHeThong:note.length<10?`${ghiChuHeThong}: ${note}`:note;}
+function kmLuu(value){return String(value??'').trim()||'0';}
 let busy=false;
 const unresolved=new Map();
 function options(p,raw,cs,size,api,engine){
@@ -61,16 +65,16 @@ async function mo(popup,masp,cs,size){
  const form=E('div');let pending=null;opts.forEach((o,i)=>{const b=B(`PA${i+1}. ${o.g.noi_dung}${o.partial?' · xử lý 1 chiếc trước':''}`,()=>choose(o));b.style.cssText='display:block;text-align:left;width:100%;white-space:normal;margin:3px 0;padding:5px';if(!o.k){b.disabled=true;b.textContent+=' · chỉ xem/kiểm tra';b.title=o.g.ly_do||'';}list.append(b);});host.append(form);
  function choose(o){if(busy||pending)return;form.replaceChildren();const {docs,...base}=o.k;const title=E('b',o.g.noi_dung+(o.partial?' (ghi 1 chiếc)':''));form.append(title);let sel,gia,km;
  if(docs){sel=E('select');sel.style.maxWidth='100%';const blank=E('option','Chọn đúng dòng hóa đơn');blank.value='';sel.append(blank);for(const d of docs){const opt=E('option',`${d.sohd} · ${d.ngay} · ID ${d.id}`);opt.value=String(d.id);sel.append(opt);}if(docs.length===1)sel.value=String(docs[0].id);form.append(E('div','Chứng từ bán:'),sel);}
- if(base.loai==='thieu_chuyen'){gia=E('input');km=E('input');for(const x of [gia,km]){x.type='number';x.min='0';x.style.width='100px';}gia.value=raw.gia_chuyen_tham_khao?.gia??'';km.value=raw.gia_chuyen_tham_khao?.khuyenmai_danh_muc??'0';form.append(E('div','Giá chuyển / KM mỗi SP'),gia,km,E('div','Chỉ bổ sung phiếu cho hàng đã chuyển thực tế.'));}
- const reason=E('input');reason.placeholder='Căn cứ kiểm thực tế (ít nhất 10 ký tự)';reason.maxLength=500;reason.style.cssText='width:95%;margin:6px 0';form.append(reason);const out=E('div');const run=B('Thực hiện phương án',async()=>{
- if(busy||window.CanDoiV40Busy||!alive())return;let req={...base,dau_vet:raw.dau_vet};if(!pending){if(reason.value.trim().length<10){out.textContent='Nhập căn cứ kiểm thực tế (ít nhất 10 ký tự).';return;}if(sel){if(!sel.value){out.textContent='Chọn dòng hóa đơn đúng.';return;}req.ct_id=Number(sel.value);}if(gia){if(!/^\d{1,12}(\.\d{1,2})?$/.test(gia.value)||!/^\d{1,12}(\.\d{1,2})?$/.test(km.value)||N(km.value)>N(gia.value)){out.textContent='Giá/KM không hợp lệ.';return;}req.gia=gia.value;req.km=km.value;}}
+ if(base.loai==='thieu_chuyen'){gia=E('input');km=E('input');for(const x of [gia,km]){x.type='number';x.min='0';x.style.width='100px';}gia.value=raw.gia_chuyen_tham_khao?.gia??'';km.value=raw.gia_chuyen_tham_khao?.khuyenmai_danh_muc??'0';km.placeholder='Bỏ trống = 0';form.append(E('div','Giá chuyển / KM mỗi SP (không bắt buộc)'),gia,km,E('div','Chỉ bổ sung phiếu cho hàng đã chuyển thực tế.'));}
+ const reason=E('input');reason.placeholder='Ghi chú (không bắt buộc)';reason.maxLength=500;reason.style.cssText='width:95%;margin:6px 0';form.append(reason);const out=E('div');const run=B('Thực hiện phương án',async()=>{
+ if(busy||window.CanDoiV40Busy||!alive())return;let req={...base,dau_vet:raw.dau_vet};if(!pending){if(sel){if(!sel.value){out.textContent='Chọn dòng hóa đơn đúng.';return;}req.ct_id=Number(sel.value);}if(gia){const kmValue=kmLuu(km.value);if(!/^\d{1,12}(\.\d{1,2})?$/.test(gia.value)||!/^\d{1,12}(\.\d{1,2})?$/.test(kmValue)||N(kmValue)>N(gia.value)){out.textContent='Giá/KM không hợp lệ.';return;}req.gia=gia.value;req.km=kmValue;}}
  busy=true;run.disabled=true;let committed=false;try{
  if(!pending){const fresh=await xuLyYeuCau(req,raw,out);if(!fresh||!alive())return;raw=fresh;req.dau_vet=raw.dau_vet;const preview=await call(req,false);if(!alive())return;if(!preview.duoc_bat){out.textContent='Quyền ghi nghiệp vụ đang tắt.';return;}const lines=preview.preview.map(r=>`${r.coso} size ${r.size}: ${r.truoc} → ${r.sau}`).join('\n');if(!confirm(`Ghi thật ${masp}\n${title.textContent}\n${lines}\n${(preview.sohd||[]).join(' / ')}\n${preview.kiem_ton_can_danh_dau_loi_thoi?.length||0} dòng kiểm tồn cũ sẽ đánh dấu lỗi thời.\nXác nhận đúng nghiệp vụ thực tế?`))return;
- pending={...req,ma_yeu_cau:crypto.randomUUID(),ly_do:reason.value.trim(),xac_nhan:true};unresolved.set(masp,pending.ma_yeu_cau);for(const x of [sel,gia,km,reason])if(x)x.disabled=true;}
+ pending={...req,ma_yeu_cau:crypto.randomUUID(),ly_do:lyDoLuu(reason.value),xac_nhan:true};unresolved.set(masp,pending.ma_yeu_cau);for(const x of [sel,gia,km,reason])if(x)x.disabled=true;}
  const saved=await call(pending,true);if(saved.da_luu!==true)throw Error('Chưa xác nhận lưu');committed=true;unresolved.delete(masp);out.textContent='Đã lưu '+saved.sohd.join(' / ');run.disabled=true;const fresh=await P.tai(masp);document.dispatchEvent(new CustomEvent('cdv34-updated',{detail:{...fresh,focus:'Đã lưu từ StockQuickPopup'}}));if(alive()){await window.StockQuick.showFor(document.body,masp);const next=document.querySelector('#sq-stock-host .sq-stock-popup');if(next?.dataset.masp===String(masp).trim().toUpperCase()){const done=E('div','Đã lưu '+saved.sohd.join(' / ')+` · Âm ${saved.am_truoc} → ${saved.am_sau}`);done.style.cssText='color:#087329;padding:6px;font-weight:bold';next.querySelector('.sq-stock-layout')?.after(done);}}else alert('Đã lưu '+saved.sohd.join(' / '));
  }catch(e){if(committed){out.textContent='Đã lưu thành công, nhưng tải lại lỗi: '+e.message+'. Mở lại sản phẩm, không ghi lần nữa.';return;}out.textContent=(pending?'Kiểm tra lịch sử nếu chưa rõ kết quả; thử lại cùng mã yêu cầu '+pending.ma_yeu_cau+': ':'Chưa ghi chứng từ: ')+e.message;run.textContent=pending?'Kiểm tra / thử lại cùng yêu cầu':'Thực hiện phương án';}finally{busy=false;run.disabled=committed;}
  });form.append(run,out);}
  }catch(e){if(alive())msg.textContent='Không thể phân tích: '+e.message;}
 }
-window.CanDoiStockQuickV41={mo,options};
+window.CanDoiStockQuickV41={mo,options,lyDoLuu,kmLuu};
 })();
