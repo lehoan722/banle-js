@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"/><meta name="referrer" content="no-referrer"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Giỏ tư vấn - Hoàn Tuyết</title><style>body{font-family:Arial,sans-serif;margin:0;color:#1e293b;background:#f3f5f7}header{background:#153f6c;color:#fff;padding:20px;text-align:center}main{max-width:1080px;margin:auto;padding:15px}h1{font-size:21px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:15px}.card{padding:12px;background:white;border-radius:12px;box-shadow:0 2px 7px #ddd}.card img{width:100%;height:300px;object-fit:contain}.price{font-size:19px;color:#a21b28;font-weight:bold}.desc{color:#526277}#status{font-weight:bold;text-align:center;margin:35px}
+<!doctype html><html lang="vi"><head><meta charset="utf-8"/><meta name="referrer" content="no-referrer"/><meta name="viewport" content="width=device-width,initial-scale=1"/><link rel="stylesheet" href="./scripts/online_tuong_tac_v211.css?v=211vn"><title>Giỏ tư vấn - Hoàn Tuyết</title><style>body{font-family:Arial,sans-serif;margin:0;color:#1e293b;background:#f3f5f7}header{background:#153f6c;color:#fff;padding:20px;text-align:center}main{max-width:1080px;margin:auto;padding:15px}h1{font-size:21px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:15px}.card{padding:12px;background:white;border-radius:12px;box-shadow:0 2px 7px #ddd}.card img{width:100%;height:300px;object-fit:contain}.price{font-size:19px;color:#a21b28;font-weight:bold}.desc{color:#526277}#status{font-weight:bold;text-align:center;margin:35px}
 .card img{cursor:zoom-in}
 body.album-modal-open{overflow:hidden}
 #album-image-viewer[hidden]{display:none!important}
@@ -30,7 +30,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
   if(error||!data){status.textContent=error?'Không tải được album. Vui lòng tải lại trang.':'Album không tồn tại, đã bị thu hồi hoặc đã hết hạn.';}else{
     status.hidden=true;document.getElementById('title').textContent=data.tieu_de||'Giỏ tư vấn';
     for(const p of (data.items||[])){
-      const card=document.createElement('article');card.className='card';
+      const card=document.createElement('article');card.className='card';card.dataset.ht211Masp=p.masp;
       const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=p.tensp||p.masp;
       img.src='https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/'+encodeURIComponent(p.masp)+'.JPG';
       img.title='Bấm để xem ảnh lớn';img.addEventListener('click',()=>showLargeImage(img.currentSrc||img.src,p.masp+' · '+(p.tensp||''))); 
@@ -42,6 +42,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
       const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
       card.append(img,h,code,price,note);document.getElementById('items').append(card);
     }
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=211vn');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
   }
 }
 </script></body></html>
