@@ -1,3 +1,4 @@
+import {dangNhapOnlineV2,docPhienOnlineV2,xoaPhienOnlineV2,thongTinOnlineV2,HANH_DONG_ONLINE_V2,CO_DAU_PHIEU_ONLINE_V2} from '../../lib/online_dang_nhap.js';
 import {xuLyTuongTacKhach,xuLyTuongTacNhanVien} from '../../lib/online_xu_ly_tuong_tac_v211.js';
 import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online_product_search.js';
 import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini } from '../../lib/online_ai_helpers.js';
@@ -371,8 +372,24 @@ export default async function handler(req, res) {
         if (action === 'logout') { res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=0`); return res.status(200).json({ ok: true }) }
         const client = db();
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{})});
-        const u = await identity(req, client); let data;
+        if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
+        if (action === 'dang_xuat_online_v2') return res.status(200).json({data:xoaPhienOnlineV2(req,res)});
+        // Cac API rieng cua V2 bat buoc phien moi, khong fallback ve cookie Warehouse/CRM.
+        const v2 = HANH_DONG_ONLINE_V2.has(action) || CO_DAU_PHIEU_ONLINE_V2(req);
+        if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
+        const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); let data;
         switch (action) {
+            case 'identity_v2': data=thongTinOnlineV2(u);break;
+            case 'product_suggest_online_v2': {
+                const k=String(req.body.args?.keyword??'').trim();
+                if(k.length<2||k.length>100){data=[];break;}
+                const pattern='%'+k.replace(/[\\%_]/g,ch=>'\\'+ch)+'%';
+                const base=()=>client.from('dmhanghoa').select('masp,tensp').eq('active',true).limit(12);
+                const results=await Promise.all([base().ilike('masp',pattern),base().ilike('tensp',pattern)]);
+                if(results.every(x=>x.error))throw err('Chưa tải được gợi ý sản phẩm',503);
+                const seen=new Map();for(const result of results)for(const x of result.data||[])if(x.masp&&!seen.has(x.masp))seen.set(x.masp,{masp:x.masp,tensp:x.tensp});
+                data=[...seen.values()].slice(0,20);break;
+            }
             case 'tuong_tac_nhan_vien_v211': data=await xuLyTuongTacNhanVien(client,u,req.body.args||{});break;
             case 'identity': data = { id: u.uid, manv: u.manv, name: u.name, admin: u.admin }; break;
             case 'online_v11_admin_ok': data = u.admin; break;
@@ -423,5 +440,9 @@ export default async function handler(req, res) {
             default: throw err('Action khong duoc cho phep', 400);
         }
         return res.status(200).json({ data });
-    } catch (e) { return res.status(e.status || 500).json({ error: e.message || 'Loi server' }) }
+    } catch (e) {
+        if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));
+        const code=typeof e.code==='string'&&(e.code.startsWith('ONLINE_AUTH_')||e.code==='LOGIN_RATE_LIMITED')?e.code:undefined;
+        return res.status(e.status || 500).json({error:e.message || 'Loi server',...(code?{code}:{})});
+    }
 }
