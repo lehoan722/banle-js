@@ -180,7 +180,7 @@
     const elWho = el('who');
 
     // Người đang đăng nhập trang phân quyền
-    let ACTOR = { manv: null, tennv: null, is_admin: false, _pass: "" };
+    let ACTOR = { manv: null, tennv: null, is_admin: false };
 
     // ==== KHỞI TẠO ĐĂNG NHẬP CHUẨN AUTH (CHỈ ADMIN ĐƯỢC VÀO TRANG) ====
     khoiTaoDangNhapDungChung({
@@ -191,8 +191,6 @@
       loginApiPath: "/api/login-cs1",
 
       onLoginSuccess: async (nhanvien, { diadiem, session }) => {
-        // Lấy lại mật khẩu NV từ localStorage (authModule đã lưu ở last_login_password)
-        const pass = (localStorage.getItem("last_login_password") || "").trim();
 
         // CHẶN KHÔNG PHẢI ADMIN
         if (!nhanvien.is_admin) {
@@ -211,8 +209,7 @@
         ACTOR = {
           manv: nhanvien.manv,
           tennv: nhanvien.tennv,
-          is_admin: true,
-          _pass: pass
+          is_admin: true
         };
 
         elWho.textContent = `Đang đăng nhập: ${ACTOR.tennv || ACTOR.manv} (ADMIN)`;
@@ -253,7 +250,9 @@
         cb.checked = !!r.checked;
         cb.dataset.idx = idx;
         cb.addEventListener('change', (e) => {
-          currentRows[Number(e.target.dataset.idx)].checked = e.target.checked;
+          const row=currentRows[Number(e.target.dataset.idx)];
+          if(row.code==='quan_tri_online_v2'&&e.target.checked&&!confirm('Cấp quyền quản trị toàn bộ Online V2? Nhân viên cần tài khoản Admin Auth hợp lệ.')){e.target.checked=false;return;}
+          row.checked = e.target.checked;
         });
         tdCheck.appendChild(cb);
 
@@ -320,11 +319,13 @@
 
     // Chọn hết / Bỏ chọn hết
     elCheckAll.addEventListener('click', () => {
-      currentRows.forEach(r => r.checked = true);
+      currentRows.forEach(r => { if (r.code !== 'quan_tri_online_v2') r.checked = true; });
+      elMsg.textContent='Quyền quản trị Online phải tích riêng.';
       renderRows(currentRows);
     });
     elUncheckAll.addEventListener('click', () => {
-      currentRows.forEach(r => r.checked = false);
+      currentRows.forEach(r => { if (r.code !== 'quan_tri_online_v2') r.checked = false; });
+      elMsg.textContent='Muốn thu hồi quyền quản trị Online, bỏ tích riêng quyền đó.';
       renderRows(currentRows);
     });
 
@@ -349,7 +350,7 @@
 
       const payload = {
         p_actor_manv: ACTOR.manv,
-        p_actor_pass: ACTOR._pass || null,
+        p_actor_pass: null,
         p_target_manv: manvTarget,
         p_codes: codes.length ? codes : null,
         p_can_edit: false

@@ -53,7 +53,7 @@ body.online-modal-open{overflow:hidden}
 <form id="online-login-form" autocomplete="on" method="post" action="/api/online/session">
 <label for="online-login-cs">Cơ sở làm việc</label><select id="online-login-cs" required><option value="cs1">Cơ sở 1</option><option value="cs2">Cơ sở 2</option></select>
 <label for="online-login-id">Mã nhân viên hoặc email Admin</label><input id="online-login-id" type="text" autocomplete="username" maxlength="254" autocapitalize="none" spellcheck="false" placeholder="Nhập mã NV hoặc email Admin" required/>
-<label for="online-login-password">Mật khẩu</label><div class="pwrow"><input id="online-login-password" type="password" autocomplete="current-password" maxlength="256" required/><button type="button" id="online-login-show" class="secondary" aria-pressed="false">Hiện</button></div>
+<p class="notice">Admin Online được cấp quyền: nhập mã NV hoặc email và mật khẩu Admin (Supabase Auth). Nhân viên thường dùng mật khẩu nhân viên.</p><label for="online-login-password">Mật khẩu</label><div class="pwrow"><input id="online-login-password" type="password" autocomplete="current-password" maxlength="256" required/><button type="button" id="online-login-show" class="secondary" aria-pressed="false">Hiện</button></div>
 <label class="remember"><input id="online-login-remember" type="checkbox" checked/> Ghi nhớ tài khoản và cơ sở (không lưu mật khẩu)</label>
 <button id="online-login-submit" type="submit" disabled>Đăng nhập</button><div id="online-login-status" class="online-login-status" role="status" aria-live="polite">Đang tải bộ đăng nhập…</div>
 </form><noscript><p class="bad">Cần bật JavaScript để đăng nhập Online V2.</p></noscript><p class="notice">Mã nhân viên dùng mật khẩu nhân viên. Email Admin dùng tài khoản Supabase Auth đã được cấp quyền quản trị Online.</p></section>
@@ -70,4 +70,4 @@ body.online-modal-open{overflow:hidden}
   <div class="online-image-top"><span id="online-image-caption"></span><button id="online-image-close" type="button" aria-label="Đóng ảnh">✕ Đóng</button></div>
   <img id="online-image-full" alt="Ảnh sản phẩm lớn" />
 </div>
-<script type="module" src="./scripts/online_v2.js?v=20261203_21312a"></script></body></html>
+<script type="module" src="./scripts/online_v2.js?v=20261203_21312b"></script></body></html>

@@ -125,7 +125,7 @@
     const supabase = window.supabase;
     const $ = id => document.getElementById(id);
 
-    let ACTOR = { manv: null, tennv: null, is_admin: false, _pass: '' };
+    let ACTOR = { manv: null, tennv: null, is_admin: false };
     let hot = null;
     let allEmployees = [];
     let filteredEmployees = [];
@@ -265,7 +265,7 @@
       const keepXoaHoaDon = $('xoa_hoadon').value;
 
       if (keepPermissionTemplate && currentPermissions.length) {
-        permissionTemplate = currentPermissions.map(r => ({ ...r }));
+        permissionTemplate = currentPermissions.map(r => ({ ...r, checked: r.code==='quan_tri_online_v2'?false:r.checked }));
       } else if (!keepPermissionTemplate) {
         permissionTemplate = null;
       }
@@ -449,8 +449,9 @@
       document.querySelectorAll('.perm-check').forEach(cb => {
         cb.addEventListener('change', e => {
           const idx = Number(e.target.dataset.idx);
+          if (currentPermissions[idx]?.code==='quan_tri_online_v2' && e.target.checked && !confirm('Cấp quyền quản trị toàn bộ Online V2 cho nhân viên này? Nhân viên cần tài khoản Admin Auth hợp lệ.')) { e.target.checked=false; return; }
           if (currentPermissions[idx]) currentPermissions[idx].checked = e.target.checked;
-          if (!editingOld) permissionTemplate = currentPermissions.map(r => ({ ...r }));
+          if (!editingOld) permissionTemplate = currentPermissions.map(r => ({ ...r, checked: r.code==='quan_tri_online_v2'?false:r.checked }));
         });
       });
     }
@@ -483,7 +484,7 @@
       const codes = currentPermissions.filter(r => r.checked).map(r => r.code);
       const payload = {
         p_actor_manv: ACTOR.manv,
-        p_actor_pass: ACTOR._pass || null,
+        p_actor_pass: null,
         p_target_manv: selectedManv,
         p_codes: codes.length ? codes : null,
         p_can_edit: false
@@ -499,8 +500,9 @@
     }
 
     function checkAllPermissions(value) {
-      currentPermissions.forEach(r => r.checked = value);
-      if (!editingOld) permissionTemplate = currentPermissions.map(r => ({ ...r }));
+      currentPermissions.forEach(r => { if (r.code !== 'quan_tri_online_v2') r.checked = value; });
+      setMsg('msgPerm','Chọn/bỏ chọn hàng loạt không thay đổi quyền quản trị Online; hãy tích hoặc bỏ tích quyền này riêng.','info');
+      if (!editingOld) permissionTemplate = currentPermissions.map(r => ({ ...r, checked: r.code==='quan_tri_online_v2'?false:r.checked }));
       renderPermissions();
     }
 
@@ -535,8 +537,7 @@
         ACTOR = {
           manv: nhanvien.manv,
           tennv: nhanvien.tennv,
-          is_admin: true,
-          _pass: (document.getElementById('login-password-nv')?.value || '').trim()
+          is_admin: true
         };
         $('actorBadge').textContent = `Đăng nhập: ${ACTOR.tennv || ACTOR.manv} (ADMIN)`;
         $('app-container').style.display = '';
