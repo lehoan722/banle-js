@@ -308,7 +308,7 @@ async function start(verified){
   $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
   // Cho phep chat fallback neu CDN/WebSocket khong tai duoc; khong chan tai gio.
   const rtReady=Promise.race([moRealtimeOnline(),new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
-  Promise.all([rtReady,import('./online_tuong_tac_nhan_vien_v211.js?v=21313a')]).then(([client,{khoiTaoTuongTacNhanVien}])=>{if(!user)return;sb=client;khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId});}).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
+  Promise.all([rtReady,import('./online_tuong_tac_nhan_vien_v211.js?v=21313a1')]).then(([client,{khoiTaoTuongTacNhanVien}])=>{if(!user)return;sb=client;khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId});}).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';try{const staff=await onlineAPI('online_v11_staff_choices');for(const x of staff)$('filterOwner').add(new Option(x.manv+' – '+x.tennv,x.uid));}catch(e){say(e.message,true);}}
   await run(async()=>{await restoreTransfer();if(items.length)await refreshStock();await loadHistory();});
   const target=new URLSearchParams(location.search).get('gio');

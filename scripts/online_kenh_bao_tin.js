@@ -12,4 +12,4 @@ export function taoKenhBaoTin({client,baoLai,trangThai}) {
  function dong(){closed=true;gen++;clearTimeout(timer);timer=null;const prev=channel;channel=null;key=null;setState(false);if(prev)void client.removeChannel(prev).catch(()=>{});}
  return {ketNoi,dong,get connected(){return connected;},get healthy(){return connected&&received;}};
 }
-export {taoTheSanPhamMoi as taoTheSanPham} from './online_the_san_pham_v21313a.js?v=21313a';
+export {taoTheSanPhamMoi as taoTheSanPham} from './online_the_san_pham_v21313a.js?v=21313a1';
