@@ -61,7 +61,7 @@
     stockQuickDhkhanLoadPromise = (async () => {
       try {
         // datHangChuyenKhoKhan.js là ES module nên dùng dynamic import từ file StockQuick dạng script thường.
-        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=8");
+        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=414");
 
         // Có thể một trang cũ đã init module trong lúc dynamic import đang chạy.
         if (window.DatHangChuyenKhoKhan?.openFromStockQuick) return true;
@@ -2178,7 +2178,7 @@ data-color-masp="${targetMasp}"
     <td class="num sq-col-b2">${sumBan2 || ""}</td>
     <td class="num sq-blue">${renderNhapTra(sumNhap, sumTraNcc)}</td>
     <td class="num">${sumTongBan || ""}</td>
-    <td class="num sq-red">${sumTongTon || ""}</td>
+    <td class="num sq-red"><button type="button" class="sq-ncc-open" title="Đặt hàng nhà cung cấp" style="color:inherit;font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">${sumTongTon || "0"}</button></td>
   </tr>`
       : "";
 
@@ -2436,7 +2436,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
                   <th class="sq-col-b2">B2</th>
                   <th class="sq-blue">Tnhập</th>
                   <th>Tban</th>
-                  <th class="sq-red">Ttồn</th>
+                  <th class="sq-red"><button type="button" class="sq-ncc-open" title="Đặt hàng nhà cung cấp" style="color:inherit;font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Ttồn</button></th>
                 </tr>
               </thead>
               <tbody>
@@ -3828,6 +3828,13 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
     popup.addEventListener('click', cdv3Open, true);
     popup.addEventListener('keydown', cdv3Open, true);
 
+    // Dat NCC: mo tu tieu de Tton hoac tong ton cuoi bang.
+    popup.querySelectorAll(".sq-ncc-open").forEach(btn=>btn.addEventListener("click",async e=>{
+      e.preventDefault();e.stopPropagation();
+      try {const mod=await import("/scripts/dat_hang_ncc_stockquick.js?v=414");if(popup.isConnected&&popup.classList.contains("show"))mod.moDatHangNcc(popup,payload,copyTextToClipboard);}
+      catch(err){alert("Không mở được đặt hàng NCC: "+err.message);}
+    }));
+
     // bind click dòng size mở sản phẩm cùng nhóm
     bindOpenSimilarRows(popup);
 
@@ -3958,6 +3965,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
   window.StockQuick = {
     groupAutoSaveVersion: "20261130-v2",
+    datHangNccVersion: "20261203-v414",
     attach,
     showFor(card, masp) {
       return ensurePopup(card || document.body, masp);

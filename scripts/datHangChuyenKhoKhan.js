@@ -8,6 +8,7 @@
 // - Popup +Đặt khẩn dạng lưới size 0, 38..46, nhập SL từng size
 // - StockQuick luôn cho đặt khẩn; gợi ý (nếu có) chỉ dùng để điền sẵn lưới size
 
+import { ganBenTrai } from "./dat_hang_ncc_stockquick.js?v=414";
 import { calcSuggestionsFromPayload } from "./services/luatChuyenKho.js";
 import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters} from "./datHangKhanTabulator.js?v=20261126_v309";
 
@@ -170,27 +171,28 @@ function ensureStyles() {
 
     #dhkhan-create-box { font-family:Arial,sans-serif; }
     #dhkhan-create-box input { font-size:16px;padding:6px;box-sizing:border-box; }
-    #dhkhan-create-box .dhkhan-grid { display:grid;grid-template-columns:90px repeat(10,minmax(42px,1fr));gap:3px;align-items:center; }
+    #dhkhan-create-box .dhkhan-grid { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;align-items:center; }
     #dhkhan-create-box .dhkhan-grid-label { font-weight:700; }
     #dhkhan-create-box .dhkhan-size-head { text-align:center;font-weight:800;padding:4px 0; }
     #dhkhan-create-box .dhkhan-qty { width:100%;min-width:0;text-align:center; }
-    #dhkhan-create-box .dhkhan-wide { grid-column:2 / 12; }
+    #dhkhan-create-box .dhkhan-wide { grid-column:1 / -1;min-width:0; }
+    #dhkhan-create-box #dhkhan-masp {width:100%;min-width:0;}
     #dhkhan-create-box .dhkhan-direction { font-weight:900;color:#1745d1;font-size:17px; }
     #dhkhan-create-box .dhkhan-direction-btn { border:0;background:transparent;padding:2px 4px;color:#1745d1;font-weight:900;font-size:17px;text-decoration:underline;cursor:pointer; }
     #dhkhan-create-box .dhkhan-direction-btn:hover { color:#d00000; }
     #dhkhan-create-box .dhkhan-drag-handle { cursor:move;user-select:none;touch-action:none; }
-    #dhkhan-create-box .dhkhan-actions { display:flex;gap:10px;justify-content:center;margin-top:12px; }
+    #dhkhan-create-box .dhkhan-actions { display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px; }
     #dhkhan-confirm-direction { font-family:Arial,sans-serif; }
-    #dhkhan-create-box .dhkhan-actions button { min-width:110px;padding:8px 14px;font-size:15px;font-weight:800; }
+    #dhkhan-create-box .dhkhan-actions button { min-width:0;padding:8px 10px;font-size:15px;font-weight:800; }
 
     @media(max-width:800px){
       #dhkhan-panel:not(.dhkhan-collapsed) { left:0!important;right:0!important;width:100vw!important;max-width:100vw!important;font-size:12px!important; }
       #dhkhan-panel.dhkhan-collapsed { font-size:11px!important; }
       #dhkhan-panel th,#dhkhan-panel td { font-size:12px;padding:3px 4px; }
       #dhkhan-panel .dhkhan-note-history { min-width:110px;max-width:38vw; }
-      #dhkhan-create-box { width:98vw!important;max-width:98vw!important;min-width:0!important;padding:9px!important; }
-      #dhkhan-create-box .dhkhan-grid { grid-template-columns:72px repeat(10,minmax(31px,1fr));gap:2px; }
-      #dhkhan-create-box input { font-size:15px;padding:5px 2px; }
+      #dhkhan-create-box { width:46vw;max-width:46vw;min-width:0!important;padding:9px!important; }
+      #dhkhan-create-box .dhkhan-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px; }
+      #dhkhan-create-box input { font-size:16px;padding:5px 2px; }
       #dhkhan-create-box .dhkhan-size-head { font-size:13px; }
     }
   `;
@@ -380,7 +382,8 @@ async function openFromStockQuick(popup,payload) {
     masp,
     suggestedItems:suggestions,
     source:"stockquick",
-    initialDirection
+    initialDirection,
+    stockPopup:popup
   });
 }
 
@@ -1108,6 +1111,7 @@ function confirmUrgentDirection({ masp, direction, totalQty }) {
 }
 
 function showManualCreate(options={}) {
+  document.getElementById("sq-dat-hang-ncc")?.remove();
   document.getElementById("dhkhan-create-box")?.remove();
   document.getElementById("dhkhan-confirm-direction")?.remove();
   if (panelMode === "hidden" && options.source !== "stockquick") { panelMode = "expanded"; refreshPanel({forceOpen:true}); }
@@ -1129,31 +1133,29 @@ function showManualCreate(options={}) {
 
   const box = document.createElement("div");
   box.id = "dhkhan-create-box";
-  box.style.cssText = `position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:${URGENT_CREATE_Z};background:#fff;border:2px solid #d00000;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.32);padding:12px;width:760px;max-width:98vw;overflow:auto;`;
+  box.style.cssText = `position:fixed;left:6px;top:8px;transform:none;z-index:${URGENT_CREATE_Z};background:#fff;border:2px solid #d00000;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.32);padding:12px;width:280px;max-width:46vw;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px);box-sizing:border-box;overflow:auto;`;
   box.innerHTML = `
     <div id="dhkhan-create-drag" class="dhkhan-drag-handle" style="font-weight:900;color:#111;font-size:18px;margin:-4px -4px 10px;padding:5px 4px;">🚨 ĐẶT HÀNG KHẨN CẤP</div>
     <div class="dhkhan-grid">
-      <div class="dhkhan-grid-label">Mã SP</div>
+      <div class="dhkhan-grid-label dhkhan-wide">Mã SP</div>
       <input id="dhkhan-masp" class="dhkhan-wide" type="text" inputmode="text" enterkeyhint="next" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;" value="${esc(presetMasp)}">
 
       <div class="dhkhan-grid-label">Size</div>
-      ${SIZE_OPTIONS.map(s=>`<div class="dhkhan-size-head">${s}</div>`).join("")}
-
       <div class="dhkhan-grid-label">Số lượng</div>
       ${SIZE_OPTIONS.map(s=>{
         const suggestedDir = suggestedDirBySize.get(s) || "";
         const bg = suggestedDir === "1v2" ? "#d9fbe6" : suggestedDir === "2v1" ? "#eee5ff" : "";
         const title = suggestedDir ? `Gợi ý StockQuick: ${directionLabel(suggestedDir)}` : "";
-        return `<input class="dhkhan-qty" data-size="${s}" data-suggested-dir="${esc(suggestedDir)}" type="text" inputmode="text" enterkeyhint="next" autocomplete="off" value="${suggestedQty.get(s)||""}" style="${bg ? `background:${bg};font-weight:800;` : ""}" title="${esc(title)}">`;
+        return `<div class="dhkhan-size-head">${s}</div><input class="dhkhan-qty" data-size="${s}" data-suggested-dir="${esc(suggestedDir)}" type="text" inputmode="numeric" enterkeyhint="next" autocomplete="off" value="${suggestedQty.get(s)||""}" style="${bg ? `background:${bg};font-weight:800;` : ""}" title="${esc(title)}">`;
       }).join("")}
 
-      <div class="dhkhan-grid-label">Hướng</div>
+      <div class="dhkhan-grid-label dhkhan-wide">Hướng</div>
       <div class="dhkhan-wide dhkhan-direction">
         <button id="dhkhan-direction-toggle" type="button" class="dhkhan-direction-btn" title="Hướng này chỉ áp dụng cho size nhập thêm/không có gợi ý StockQuick">⇄ <span id="dhkhan-direction-label">${esc(directionLabel(currentDirection))}</span></button>
         ${hasMixedSuggestedDirections ? `<span style="margin-left:10px;font-size:13px;color:#7c3aed;font-weight:800;">Các size tô màu sẽ giữ đúng hướng gợi ý riêng của StockQuick</span>` : ""}
       </div>
 
-      <div class="dhkhan-grid-label">Nhật ký</div>
+      <div class="dhkhan-grid-label dhkhan-wide">Nhật ký</div>
       <div class="dhkhan-wide" style="font-size:12px;color:#666;padding:5px;">Ghi tự động khi nhân viên thay đổi trạng thái. Không nhập tay.</div>
     </div>
     <div class="dhkhan-actions"><button id="dhkhan-cancel">Hủy</button><button id="dhkhan-save" style="background:#d00000;color:#fff;border:0;border-radius:6px;">ĐẶT KHẨN</button></div>`;
@@ -1162,9 +1164,12 @@ function showManualCreate(options={}) {
   // nếu không global click handler của StockQuick sẽ đóng StockQuick phía sau.
   box.addEventListener("click", e => e.stopPropagation());
   box.addEventListener("mousedown", e => e.stopPropagation());
+  box.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Escape")box.remove();});
   document.body.appendChild(box);
   bindManualCreateKeyboard(box);
-  makeUrgentCreateDraggable(box, box.querySelector("#dhkhan-create-drag"));
+  const stockPopup = options.stockPopup || document.querySelector(".sq-stock-popup.show");
+  if(stockPopup) ganBenTrai(box,stockPopup);
+  else makeUrgentCreateDraggable(box, box.querySelector("#dhkhan-create-drag"));
 
   const maspEl = box.querySelector("#dhkhan-masp");
   const directionLabelEl = box.querySelector("#dhkhan-direction-label");
