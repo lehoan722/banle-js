@@ -16,7 +16,8 @@ const signature=()=>JSON.stringify([cartId,$("title").value,$("channel").value,$
 const markClean=()=>{savedSignature=signature();};
 const changed=()=>signature()!==savedSignature;
 function confirmLeave(){return !changed()||confirm("Giỏ có thay đổi chưa lưu. Bỏ thay đổi?");}
-function info(){ $("cartInfo").textContent=(cartId?"Giỏ "+cartId.slice(0,8):"Giỏ mới")+(readOnly?" · chỉ xem":""); }
+$('quyenAiGio').onclick=async()=>{if(!user?.admin||!cartId||busy)return;const id=cartId;const btn=$('quyenAiGio');btn.disabled=true;try{const d=await onlineAPI('tuong_tac_nhan_vien_v211',{op:'ai_quyen_gio',payload:{gio_id:id}});if(cartId!==id)return;const bat=!d.bat;if(!confirm((d.bat?'Giỏ đang được phép AI. Tắt AI cho toàn bộ phòng?':'Giỏ chưa được phép AI. Cho phép AI cho giỏ này?')+'\nGiỏ '+id.slice(0,8)))return;await onlineAPI('tuong_tac_nhan_vien_v211',{op:'ai_quyen_gio',payload:{gio_id:id,bat}});say(bat?'Đã cấp phép AI cho giỏ. Cần giao phòng và khách đồng ý.':'Đã tắt AI cho giỏ.');}catch(e){say(e.message,true);}finally{info();}};
+function info(){$('quyenAiGio').hidden=!user?.admin;$('quyenAiGio').disabled=!cartId||busy; $("cartInfo").textContent=(cartId?"Giỏ "+cartId.slice(0,8):"Giỏ mới")+(readOnly?" · chỉ xem":""); }
 
 async function onlineAPI(action,args={},signal){return goiApiOnlineV2(action,args,signal);}
 
@@ -70,7 +71,7 @@ suggestionInput.addEventListener('input',()=>{
   },280);
 });
 function say(msg,isError=false){$('status').textContent=msg;$('status').className='status '+(isError?'bad':'ok');$('appFeedback').textContent=msg;$('appFeedback').className='appFeedback '+(isError?'bad':'ok');}
-function setBusy(v){busy=v;updateDeleteButton(); $('app').setAttribute('aria-busy',String(v));for(const id of ['lookup','bulkAdd','save','share','renew','revoke','clear','newCart','cloneCart','searchAdvanced','reload','prevPage','nextPage','refreshStock'])$(id).disabled=v; for(const id of ['lookup','bulkAdd','save','share','renew','revoke','searchAdvanced','clear'])$(id).disabled=v||readOnly; $('prevPage').disabled=v||page===0; $('nextPage').disabled=v||!more; for(const el of $('cart').querySelectorAll('input,button'))el.disabled=v||readOnly; for(const id of ['title','channel','branch','masp','bulk'])$(id).disabled=v||readOnly; $('previewCart').disabled=v||readOnly; $('applyIncoming').disabled=v||readOnly||!pendingCodes.length; $('discardIncoming').disabled=v; $('copyUrl').disabled=v||readOnly; $('copy').disabled=v||readOnly;updateCustomerControls();}
+function setBusy(v){busy=v;$('quyenAiGio').disabled=v||!cartId;updateDeleteButton(); $('app').setAttribute('aria-busy',String(v));for(const id of ['lookup','bulkAdd','save','share','renew','revoke','clear','newCart','cloneCart','searchAdvanced','reload','prevPage','nextPage','refreshStock'])$(id).disabled=v; for(const id of ['lookup','bulkAdd','save','share','renew','revoke','searchAdvanced','clear'])$(id).disabled=v||readOnly; $('prevPage').disabled=v||page===0; $('nextPage').disabled=v||!more; for(const el of $('cart').querySelectorAll('input,button'))el.disabled=v||readOnly; for(const id of ['title','channel','branch','masp','bulk'])$(id).disabled=v||readOnly; $('previewCart').disabled=v||readOnly; $('applyIncoming').disabled=v||readOnly||!pendingCodes.length; $('discardIncoming').disabled=v; $('copyUrl').disabled=v||readOnly; $('copy').disabled=v||readOnly;updateCustomerControls();}
 function imageUrl(masp){return IMG_BASE+encodeURIComponent(masp)+'.JPG';}
 function getJsonItems(){return items.map(({masp,size,ghichu})=>({masp,size,ghichu}));}
 function render(){
@@ -308,7 +309,7 @@ async function start(verified){
   $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
   // Cho phep chat fallback neu CDN/WebSocket khong tai duoc; khong chan tai gio.
   const rtReady=Promise.race([moRealtimeOnline(),new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
-  Promise.all([rtReady,import('./online_tuong_tac_nhan_vien_v211.js?v=21313b')]).then(([client,{khoiTaoTuongTacNhanVien}])=>{if(!user)return;sb=client;khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId});}).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
+  Promise.all([rtReady,import('./online_tuong_tac_nhan_vien_v211.js?v=21313c')]).then(([client,{khoiTaoTuongTacNhanVien}])=>{if(!user)return;sb=client;khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId});}).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';try{const staff=await onlineAPI('online_v11_staff_choices');for(const x of staff)$('filterOwner').add(new Option(x.manv+' – '+x.tennv,x.uid));}catch(e){say(e.message,true);}}
   await run(async()=>{await restoreTransfer();if(items.length)await refreshStock();await loadHistory();});
   const target=new URLSearchParams(location.search).get('gio');
