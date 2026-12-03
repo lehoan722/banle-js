@@ -45,7 +45,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
       const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
       card.append(img,h,code,price,note);document.getElementById('items').append(card);
     }
-    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=21313b');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=21313c');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
   }
 }
 </script></body></html>
