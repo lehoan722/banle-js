@@ -8,7 +8,7 @@
 // - Popup +Đặt khẩn dạng lưới size 0, 38..46, nhập SL từng size
 // - StockQuick luôn cho đặt khẩn; gợi ý (nếu có) chỉ dùng để điền sẵn lưới size
 
-import { ganBenTrai } from "./dat_hang_ncc_stockquick.js?v=414";
+import { ganBenTrai, keoPopup, enterVongSize } from "./dat_hang_ncc_stockquick.js?v=415";
 import { calcSuggestionsFromPayload } from "./services/luatChuyenKho.js";
 import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters} from "./datHangKhanTabulator.js?v=20261126_v309";
 
@@ -1007,17 +1007,9 @@ function sanitizeQtyInput(input) {
   input.value=cleaned;
 }
 function bindManualCreateKeyboard(box) {
-  const focusables=[box.querySelector("#dhkhan-masp"),...box.querySelectorAll(".dhkhan-qty"),null].filter(Boolean);
-  focusables.forEach((el,index)=>{
-    el.addEventListener("focus",()=>{ try{el.select?.();}catch(_){} });
-    el.addEventListener("keydown",e=>{
-      if(e.key!=="Enter") return;
-      e.preventDefault(); e.stopPropagation();
-      const next=focusables[index+1];
-      if(next){ next.focus(); next.select?.(); }
-      else box.querySelector("#dhkhan-save")?.focus();
-    });
-  });
+  const masp=box.querySelector('#dhkhan-masp');
+  enterVongSize(box,'.dhkhan-qty',[masp]);
+  [masp,...box.querySelectorAll('.dhkhan-qty')].filter(Boolean).forEach(el=>el.addEventListener('focus',()=>{try{el.select?.();}catch(_){}}));
   box.querySelectorAll(".dhkhan-qty").forEach(input=>input.addEventListener("input",()=>sanitizeQtyInput(input)));
 }
 
@@ -1169,7 +1161,7 @@ function showManualCreate(options={}) {
   bindManualCreateKeyboard(box);
   const stockPopup = options.stockPopup || document.querySelector(".sq-stock-popup.show");
   if(stockPopup) ganBenTrai(box,stockPopup);
-  else makeUrgentCreateDraggable(box, box.querySelector("#dhkhan-create-drag"));
+  keoPopup(box, box.querySelector("#dhkhan-create-drag"));
 
   const maspEl = box.querySelector("#dhkhan-masp");
   const directionLabelEl = box.querySelector("#dhkhan-direction-label");

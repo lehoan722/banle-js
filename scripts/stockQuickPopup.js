@@ -61,7 +61,7 @@
     stockQuickDhkhanLoadPromise = (async () => {
       try {
         // datHangChuyenKhoKhan.js là ES module nên dùng dynamic import từ file StockQuick dạng script thường.
-        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=414");
+        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=415");
 
         // Có thể một trang cũ đã init module trong lúc dynamic import đang chạy.
         if (window.DatHangChuyenKhoKhan?.openFromStockQuick) return true;
@@ -3831,7 +3831,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
     // Dat NCC: mo tu tieu de Tton hoac tong ton cuoi bang.
     popup.querySelectorAll(".sq-ncc-open").forEach(btn=>btn.addEventListener("click",async e=>{
       e.preventDefault();e.stopPropagation();
-      try {const mod=await import("/scripts/dat_hang_ncc_stockquick.js?v=414");if(popup.isConnected&&popup.classList.contains("show"))mod.moDatHangNcc(popup,payload,copyTextToClipboard);}
+      try {const mod=await import("/scripts/dat_hang_ncc_stockquick.js?v=415");if(popup.isConnected&&popup.classList.contains("show"))mod.moDatHangNcc(popup,payload,copyTextToClipboard);}
       catch(err){alert("Không mở được đặt hàng NCC: "+err.message);}
     }));
 
@@ -3965,7 +3965,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
   window.StockQuick = {
     groupAutoSaveVersion: "20261130-v2",
-    datHangNccVersion: "20261203-v414",
+    datHangNccVersion: "20261203-v415",
     attach,
     showFor(card, masp) {
       return ensurePopup(card || document.body, masp);
