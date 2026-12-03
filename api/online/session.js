@@ -398,7 +398,12 @@ export default async function handler(req, res) {
             case 'meta_v15_status': data = { version: 'V1.5.1', meta_send_reply: true, configured: !!(process.env.META_PAGE_ID && process.env.META_PAGE_ACCESS_TOKEN), admin: !!u.admin }; break;
             case 'meta_send_reply': data = await sendMetaReply(client,u,req.body.args||{}); break;
             case 'meta_inbox_list': if (!u.admin) throw err('Chi Admin duoc xem hop thu Messenger trong V1.4A', 403); data = await rows(client.from('online_meta_inbox').select('id,sender_id,message_text,message_type,received_at,page_id').order('received_at',{ascending:false}).limit(100)); break;
-            case 'online_v11_staff_choices': if (!u.admin) throw err('Chi Admin duoc phan cong', 403); data = (await rows(client.from('dmnhanvien').select('manv,tennv,user_id').eq('trangthai', true).not('user_id', 'is', null).order('manv'))).map(x => ({ manv: x.manv, tennv: x.tennv, uid: x.user_id })); break;
+            case 'online_v11_staff_choices': {
+                if (!u.admin) throw err('Chi Admin duoc phan cong', 403);
+                data=(await rows(client.from('dmnhanvien').select('manv,tennv,user_id').eq('trangthai',true).not('user_id','is',null).order('manv'))).map(x=>({manv:x.manv,tennv:x.tennv,uid:x.user_id}));
+                if(v2){const seen=new Set(data.map(x=>x.uid));const old=await rows(client.from('admin_users').select('user_id,manv,tenadmin').eq('active',true).eq('is_admin',true));for(const x of old){if(!seen.has(x.user_id)){data.push({manv:x.manv||'ADMIN',tennv:(x.tenadmin||'Admin')+' (giỏ Admin Auth)',uid:x.user_id});seen.add(x.user_id);}}}
+                break;
+            }
             case 'online_v11_cart_choices': data = await choices(client, u); break;
             case 'online_v11_save': data = await save(client, u, req.body.args || {}); break;
             case 'online_v11_cart_preview': data = await preview(client, u, req.body.args || {}); break;
@@ -411,7 +416,7 @@ export default async function handler(req, res) {
                 data=result.data;break;
             }
             case 'cart_delete_v2': {
-                if(!u.admin)throw err('Chỉ Admin được xóa giỏ',403);
+                if(!u.admin||u.kind!=='admin')throw err('Chỉ Admin đăng nhập bằng email được xóa giỏ vĩnh viễn',403);
                 const list=req.body.args?.items;
                 if(!Array.isArray(list)||list.length<1||list.length>30||list.some(x=>!uuid(x?.id)||typeof x.updated_at!=='string'||!Number.isFinite(Date.parse(x.updated_at))))throw err('Danh sách xóa không hợp lệ');
                 const result=await client.rpc('online_v2_delete_carts',{p_admin_uid:u.uid,p_items:list.map(x=>({id:x.id,updated_at:x.updated_at}))});
