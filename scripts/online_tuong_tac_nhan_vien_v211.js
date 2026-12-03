@@ -1,5 +1,5 @@
 import {hienHoSoNhanVien} from './online_nhu_cau_v212.js?v=212';
-import {taoKenhBaoTin,taoTheSanPham} from './online_kenh_bao_tin.js?v=2113';
+import {taoKenhBaoTin,taoTheSanPham} from './online_kenh_bao_tin.js?v=21312';
 import {playAlertBeep,unlockBeepAudio,setupBeepUnlockOnce,isBeepUnlocked} from './soundBeep.js';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};

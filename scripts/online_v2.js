@@ -336,7 +336,7 @@ async function start(){
 
     $('branch').value=['cs1','cs2'].includes(localStorage.getItem('diadiem'))?localStorage.getItem('diadiem'):'cs1';
     $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
-    import('./online_tuong_tac_nhan_vien_v211.js?v=2131').then(({khoiTaoTuongTacNhanVien})=>khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId})).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp V2.11.'));});
+    import('./online_tuong_tac_nhan_vien_v211.js?v=21312').then(({khoiTaoTuongTacNhanVien})=>khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId})).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp V2.11.'));});
     if(user.admin){$('historyAdmin').hidden=false;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';const staff=await onlineAPI('online_v11_staff_choices');for(const x of staff)$('filterOwner').add(new Option(x.manv+' – '+x.tennv,x.uid));}
     await run(async()=>{await restoreTransfer();if(items.length)await refreshStock();await loadHistory();});
     const target=new URLSearchParams(location.search).get('gio');
