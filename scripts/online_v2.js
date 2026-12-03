@@ -1,12 +1,11 @@
-// HOANTUYET ONLINE V1 - doc lap, su dung AuthModule hien co.
-// Dung cung sessionStorage va Supabase client voi login.html; tranh vong lap dang nhap.
+// HOANTUYET ONLINE V2 — SMART AUTH: doc lap phien ban hang/CRM.
 import {TRANSFER_KEY,DRAFT_KEY} from './gioHangBridge.js';
-// Reuse the login storage of the source page; never copy tokens between stores.
-const authKey='sb-rddjrmbyftlcvrgzlyby-auth-token';
-const incoming=new URLSearchParams(location.search);
-if(localStorage.getItem(authKey)&&(!sessionStorage.getItem(authKey)||incoming.has('transfer')||incoming.has('return')))await import('./authModule.js');
-const {getSupabaseClient,logoutAndClear}=await import('./authModulemoi.js');
-const sb=getSupabaseClient();
+import {khoiTaoDangNhapOnlineV2,goiApiOnlineV2,thoatOnlineV2} from './online_dang_nhap.js?v=21312a';
+let sb=null;
+// Chi dung anon client doc lap cho Realtime Broadcast; khong doc token Warehouse.
+async function moRealtimeOnline(){
+  try{const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');return createClient('https://rddjrmbyftlcvrgzlyby.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJkZGpybWJ5ZnRsY3ZyZ3pseWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDY3NjU4MDQsImV4cCI6MjA2MjM0MTgwNH0.-0xtqxn6b9OBz4unTTvJ4klxizWhHa1iSuYGm7cOYTM',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'ht_online_v2_realtime'}});}catch{return null;}
+}
 const $=id=>document.getElementById(id);
 const IMG_BASE='https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/';
 let items=[], cartId=null, shareToken=null, busy=false, user=null, page=0, more=false, readOnly=false;
@@ -19,15 +18,7 @@ const changed=()=>signature()!==savedSignature;
 function confirmLeave(){return !changed()||confirm("Giỏ có thay đổi chưa lưu. Bỏ thay đổi?");}
 function info(){ $("cartInfo").textContent=(cartId?"Giỏ "+cartId.slice(0,8):"Giỏ mới")+(readOnly?" · chỉ xem":""); }
 
-async function onlineAPI(action,args={},signal){
- const {data:{session}}=await sb.auth.getSession();
- const headers={'Content-Type':'application/json'};
- if(session?.access_token)headers.Authorization='Bearer '+session.access_token;
- const res=await fetch('/api/online/session',{method:'POST',headers,credentials:'same-origin',signal,body:JSON.stringify({action,args})});
- const body=await res.json().catch(()=>({}));
- if(!res.ok)throw new Error(body.error||`Lỗi server ${res.status}`);
- return body.data;
-}
+async function onlineAPI(action,args={},signal){return goiApiOnlineV2(action,args,signal);}
 
 const fmt=n=>Number(n||0).toLocaleString('vi-VN')+' đ';
 
@@ -63,16 +54,11 @@ suggestionInput.addEventListener('input',()=>{
   if(query.length<2)return;
   suggestTimer=setTimeout(async()=>{
     try{
-      // Escape ky tu wildcard cua LIKE de giam ket qua khong mong muon.
-      const pattern='%'+query.replace(/[\\%_]/g,ch=>'\\'+ch)+'%';
-      const base=()=>sb.from('dmhanghoa').select('masp,tensp').eq('active',true).limit(12);
-      const [codes,names]=await Promise.all([
-        base().ilike('masp',pattern),base().ilike('tensp',pattern)
-      ]);
+      if(!user)return;
+      const rows=await onlineAPI('product_suggest_online_v2',{keyword:query});
       if(version!==suggestVersion)return;
-      if(codes.error&&names.error)throw codes.error;
       const seen=new Set();
-      for(const p of [...(codes.data||[]),...(names.data||[])]){
+      for(const p of rows||[]){
         const code=String(p.masp||'').trim();
         if(!code||seen.has(code))continue;
         seen.add(code);
@@ -143,7 +129,7 @@ $('bulkAdd').onclick=()=>run(async()=>{
   const lines=[...new Set($('bulk').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];
   const {ok,failed}=await addCodes(lines);say(`Đã thêm ${ok} mã.`+(failed.length?'\nKhông thêm: '+failed.join(', '):''),failed.length>0);
 });
-function resetCart(clone=false){if(busy||!confirmLeave())return; if(clone&&!items.length){say('Giỏ chưa có sản phẩm.',true);return;} const old=items.map(x=>({...x}));cartId=null;openedUpdatedAt=null;shareToken=null;readOnly=false;setLinkedCustomer(null);$('url').value='';$('linkInfo').textContent='Chưa có link';$('title').value=clone?'Bản sao giỏ tư vấn':'Giỏ tư vấn sản phẩm';$('channel').value=clone?$('channel').value:'khac';if(!clone)$('branch').value=['cs1','cs2'].includes(localStorage.getItem('diadiem'))?localStorage.getItem('diadiem'):'cs1';items=clone?old.map(x=>({...x,ghichu:'',size:''})):[];$('masp').value='';$('bulk').value='';render();info();$('stockInfo').textContent='';if(!clone)markClean();setBusy(false);say(clone?'Đã nhân bản bản soạn; hãy lưu để tạo giỏ độc lập.':'Đã tạo giỏ mới trên màn hình.');}
+function resetCart(clone=false){if(busy||!confirmLeave())return; if(clone&&!items.length){say('Giỏ chưa có sản phẩm.',true);return;} const old=items.map(x=>({...x}));cartId=null;openedUpdatedAt=null;shareToken=null;readOnly=false;setLinkedCustomer(null);$('url').value='';$('linkInfo').textContent='Chưa có link';$('title').value=clone?'Bản sao giỏ tư vấn':'Giỏ tư vấn sản phẩm';$('channel').value=clone?$('channel').value:'khac';if(!clone)$('branch').value=user?.cs||'cs1';items=clone?old.map(x=>({...x,ghichu:'',size:''})):[];$('masp').value='';$('bulk').value='';render();info();$('stockInfo').textContent='';if(!clone)markClean();setBusy(false);say(clone?'Đã nhân bản bản soạn; hãy lưu để tạo giỏ độc lập.':'Đã tạo giỏ mới trên màn hình.');}
 $('clear').onclick=$('newCart').onclick=()=>resetCart();$('cloneCart').onclick=()=>resetCart(true);
 $('jumpHistory').onclick=()=>$('historyTitle').scrollIntoView({behavior:'smooth'});
 $('searchAdvanced').onclick=()=>{if(busy||readOnly)return;if(pendingCodes.length){say('Hãy xử lý danh sách mã đang chờ trước khi tìm thêm.',true);return;}try{sessionStorage.setItem(DRAFT_KEY,JSON.stringify({owner:user.id,at:Date.now(),cartId,items,title:$('title').value,channel:$('channel').value,branch:$('branch').value,token:shareToken,url:$('url').value,savedSignature,openedUpdatedAt,customerCode:linkedCustomerCode}));allowNavigation=true;location.assign('/timkiemnhanh_v2.html?mode=tuvan');}catch(e){say(e.message,true);}};
@@ -265,28 +251,13 @@ function drawCustomer(){
 function setLinkedCustomer(code,data=null){hideCustomerSuggestions();linkedCustomerCode=code||null;linkedCustomer=data;$('customerCode').value=linkedCustomerCode||'';$('customerNote').textContent='';drawCustomer();}
 async function loadLinkedCustomer(){if(!linkedCustomerCode)return;try{linkedCustomer=await onlineAPI('customer_lookup_v2',{makh:linkedCustomerCode});drawCustomer();if(!linkedCustomer)$('customerNote').textContent='Không còn khách trong danh mục. Có thể bỏ liên kết.';}catch(e){$('customerNote').textContent='Không tải được khách: '+e.message;drawCustomer();}}
 let khTimer,khSeq=0,khRows=[],khIndex=-1,khAbort=null;
-// Same direct authenticated Supabase read as the POS. Keep existing RLS.
-// The server endpoint remains the fallback for denied/empty direct reads.
+// Goi y qua API Online da xac thuc; khong dung Warehouse JWT/RLS dung chung.
 async function searchCustomerFast(k,seq){
  if(!user||!/^\d{3,10}$/.test(k))return [];
  const ctrl=new AbortController();khAbort=ctrl;
  const current=()=>seq===khSeq&&!ctrl.signal.aborted&&!readOnly&&!busy&&$('customerCode').value===k;
- try{
-   const {data,error}=await sb.from('dmkhachhang')
-     .select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc')
-     .or(`makh.ilike.%${k}%,dienthoai.ilike.%${k}%`)
-     .or('active.is.null,active.eq.true').or('la_ncc.is.null,la_ncc.eq.false')
-     .order('makh',{ascending:true}).limit(20).abortSignal(ctrl.signal);
-   if(!current())return [];
-   if(!error){
-     const result=(data||[]).filter(c=>/^\d{10}$/.test(c.makh)&&c.active!==false&&!c.la_ncc);
-     if(result.length)return result;
-   }
-   // An empty RLS result can also mean restricted visibility, not no customer.
-   // Do not relax RLS or treat a permission error as no matching customer.
- }catch(e){if(!current())return [];}
- if(!current())return [];
- return await onlineAPI('customer_suggest_v2',{keyword:k},ctrl.signal);
+ const data=await onlineAPI('customer_suggest_v2',{keyword:k},ctrl.signal);
+ return current()?data:[];
 }
 function hideCustomerSuggestions(){clearTimeout(khTimer);khAbort?.abort();khAbort=null;khSeq++;khRows=[];khIndex=-1;$('customerSuggestions').hidden=true;$('customerCode').setAttribute('aria-expanded','false');$('customerCode').removeAttribute('aria-activedescendant');}
 function positionKh(){
@@ -318,31 +289,31 @@ $('customerForm').onsubmit=async e=>{e.preventDefault();if(busy||readOnly)return
 $('customerUnlink').onclick=()=>{if(!busy&&!readOnly&&confirm('Bỏ liên kết khách khỏi giỏ này? Hồ sơ khách vẫn giữ nguyên.'))setLinkedCustomer(null);};
 for(const [id,field] of [['customerInvited','da_gui_loi_moi'],['customerJoined','da_tham_gia_congdong']])$(id).onchange=()=>{const checked=$(id).checked;run(async()=>{try{linkedCustomer=await onlineAPI('customer_zalo_v2',{makh:linkedCustomerCode,field,checked});say('Đã lưu trạng thái Zalo của khách.');}finally{drawCustomer();}});};
 $('customerHistory').onclick=()=>run(async()=>{$('filterCustomer').value=linkedCustomerCode;for(const id of ['filterText','filterProduct','filterFrom','filterTo','filterChannel','filterBranch','filterLink'])$(id).value='';$('filterOwner').value=user.admin?'all':'';page=0;await loadHistory();$('historyTitle').scrollIntoView({behavior:'smooth'});});
-// Nut thoat phai hoat dong ngay ca khi identity bi 403.
+// Thoat chi phien Online V2, khong logout trang ban le / CRM.
+window.addEventListener('ht-online-v2-het-phien',()=>{allowNavigation=true;user=null;});
 $('logout-online').onclick=async()=>{
   if(user&&!confirmLeave())return;
-  allowNavigation=true;
+  allowNavigation=true;user=null;
   sessionStorage.removeItem(DRAFT_KEY);sessionStorage.removeItem(TRANSFER_KEY);
-  await logoutAndClear();
-  location.replace('/login.html?redirect='+encodeURIComponent(location.pathname+location.search));
+  await thoatOnlineV2();
+  location.replace(location.pathname);
 };
-async function start(){
-  try{
-    // Cung bo nho phien voi trang login (authModulemoi.js); dung getSession de tranh duoc session tu tab khac.
-    const {data:{session}}=await sb.auth.getSession();
-    if(!session?.access_token){allowNavigation=true;location.replace('/login.html?redirect='+encodeURIComponent(location.pathname+location.search));return;}
-    user=await onlineAPI('identity');
-    $('online-account').textContent=user.manv||user.name||'NV';
-
-    $('branch').value=['cs1','cs2'].includes(localStorage.getItem('diadiem'))?localStorage.getItem('diadiem'):'cs1';
-    $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
-    import('./online_tuong_tac_nhan_vien_v211.js?v=21312').then(({khoiTaoTuongTacNhanVien})=>khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId})).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp V2.11.'));});
-    if(user.admin){$('historyAdmin').hidden=false;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';const staff=await onlineAPI('online_v11_staff_choices');for(const x of staff)$('filterOwner').add(new Option(x.manv+' – '+x.tennv,x.uid));}
-    await run(async()=>{await restoreTransfer();if(items.length)await refreshStock();await loadHistory();});
-    const target=new URLSearchParams(location.search).get('gio');
-    if(target){const data=await onlineAPI('cart_detail_v2',{id:target});
-      $('branch').value=data.diadiem||'cs1';await openCart(data);setBusy(false);
-    }
-  }catch(e){$('loading').hidden=false;$('loading').textContent='Không thể mở Online V2: '+(e.message||e)+' — hãy đăng nhập lại qua menu hiện tại.';console.error(e);}
+async function start(verified){
+  user=verified;
+  $('online-account').textContent=user.manv+' · '+(user.name||'')+' · '+user.cs.toUpperCase()+' · '+(user.admin?'Admin Online':'Nhân viên Online');
+  const roleNote=$('online-role-note');roleNote.hidden=!(user.admin_dmnv&&!user.admin);
+  roleNote.textContent=roleNote.hidden?'':'Tài khoản có cờ Admin trong danh mục nhân viên nhưng chưa có quyền Admin Online riêng.';
+  $('online-account-bar').hidden=false;
+  $('branch').value=user.cs;
+  $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();
+  // Cho phep chat fallback neu CDN/WebSocket khong tai duoc; khong chan tai gio.
+  const rtReady=Promise.race([moRealtimeOnline(),new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+  Promise.all([rtReady,import('./online_tuong_tac_nhan_vien_v211.js?v=21312a')]).then(([client,{khoiTaoTuongTacNhanVien}])=>{if(!user)return;sb=client;khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb,getCartId:()=>cartId});}).catch(e=>{console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
+  if(user.admin){$('historyAdmin').hidden=false;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';try{const staff=await onlineAPI('online_v11_staff_choices');for(const x of staff)$('filterOwner').add(new Option(x.manv+' – '+x.tennv,x.uid));}catch(e){say(e.message,true);}}
+  await run(async()=>{await restoreTransfer();if(items.length)await refreshStock();await loadHistory();});
+  const target=new URLSearchParams(location.search).get('gio');
+  if(target)await run(async()=>{const data=await onlineAPI('cart_detail_v2',{id:target});$('branch').value=data.diadiem||user.cs;await openCart(data);});
 }
-start();
+khoiTaoDangNhapOnlineV2(start);
+$('online-login-submit').disabled=false;
+if($('online-login-status').textContent==='Đang tải bộ đăng nhập…')$('online-login-status').textContent='';
