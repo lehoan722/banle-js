@@ -121,7 +121,7 @@
       const sorted=Array.from(g.sizes.values()).sort((a,b)=>b.count-a.count || b.latest.localeCompare(a.latest) || a.size.localeCompare(b.size,"vi"));
       sorted.forEach((s,j)=>{
         if(j)wrap.appendChild(document.createTextNode(", "));
-        wrap.appendChild(el("span",j===0?"ht-lsmh-topsize":null,s.size));
+        if(state.onSize&&g.code){const b=el("button",j===0?"ht-lsmh-topsize":null,s.size);b.type="button";b.style.cssText="border:0;background:transparent;text-decoration:underline;cursor:pointer;padding:0;color:#075d9c";b.onclick=()=>{const cb=state.onSize;closePopup();cb(g.code,s.size)};wrap.appendChild(b);}else wrap.appendChild(el("span",j===0?"ht-lsmh-topsize":null,s.size));
       });
       box.appendChild(wrap);
     });
@@ -162,7 +162,7 @@
       const name=nhomNames.get(n)||chungNames.get(c);
       if(!name)return; // Khong doan nhom hang tu ma san pham
       const key=(nhomNames.get(n)?"N:"+n:"C:"+c);
-      if(!state.groups.has(key))state.groups.set(key,{name,sizes:new Map()});
+      if(!state.groups.has(key))state.groups.set(key,{name,code:nhomNames.get(n)?n:"",sizes:new Map()});
       const g=state.groups.get(key),size=norm(d.size);
       if(!g.sizes.has(size))g.sizes.set(size,{size,count:0,latest:""});
       const rec=g.sizes.get(size);
@@ -177,8 +177,8 @@
     const btn=el("button","ht-lsmh-link",item.masp||"—");btn.type="button";
     btn.title="Xem tồn kho mã "+item.masp;
     btn.addEventListener("click",()=>{
-      if(typeof window.stockQuickPopup!=="function") {setStatus("Chức năng xem tồn kho chưa sẵn sàng.");return;}
-      try {window.stockQuickPopup(item.masp);}catch(err){console.error("[LSMH] StockQuick",err);setStatus("Không mở được thông tin tồn kho.");}
+      if(typeof window.stockQuickPopup!=="function"&&typeof window.StockQuick?.showFor!=="function") {setStatus("Chức năng xem tồn kho chưa sẵn sàng.");return;}
+      try {if(typeof window.stockQuickPopup==="function")window.stockQuickPopup(item.masp);else window.StockQuick.showFor(btn,item.masp);}catch(err){console.error("[LSMH] StockQuick",err);setStatus("Không mở được thông tin tồn kho.");}
     });
     td1.appendChild(btn);tr.append(td1,td2,td3);state.body.appendChild(tr);state.shown++;
   }
@@ -244,19 +244,24 @@
   }
   function openPopup() {
     if(!isValidCustomer())return;
+    return openFor(customerKey(),String(document.getElementById("khachhang")?.value||"").trim());
+  }
+  function openFor(makh,name,onSize=null) {
+    if(!makh||!name)return;
     ensurePopup();
+    state.onSize=onSize;
     state.token++;
-    state.makh=customerKey();state.offset=0;state.finished=false;state.busy=false;state.shown=0;
+    state.makh=makh;state.offset=0;state.finished=false;state.busy=false;state.shown=0;
     state.body.replaceChildren();state.groups.clear();state.productCache.clear();
     state.summary.textContent="Gợi ý nhanh theo lịch sử mua: Đang tổng hợp...";
     state.more.style.display="";state.more.disabled=false;
-    const name=String(document.getElementById("khachhang")?.value||"").trim();
     state.title.textContent="LỊCH SỬ MUA HÀNG – "+name;
     state.root.style.display="flex";
     setStatus("Khách hàng: "+state.makh);
     loadMore();
   }
   function mount() {
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&state.root?.style.display==="flex")closePopup();});
     const name=document.getElementById("khachhang");
     if(!name||name.dataset.htLsmhBound==="1")return;
     name.dataset.htLsmhBound="1";
@@ -264,8 +269,7 @@
     name.classList.add("ht-lsmh-name");
     name.title="Nhấn vào tên khách hàng để xem lịch sử mua hàng";
     name.addEventListener("click",openPopup);
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"&&state.root?.style.display==="flex")closePopup();});
   }
-  window.HTLichSuMuaHangV1={open:openPopup,close:closePopup};
+  window.HTLichSuMuaHangV1={open:openPopup,openFor,close:closePopup};
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
 })();

@@ -1,3 +1,4 @@
+import {taoQuanLyKhach,HAN_PHIEN_KHACH} from "./tim_kiem_nhanh_khach_hang_v2.js?v=27";
 import { hienThiGiaKhuyenMai } from "./timKiemNhanhGiaKm.js?v=20261129-06";
 import { getSupabaseClient, khoiTaoDangNhapDungChung, dangXuatDungChung } from "./authModule.js";
 import { setupScanner } from "./scanner.js";
@@ -5,8 +6,8 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "2.4.1-FAST-SEARCH-UX-V5.5.3-DYNAMIC";
-console.log("[TimKiemNhanh V2] BUILD 2.4.1-FAST-SEARCH-UX-V5.5.3-DYNAMIC");
+window.TIM_KIEM_NHANH_BUILD = "2.7-SMART-CUSTOMER";
+console.log("[TimKiemNhanh V2] BUILD 2.7-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
 
@@ -121,7 +122,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.7 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -129,6 +130,19 @@ let pendingMissingSize="";
 const $=id=>document.getElementById(id);
 const norm=v=>String(v??"").trim().toUpperCase();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const khachScope=()=>state.manv&&validBranch()&&String(localStorage.getItem("manv")||"").trim()===state.manv?`${state.manv}|${state.diadiem}`:"";
+let khachV27, reloadAfterLogout=false;
+const phienKey=()=>"tkn_phien_v27:"+khachScope();
+function touchKhachSession(){if(khachScope())sessionStorage.setItem(phienKey(),String(Date.now()));}
+function prepareKhachSession(){
+  const key=khachScope();if(!key)return;
+  const at=Number(sessionStorage.getItem(phienKey())||0);
+  if(!at||Date.now()-at>HAN_PHIEN_KHACH){
+    sessionStorage.removeItem("tkn_khach_v27:"+key);
+    sessionStorage.removeItem(CART_KEY+":"+key);
+  }
+  touchKhachSession();
+}
 const money=n=>Number(n||0).toLocaleString("vi-VN");
 const validBranch=()=>["cs1","cs2"].includes(state.diadiem);
 function sourceQty(size){
@@ -192,8 +206,8 @@ function renderSourceLocation(){
 function mainKeyForGroup(code){for(const [k,cfg] of Object.entries(MAIN_GROUPS))if(cfg.groups.some(x=>norm(x)===norm(code)))return k;return""}
 function groupRow(code){return state.groups.find(x=>norm(x.manhom)===norm(code))||null}
 function groupDisplayName(code){const row=groupRow(code);return String(row?.ten_hien_thi||row?.manhom||code||"").trim()}
-function saveSelected(){localStorage.setItem(CART_KEY,JSON.stringify(state.selected))}
-function loadSelected(){try{const x=JSON.parse(localStorage.getItem(CART_KEY)||"[]");state.selected=Array.isArray(x)?x:[]}catch{state.selected=[]}}
+function saveSelected(){if(khachScope()){sessionStorage.setItem(CART_KEY+":"+khachScope(),JSON.stringify(state.selected));touchKhachSession();}}
+function loadSelected(){try{const x=JSON.parse(sessionStorage.getItem(CART_KEY+":"+khachScope())||"[]");state.selected=Array.isArray(x)?x:[]}catch{state.selected=[]}}
 
 // Preserve enough document height to avoid browser clamping scroll when results shrink.
 function preservePageHeight(){
@@ -771,9 +785,10 @@ function initPageJump(){
 }
 
 function addSelected(masp,size,{jump=true}={}){
+  if(saleBusy||!khachScope()||khachV27?.needsChoice()){toast("Chọn khách đang phục vụ trước khi thêm sản phẩm.");return;}
   const sp=!jump&&norm(state.sourceProduct?.masp)===norm(masp)?state.sourceProduct:(state.products.find(x=>norm(x.masp)===norm(masp))||state.sourceProduct);if(!sp)return;
-  if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size))){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
-  state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
+  if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size)&&!x.saleDone&&(x.khach_makh||"")===(khachV27?.owner().khach_makh||""))){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
+  state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,...khachV27?.owner(),masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
   saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);if(jump)scrollSelectedIntoView();
 }
 // V2 GOC - cau noi giao dien tim anh: KHONG thay doi tim kiem, filter hay state.products.
@@ -781,16 +796,17 @@ function addSelected(masp,size,{jump=true}={}){
 window.TimKiemNhanhV2ImageBridge = {
   getBranch: () => state.diadiem,
   addProduct(sp, size) {
+    if(saleBusy||!khachScope()||khachV27?.needsChoice())return {ok:false,message:"Chọn khách đang phục vụ trước khi thêm sản phẩm."};
     const masp=norm(sp?.masp), s=String(size ?? "");
     if(!masp || !validBranch() || !s) return {ok:false,message:"Thiếu mã, size hoặc cơ sở"};
     const qty=Number((state.diadiem==="cs2" ? sp?.ton_sizes?.[s]?.ton_cs2 : sp?.ton_sizes?.[s]?.ton_cs1) || 0);
     if(qty<=0) return {ok:false,message:`Mã ${masp} không còn tồn size ${s} tại ${state.diadiem.toUpperCase()}`};
-    if(state.selected.some(x=>norm(x.masp)===masp && String(x.size)===s)){
+    if(state.selected.some(x=>norm(x.masp)===masp && String(x.size)===s&&!x.saleDone&&(x.khach_makh||"")===(khachV27?.owner().khach_makh||""))){
       return {ok:false,message:`${masp} / ${s} đã có trong Sản phẩm đã chọn`};
     }
     state.selected.push({
       id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
-      masp, size:s, soluong:1, giale:sp.giale, form:sp.form, mausac:sp.mausac,
+      ...khachV27?.owner(),masp, size:s, soluong:1, giale:sp.giale, form:sp.form, mausac:sp.mausac,
       treomaucs1:sp.treomaucs1, treomaucs2:sp.treomaucs2,
       vitrikho1:sp.vitrikho1, vitrikho2:sp.vitrikho2,
       ton_sizes:sp.ton_sizes || {}
@@ -821,6 +837,7 @@ function scrollToProduct(masp){
 
 function resetToInitialState(){
   if(saleBusy){toast("Đang chuyển sản phẩm, vui lòng chờ xác nhận.");return;}
+  if(state.selected.some(r=>!r.saleDone&&r.khach_makh)&&!confirm("Bỏ các sản phẩm chưa chuyển? Danh sách khách vẫn giữ nguyên."))return;
   if(state.selected.some(r=>r.salePending)&&!confirm("Có sản phẩm chưa xác nhận kết quả. Bạn đã kiểm tra tab bán và muốn tạo lượt mới?"))return;
   clearCodeAlignment();
   preservePageHeight();
@@ -858,13 +875,13 @@ function renderSelected(){
   box.innerHTML=state.selected.map((r,i)=>{
     const {kho,mau}=locationParts(r), formSizes=compactFormSizes(r);
     const pending=!!r.salePending, sold=!!r.saleDone&&!pending, checked=!!r.saleChecked;
-    const disabled=saleBusy||pending?"disabled":"";
-    return `<div class="selected-item ${checked?'sale-checked':''}"><div class="sel-line"><button type="button" class="sel-code" data-sel-stock="${esc(r.masp)}">${esc(r.masp)}</button><span class="sel-index">${i+1}</span><span class="sel-size">Size ${esc(r.size)}</span></div><div class="selected-info-line"><span class="selected-kho">Kho: ${esc(kho||"-")}</span><span class="selected-mau">Mẫu: ${esc(mau||"-")}</span><span class="selected-formstock">${esc(formSizes)}</span></div><div class="sel-actions"><button type="button" class="continue" data-continue="${esc(r.masp)}">Tìm tiếp</button><button type="button" class="research" data-research="${esc(r.id)}">Tìm lại</button><button type="button" class="remove ${sold?'remove-sold':''}" data-remove="${esc(r.id)}" ${saleBusy?'disabled':''}>${sold&&done>1?`Bỏ (${done})`:'Bỏ'}</button><button type="button" class="sale" data-sale="${esc(r.id)}" ${disabled}>${checked&&count>1?`Sang bán (${count})`:'Sang bán'}</button><button type="button" class="sale-tick ${checked?'active':''}" data-tick="${esc(r.id)}" aria-label="Chọn sang bán" aria-pressed="${checked}" ${disabled}>${checked?'✓':'□'}</button></div></div>`;
+    const disabled=saleBusy||pending||sold?"disabled":"";
+    return `<div class="selected-item ${checked?'sale-checked':''}"><div class="sel-line"><button type="button" class="sel-code" data-sel-stock="${esc(r.masp)}">${esc(r.masp)}</button><span class="sel-index">${i+1}</span><span class="sel-size">Size ${esc(r.size)}</span>${r.khach_makh?`<span class="tkn-kh-tag">${esc(r.khach_ten||r.khach_makh)}</span>`:""}</div><div class="selected-info-line"><span class="selected-kho">Kho: ${esc(kho||"-")}</span><span class="selected-mau">Mẫu: ${esc(mau||"-")}</span><span class="selected-formstock">${esc(formSizes)}</span></div><div class="sel-actions"><button type="button" class="continue" data-continue="${esc(r.masp)}">Tìm tiếp</button><button type="button" class="research" data-research="${esc(r.id)}">Tìm lại</button><button type="button" class="remove ${sold?'remove-sold':''}" data-remove="${esc(r.id)}" ${saleBusy?'disabled':''}>${sold&&done>1?`Bỏ (${done})`:'Bỏ'}</button><button type="button" class="sale" data-sale="${esc(r.id)}" ${disabled}>${sold?'Đã chuyển':checked&&count>1?`Sang bán (${count})`:'Sang bán'}</button><button type="button" class="sale-tick ${checked?'active':''}" data-tick="${esc(r.id)}" aria-label="Chọn sang bán" aria-pressed="${checked}" ${disabled}>${checked?'✓':'□'}</button></div></div>`;
   }).join("");
   box.querySelectorAll("[data-sel-stock]").forEach(b=>b.onclick=e=>window.StockQuick?.showFor(e.currentTarget,b.dataset.selStock));
   box.querySelectorAll("[data-research]").forEach(b=>b.onclick=()=>researchSelected(b.dataset.research));
   box.querySelectorAll("[data-continue]").forEach(b=>b.onclick=()=>scrollToProduct(b.dataset.continue));
-  box.querySelectorAll("[data-tick]").forEach(b=>b.onclick=()=>{const r=state.selected.find(x=>String(x.id)===b.dataset.tick);if(!r||r.salePending||saleBusy)return;r.saleChecked=!r.saleChecked;if(r.saleChecked)delete r.saleDone;saveSelected();renderSelected()});
+  box.querySelectorAll("[data-tick]").forEach(b=>b.onclick=()=>{const r=state.selected.find(x=>String(x.id)===b.dataset.tick);if(!r||r.saleDone||r.salePending||saleBusy)return;r.saleChecked=!r.saleChecked;saveSelected();renderSelected()});
   box.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{if(saleBusy)return;const r=state.selected.find(x=>String(x.id)===b.dataset.remove);if(!r)return;if(r.salePending&&!confirm("Chưa xác nhận kết quả. Bạn đã kiểm tra tab bán và muốn bỏ dòng này khỏi danh sách?"))return;state.selected=state.selected.filter(x=>r.saleDone&&!r.salePending?(!x.saleDone||!!x.salePending):String(x.id)!==String(r.id));saveSelected();renderSelected()});
   box.querySelectorAll("[data-sale]").forEach(b=>b.onclick=()=>pushOneToSale(b.dataset.sale));
 }
@@ -938,7 +955,7 @@ function unlockSaleRow(r,uncertain=false){
   if(uncertain)r.saleNeedsCheck=true;else delete r.saleNeedsCheck;
 }
 function reconcileSaleAck(ack){
-  if(!ack?.id||!Array.isArray(ack.results))return false;
+  if(!khachScope()||!ack?.id||!Array.isArray(ack.results))return false;
   const rows=state.selected.filter(r=>r.salePending===ack.id);
   if(!rows.length)return false;
   for(const r of rows){
@@ -946,9 +963,12 @@ function reconcileSaleAck(ack){
     if(result?.ok===true){r.saleDone=true;r.saleChecked=false;unlockSaleRow(r);}
     else{delete r.saleDone;unlockSaleRow(r,!result||!["failed","not_processed"].includes(result.status));}
   }
-  saveSelected();renderSelected();return true;
+  khachV27?.ack(ack,rows);saveSelected();renderSelected();
+  if(!saleBusy){try{localStorage.removeItem(saleTransferStorageKeys(ack.id).ack)}catch{}}
+  return true;
 }
 function recoverSaleAcks(){
+  if(!khachScope())return;
   let changed=false;
   for(const tx of new Set(state.selected.map(r=>r.salePending).filter(Boolean))){
     try{const ack=JSON.parse(localStorage.getItem(saleTransferStorageKeys(tx).ack)||"null");if(ack&&reconcileSaleAck(ack))continue;}catch{}
@@ -967,22 +987,27 @@ window.addEventListener("storage",e=>{if(e.key?.startsWith("sales_copilot_ack_v2
 window.addEventListener("focus",recoverSaleAcks);
 window.addEventListener("pageshow",recoverSaleAcks);
 setInterval(()=>{if(!saleBusy&&state.selected.some(r=>r.salePending))recoverSaleAcks()},5000);
-async function pushOneToSale(id){
+async function pushOneToSale(id,chosen=undefined){
   if(saleBusy)return;
+  if(!khachScope()){toast("Phiên nhân viên đã thay đổi. Tải lại trang trước khi sang bán.",6000);return;}
   recoverSaleAcks();
   if(state.selected.some(r=>r.salePending)){toast("Lượt chuyển trước vẫn đang xử lý.");return;}
-  const row=state.selected.find(x=>String(x.id)===String(id));if(!row||row.salePending)return;
+  const row=state.selected.find(x=>String(x.id)===String(id));if(!row||row.salePending||row.saleDone)return;
   if(!validBranch()){toast("Không xác định được cơ sở bán.",5000);return}
-  const rows=row.saleChecked?state.selected.filter(x=>x.saleChecked&&!x.salePending):[row];
+  const rows=row.saleChecked?state.selected.filter(x=>x.saleChecked&&!x.salePending&&!x.saleDone):[row];
+  if(chosen===undefined&&khachV27){khachV27.selectForSale(rows,k=>pushOneToSale(id,{kh:k,ids:rows.map(r=>r.id).join('|')}));return;}
+  if(chosen&&chosen.ids!==rows.map(r=>r.id).join('|')){toast("Danh sách đã thay đổi. Chọn lại.");return;}
+  const kh=chosen?.kh||null;
+  if(rows.some(r=>r.khach_makh&&r.khach_makh!==kh?.makh)){toast("Sản phẩm thuộc khách khác. Chọn lại.");return;}
   if(rows.some(r=>r.saleNeedsCheck)&&!confirm("Có dòng chưa rõ kết quả lượt trước. Hãy kiểm tra bảng bán để tránh gửi trùng. Bạn xác nhận muốn gửi các dòng đã chọn?"))return;
   const timeout=Math.max(180000,60000+rows.length*20000);
   const payloadId=`TKN_${Date.now()}_${Math.random().toString(36).slice(2,10)}`;
   const keys=saleTransferStorageKeys(payloadId);
-  const payload={id:payloadId,transfer_id:payloadId,created_at:new Date().toISOString(),phien_id:null,diadiem:state.diadiem,makh:null,tenkh:null,tkn_batch_v1:true,items:rows.map(r=>({row_id:r.id,masp:r.masp,size:r.size,soluong:Number(r.soluong||1)}))};
+  const payload={id:payloadId,transfer_id:payloadId,created_at:new Date().toISOString(),phien_id:null,diadiem:state.diadiem,makh:kh?.makh||null,tenkh:kh?.tenkh||null,tkn_customer_v27:true,manv:state.manv,tkn_batch_v1:true,items:rows.map(r=>({row_id:r.id,masp:r.masp,size:r.size,soluong:Number(r.soluong||1)}))};
   saleBusy=true;
   try{
     localStorage.setItem(keys.pending,JSON.stringify(payload));
-    for(const r of rows){r.salePending=payloadId;r.salePendingUntil=Date.now()+timeout;}
+    for(const r of rows){if(kh){r.khach_makh=kh.makh;r.khach_ten=kh.tenkh;}r.salePending=payloadId;r.salePendingUntil=Date.now()+timeout;}
     saveSelected();renderSelected();
     const page=state.diadiem==="cs2"?"/bannvcs2.html":"/bannvcs1.html";
     const saleWindow=window.open(`${page}?copilot_tx=${encodeURIComponent(payloadId)}`,"_blank");
@@ -992,8 +1017,9 @@ async function pushOneToSale(id){
     const ack=await waitAckIsolated(payloadId,keys.ack,timeout);
     if(!ack||!Array.isArray(ack.results)){localStorage.removeItem(keys.pending);for(const r of rows)if(r.salePending===payloadId)unlockSaleRow(r,true);saveSelected();toast("Chưa có xác nhận. Kiểm tra tab bán trước khi gửi lại.",9000);return;}
     reconcileSaleAck(ack);
+    if(khachScope()){try{localStorage.removeItem(keys.ack)}catch{}}
     const ok=ack.results.filter(x=>x.ok===true).length;
-    toast(`Đã sang bán ${ok}/${rows.length} sản phẩm.${ok<rows.length?' Kiểm tra các dòng chưa thành công.':''}`,7000);
+    toast(`Đã sang bán ${ok}/${rows.length} sản phẩm.${ok<rows.length?' Kiểm tra các dòng chưa thành công.':''}${kh&&ack.customer?.ok!==true?' Chưa nạp khách, nhập mã khách tại trang bán.':''}`,7000);
   }catch(e){console.error(e);toast("Không hoàn tất chuyển dữ liệu. Kiểm tra tab bán trước khi thử lại.",7000);}
   finally{try{localStorage.removeItem(keys.pending)}catch{};for(const r of rows)if(r.salePending===payloadId)unlockSaleRow(r,true);saleBusy=false;saveSelected();renderSelected();}
 }
@@ -1180,6 +1206,7 @@ function bind(){
   setupBeepUnlockOnce(document);
   $("btnNew").onclick=resetToInitialState;
   $("btnLogout").onclick=async()=>{
+    if(saleBusy||khachV27?.isCreating()||state.selected.some(r=>r.salePending)){toast("Đang xử lý dữ liệu. Vui lòng chờ kết quả trước khi đổi cơ sở.");return;}
     const branch=validBranch()?state.diadiem.toUpperCase():"cơ sở hiện tại";
     if(!window.confirm(`Bạn có chắc muốn đăng xuất khỏi ${branch}?\n\nSau khi đăng xuất, bạn có thể chọn lại CS1 hoặc CS2 để đăng nhập.`))return;
     const btn=$("btnLogout");
@@ -1199,7 +1226,9 @@ function bind(){
       try{sessionStorage.removeItem("diadiem");}catch{}
       try{window.diadiem="";}catch{}
       invalidateLookup();
-      state.diadiem="";
+      khachV27?.clear();
+      reloadAfterLogout=true;
+      state.selected=[];state.diadiem="";
 
       // Xóa trắng riêng ô Cơ sở; vẫn giữ mã nhân viên/identifier để đăng nhập lại nhanh.
       const csSelect=document.getElementById("login-cs");
@@ -1300,7 +1329,9 @@ async function startApp(){
   const input=$("codeInput");
   if(incomingMasp&&input)input.value=incomingMasp;
 
-  loadSelected();recoverSaleAcks();renderSourceLocation();renderSelected();renderSizes();renderModes();clearResults("Quét mã hoặc nhập mã sản phẩm rồi nhấn Enter để bắt đầu.");
+  prepareKhachSession();
+  if(!khachV27)khachV27=taoQuanLyKhach({supabase,scope:khachScope,rows:()=>state.selected,busy:()=>saleBusy,toast,onChange:renderSelected,touch:touchKhachSession,onSize:async(group,size)=>{const g=mainKeyForGroup(group);if(!g||!SIZE_LIST.includes(String(size))){toast("Nhóm hoặc size chưa có trong cấu hình tìm kiếm.");return;}changedSearchConditions();clearSourceForManualFilter();state.mainGroup=g;state.group=MAIN_GROUPS[g].groups.find(c=>norm(c)===norm(group));state.size=String(size);$("codeInput").value="";renderGroups();renderSizes();await search(true);}});
+  khachV27.init();loadSelected();recoverSaleAcks();renderSourceLocation();renderSelected();renderSizes();renderModes();clearResults("Quét mã hoặc nhập mã sản phẩm rồi nhấn Enter để bắt đầu.");
   try{
     if(!validBranch())throw new Error("Không xác định được CS1/CS2 từ phiên đăng nhập.");
     await loadConfig();
@@ -1372,7 +1403,13 @@ khoiTaoDangNhapDungChung({
       try{localStorage.setItem("diadiem",cs)}catch{}
     }
 
+    const prevScope=`${state.manv}|${state.diadiem}`;
     refreshAuthState();
+    if(appStarted&&(reloadAfterLogout||prevScope!==`${state.manv}|${state.diadiem}`)){
+      // URL cũ ?cs=cs1 không được ghi đè cơ sở mới sau khi đổi địa điểm.
+      try{const url=new URL(location.href);url.searchParams.delete("diadiem");url.searchParams.set("cs",cs);history.replaceState({},document.title,url.href);}catch{}
+      location.reload();return true;
+    }
     await startApp();
     return true;
   }

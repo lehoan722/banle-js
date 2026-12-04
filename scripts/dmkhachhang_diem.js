@@ -13,6 +13,7 @@ export function mountKhachHangSuggest(options = {}) {
     diemTruInputId = "diem_tru",
     tienDoiDiemInputId = "tien_doi_diem",
     nhapKhachUrl = "/nhapdmkhachhang.html",
+    tknCustomerBridge = false,
   } = options;
 
   const makhInput = document.getElementById(inputId);
@@ -1473,6 +1474,52 @@ export function mountKhachHangSuggest(options = {}) {
   taiCauHinhDiemKhachHang().finally(() => {
     bindEvents();
   });
+
+  // V2.7: chỉ bật ở hai trang bán nhân viên. Không phát input/blur/Enter,
+  // tránh mở popup tạo khách hoặc nạp khách bất đồng bộ sau khi đã chuyển hàng.
+  if (tknCustomerBridge) {
+    window.HTTknNapKhachV27 = async function (payload) {
+      const makh = String(payload?.makh || "").trim();
+      const ctx = () => window.__HT_TKN_NV_READY === true &&
+        String(getEl("manv")?.value || "").trim() === String(payload?.manv || "").trim() &&
+        String(getEl("diadiem")?.value || window.diadiem || "").toLowerCase() === String(payload?.diadiem || "").toLowerCase();
+      // Tab mới phải chưa có sản phẩm. Không thay khách của hóa đơn đang có hàng.
+      if (!ctx() || coHangTrongBangKetQua()) return {ok:false,makh,error:"Trang bán không còn là hóa đơn mới/đúng nhân viên."};
+      const clear = () => {makhInput.value="";clearThongTinKhachHang();khoiPhucTongGocTruocKhiDoiKhach();suggestBox.style.display="none";};
+      clear();
+      if (!makh) return {ok:true,makh:"",status:"none"};
+      if (!/^\d{10}$/.test(makh)) return {ok:false,makh,error:"Mã khách không hợp lệ."};
+      const ctrl = new AbortController();
+      let timer;
+      const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{ctrl.abort();reject(Error("Quá thời gian đọc khách hàng."));},5000);});
+      const read = q => Promise.race([q,deadline]);
+      let kh, zalo, warning="";
+      try {
+        const q=await read(window.supabase.from("dmkhachhang")
+          .select("makh,tenkh,diem_hientai,hang_khach,created_by_manv,active,la_ncc")
+          .eq("makh",makh).abortSignal(ctrl.signal).maybeSingle());
+        if(q.error)throw q.error;
+        kh=q.data;
+        if(!kh||kh.makh!==makh||!kh.tenkh||kh.active===false||kh.la_ncc===true)throw Error("Không tìm thấy khách hợp lệ.");
+        if(String(payload.tenkh||"").trim()!==String(kh.tenkh).trim())throw Error("Tên khách đã thay đổi; vui lòng xác minh lại mã.");
+        try {
+          const z=await read(window.supabase.from("zalo_customer_status").select("makh,da_tham_gia_congdong,da_gui_loi_moi").eq("makh",makh).abortSignal(ctrl.signal).maybeSingle());
+          if(z.error)throw z.error;zalo=z.data;
+        } catch(e) {warning="Chưa đọc được trạng thái Zalo; nhập lại khách để kiểm tra quyền dùng điểm.";}
+        if(!ctx()||coHangTrongBangKetQua()||makhInput.value!=="")throw Error("Hóa đơn đã thay đổi trong lúc nạp khách.");
+        makhInput.value=kh.makh;setVal(tenInputId,kh.tenkh);setVal(diemInputId,kh.diem_hientai||0);
+        setVal(hangInputId,(kh.hang_khach||"THUONG")+(kh.created_by_manv?"/"+kh.created_by_manv:""));
+        setVal(diemTruInputId,"0");setVal(tienDoiDiemInputId,"0");
+        const tenEl=getEl(tenInputId);if(tenEl)tenEl.readOnly=true;
+        setZaloJoinedUI(!!zalo?.da_tham_gia_congdong,false);setZaloInvitedUI(!!zalo?.da_gui_loi_moi,false);capNhatTrangThaiDiemTheoKhach();
+        return {ok:makhInput.value===makh&&getEl(tenInputId)?.value===kh.tenkh,makh,warning};
+      } catch(e) {
+        // Không chạm vào mã do người dùng tự nhập trong khi đang chờ mạng.
+        if(ctx()&&!coHangTrongBangKetQua()&&(!makhInput.value||makhInput.value===makh))clear();
+        return {ok:false,makh,error:String(e?.message||e)};
+      } finally {clearTimeout(timer);}
+    };
+  }
 
   // Cho các file khác gọi lại nếu cần
   window.napThongTinDiemKhach = napThongTinDiemKhach;

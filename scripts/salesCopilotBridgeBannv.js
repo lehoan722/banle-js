@@ -168,12 +168,37 @@
   }
   async function consumeTknBatch(payload){
     const results=[];
+    let customer=null;
     // Claim once; do not replay an interrupted invoice automatically.
     localStorage.removeItem(KEY);
     try{
       if(!await waitUntil(()=>window.__HT_TKN_NV_READY===true&&pageBasicReady()&&document.querySelector("#bangketqua tbody"),90000,100))throw new Error("Trang bán chưa đăng nhập/khởi tạo xong.");
       const api=await getDirectApi();
       if(!api)throw new Error("Không tìm thấy API hóa đơn.");
+      if(payload.tkn_customer_v27===true){
+        // Không chuyển dữ liệu từ phiên của nhân viên khác.
+        const manv=text(document.getElementById("manv")?.value||localStorage.getItem("manv"));
+        if(!payload.manv||text(payload.manv)!==manv)throw Error("Sai nhân viên nhận dữ liệu.");
+        // Tab riêng phải trống; không nhập thêm vào hóa đơn đang có hàng của khách khác.
+        const existing=Array.from(document.querySelectorAll("#bangketqua tbody tr")).some(r=>text(r.cells?.[0]?.textContent)&&Number(text(r.cells?.[3]?.textContent).replace(/[^0-9.-]/g,""))>0);
+        if(existing||text(document.getElementById("hd_state")?.value).toLowerCase()==="xem")throw Error("Tab nhận không phải hóa đơn mới. Không trộn hóa đơn.");
+        try{
+          const load=await waitUntil(()=>typeof window.HTTknNapKhachV27==="function"?window.HTTknNapKhachV27:null,3000,60);
+          if(!load)throw Error("Chưa có module nạp khách V2.7.");
+          customer=await load(payload);
+          if(!customer||typeof customer.ok!=="boolean")throw Error("Chưa xác nhận được mã khách.");
+        }catch(e){customer={ok:false,makh:text(payload.makh),error:text(e?.message||e)};}
+        // Việc nạp khách thất bại KHÔNG chặn chuyển sản phẩm.
+        // Xóa trường khách chưa xác minh trên hóa đơn mới; NV có thể nhập lại sau khi nhận hàng.
+        if(!customer.ok){
+          const m=document.getElementById("makh"), n=document.getElementById("khachhang");
+          // Tab mới chưa có hàng, bỏ dữ liệu khách không được xác minh trước khi nạp sản phẩm.
+          if(m)m.value="";if(n)n.value="";
+          for(const id of ["diem_hientai","diem_tru","tien_doi_diem","km_diem_hienthi"]){const e=document.getElementById(id);if(e)e.value="0";}
+          const hang=document.getElementById("hang_khach");if(hang)hang.value="";
+          try{window.resetZaloJoinedUI?.()}catch{}
+        }
+      }
       let blockedByUncertain=false;
       for(const item of payload.items){
         const masp=normMasp(item.masp),size=normSize(item.size)||"0",qty=Math.max(1,parseInt(item.soluong||1,10)||1);
@@ -195,11 +220,14 @@
         // Avoid retrying any item here: a partial write must be checked by the operator.
       }
     }catch(e){for(const item of payload.items.slice(results.length))results.push({row_id:item.row_id,masp:item.masp,size:item.size,ok:false,status:"not_processed",error:String(e?.message||e)});}
+    if(customer?.ok&&payload.makh&&(text(document.getElementById("makh")?.value)!==text(payload.makh)||text(document.getElementById("khachhang")?.value)!==text(payload.tenkh))){customer={ok:false,makh:text(payload.makh),error:"Mã khách thay đổi trong quá trình nhận hàng."};}
     finished=true;
-    const ack={id:payload.id,transfer_id:tx,consumed_at:new Date().toISOString(),results,count:results.filter(r=>r.ok).length,ok:results.every(r=>r.ok),mode:"tkn-batch-v551"};
+    const ack={id:payload.id,transfer_id:tx,customer,consumed_at:new Date().toISOString(),results,count:results.filter(r=>r.ok).length,ok:results.every(r=>r.ok),mode:"tkn-batch-v551"};
     try{localStorage.setItem(ACK_KEY,JSON.stringify(ack));localStorage.removeItem(KEY);}catch(e){console.error("Không ghi được ACK",e);}
     cleanTxFromAddressBar();
     if(!ack.ok)alert(`Đã nhận ${ack.count}/${payload.items.length} sản phẩm. Dòng chưa nhận: ${results.filter(r=>!r.ok).map(r=>`${r.masp}/${r.size}: ${r.error||r.status}`).join("; ")}. Kiểm tra bảng bán trước khi gửi lại.`);
+    if(payload.tkn_customer_v27===true&&payload.makh&&customer?.ok!==true)alert("Đã nhận "+ack.count+"/"+payload.items.length+" sản phẩm. Chưa nạp được khách "+text(payload.makh)+". Nhân viên nhập mã khách tại trang bán trước khi lưu hóa đơn."+(customer?.error?"\nLý do: "+customer.error:""));
+    else if(customer?.warning)alert(customer.warning);
     return ack.ok;
   }
 
