@@ -230,7 +230,7 @@
   <div id="app-container">
   <div class="top"><div class="top-row"><button id="btnNew" class="new-btn" type="button">＋ Thêm mới</button><button id="btnLogout" class="logout-btn" type="button">Đổi địa điểm</button><button id="btnSettings" class="new-btn" type="button" hidden style="order:1">⚙ Cài đặt</button><button id="btnKhach" class="new-btn" type="button">Khách (0/3)</button><div class="title">🔎 TÌM KIẾM NHANH</div></div><div class="mini" id="nvInfo">V2.4 FAST</div></div>
   <main class="wrap">
-    <section class="card" id="tknKhachPanel" hidden><h3>Khách hàng đang phục vụ</h3><table><thead><tr><th>STT</th><th>Mã khách</th><th>Tên khách</th><th>×</th></tr></thead><tbody id="tknKhachRows"></tbody></table><small>Bấm tên xem lịch sử; bấm Chọn để phục vụ.</small></section>
+    <section class="card" id="tknKhachPanel" hidden><h3>Khách hàng đang phục vụ</h3><table><thead><tr><th>STT</th><th>Mã khách</th><th>Tên khách</th><th>×</th></tr></thead><tbody id="tknKhachRows"></tbody></table><small>Bấm tên xem lịch sử; khách chỉ được chọn khi Sang bán.</small></section>
     <dialog id="tknKhachNew" class="tkn-kh-dialog"><h3>THÊM NHANH KHÁCH HÀNG</h3><form id="tknKhachNewForm"><label>Mã KH / SĐT<input name="makh" readonly></label><label>Tên KH *<input name="tenkh" required maxlength="255"></label><label>Tuổi (không bắt buộc)<input name="tuoi" inputmode="numeric" maxlength="2" placeholder="16–80"></label><div class="tkn-kh-error" role="alert"></div><button type="submit">Lưu dữ liệu</button><button type="button" id="tknKhachNewCancel">Hủy</button></form></dialog>
     <dialog id="tknKhachSale" class="tkn-kh-dialog"><h3>Sang bán – Chọn khách hàng</h3><p id="tknKhachSaleCount"></p><div id="tknKhachSaleChoices"></div><button type="button" id="tknKhachSaleCancel">Hủy</button></dialog>
     <section class="card" id="selectedSection"><div id="tknKhachCurrent"></div>
@@ -306,7 +306,7 @@
 
   <script src="/scripts/stockQuickPopup.js?v=79"></script>
   <script src="/scripts/lichsumuahang.js?v=27"></script>
-  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261204-v27"></script>
+  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261204-v271"></script>
   <script type="module" src="/scripts/timKiemAnhModule.js?v=9-v2-zalo-cart-htbridge1"></script>
   <script type="module" src="/scripts/gioHangSearchBridge.js?v=20261129_03"></script>
 </body>
