@@ -860,6 +860,7 @@
             let selected = [];
             let allMauSacOptions = [];
             let selectedColorOrder = [];
+            let mauDangTim = null;
 
             // ==== QUY TẮC TỰ GÁN NHÓM HÀNG THEO HẬU TỐ MÃ SẢN PHẨM ====
             let goiYNhomMaSP;
@@ -1931,6 +1932,7 @@
                     originalGiaNhap = Number(data.gianhap) || 0;
                     originalGiaLe = Number(data.giale) || 0;
                     document.getElementById('mausacInput').value = data.mausac || '';
+                    mauDangTim = null;
                     selectedColorOrder = parseColorsFromInput(data.mausac || '');
                     updateMauSacPreview();
                     syncPopupChecksFromInput();
@@ -2032,6 +2034,7 @@
                 // Lượt nhập mới: luôn tích sẵn, mọi lựa chọn thủ công trước đó hết hiệu lực.
                 datLaiQuanLyKichCoChoMaMoi();
 
+                mauDangTim = null;
                 selectedColorOrder = parseColorsFromInput(document.getElementById('mausacInput').value || '');
                 updateMauSacPreview();
                 syncPopupChecksFromInput();
@@ -3079,11 +3082,13 @@ Bạn chưa nhập màu sắc.
             }
 
             function updateInputFromSelectedColorOrder() {
+                mauDangTim = null;
                 mausacInput.value = selectedColorOrder.join(',');
                 updateMauSacPreview();
             }
 
             function setColorsToInput(colors) {
+                mauDangTim = null;
                 selectedColorOrder = [...colors];
                 mausacInput.value = selectedColorOrder.join(',');
                 updateMauSacPreview();
@@ -3102,91 +3107,70 @@ Bạn chưa nhập màu sắc.
                 mausacPreview.textContent = 'Sẽ tạo: ' + previewCodes.join(', ');
             }
 
+            // IMV MAU V2: token dang tim tach khoi cac mau da chon.
+            function cacMauDaChon() {
+                const raw = mausacInput.value || '';
+                const parts = raw.split(',');
+                if (mauDangTim === raw) parts.pop();
+                return parseColorsFromInput(parts.join(','));
+            }
+
             function renderMauSacPopup(keyword = '') {
-                const popupListEl = document.getElementById('mausacPopupList');
-                if (!popupListEl) return;
-
                 const kw = normalizeColorToken(keyword);
-                const filteredOptions = !kw
-                    ? allMauSacOptions
-                    : allMauSacOptions.filter(item =>
-                        (item.mamau || '').includes(kw) ||
-                        normalizeColorToken(item.tenmau || '').includes(kw)
-                    );
-
-                let html = '';
-
+                const filteredOptions = allMauSacOptions.filter(item =>
+                    !kw || normalizeColorToken(item.mamau).includes(kw) ||
+                    normalizeColorToken(item.tenmau).includes(kw));
+                mausacPopupList.replaceChildren();
                 if (!filteredOptions.length) {
-                    html = `<div class="mausac-popup-row"><div style="padding:6px 8px;color:#666;">Không có màu phù hợp</div></div>`;
-                } else {
-                    filteredOptions.forEach(item => {
-                        html += `
-                <div class="mausac-popup-row" data-mamau="${item.mamau}">
-                    <input type="text" value="${item.mamau}" readonly tabindex="-1" />
-                    <input type="checkbox" class="mausac-check" value="${item.mamau}" />
-                </div>
-            `;
-                    });
+                    const msg = document.createElement('div');
+                    msg.style.padding = '8px';
+                    msg.textContent = 'Không có màu phù hợp';
+                    mausacPopupList.append(msg);
                 }
-
-                popupListEl.innerHTML = html;
+                for (const item of filteredOptions) {
+                    const row = document.createElement('label');
+                    row.className = 'mausac-popup-row';
+                    row.style.cssText = 'margin:0;cursor:pointer;';
+                    const name = document.createElement('span');
+                    name.textContent = item.mamau + (item.tenmau ? ' — ' + item.tenmau : '');
+                    const chk = document.createElement('input');
+                    chk.type = 'checkbox';
+                    chk.className = 'mausac-check';
+                    chk.value = item.mamau;
+                    row.append(name, chk);
+                    mausacPopupList.append(row);
+                }
                 syncPopupChecksFromInput();
             }
 
             function syncPopupChecksFromInput() {
-                const selectedColors = selectedColorOrder.length
-                    ? selectedColorOrder
-                    : parseColorsFromInput(mausacInput.value);
-
-                document.querySelectorAll('.mausac-check').forEach(chk => {
+                const selectedColors = cacMauDaChon();
+                mausacPopupList.querySelectorAll('.mausac-check').forEach(chk => {
                     chk.checked = selectedColors.includes(normalizeColorToken(chk.value));
                 });
             }
 
             function updateInputFromPopupChecks(changedColor = '', isChecked = false) {
                 const color = normalizeColorToken(changedColor);
-
-                if (!selectedColorOrder.length) {
-                    selectedColorOrder = parseColorsFromInput(mausacInput.value);
-                }
-
-                let popupSelected = selectedColorOrder.filter(c =>
-                    allMauSacOptions.some(m => m.mamau === c)
-                );
-
-                const manualColors = parseColorsFromInput(mausacInput.value)
-                    .filter(c => !allMauSacOptions.some(m => m.mamau === c));
-
-                if (color) {
-                    if (isChecked) {
-                        if (!popupSelected.includes(color)) popupSelected.push(color);
-                    } else {
-                        popupSelected = popupSelected.filter(c => c !== color);
-                    }
-                }
-
-                selectedColorOrder = [...popupSelected, ...manualColors];
-
-                // Nếu vừa tick chọn màu thì tự chèn dấu phẩy cuối
-                // để người dùng chọn tiếp màu khác ngay
-                if (isChecked && selectedColorOrder.length) {
-                    mausacInput.value = selectedColorOrder.join(',') + ',';
+                if (!color) return;
+                const colors = cacMauDaChon();
+                const raw = mausacInput.value || '';
+                const pending = mauDangTim === raw ? raw.split(',').pop() : '';
+                if (isChecked) {
+                    if (!colors.includes(color)) colors.push(color);
+                    mauDangTim = null;
+                    mausacInput.value = colors.join(',') + ',';
                 } else {
-                    mausacInput.value = selectedColorOrder.join(',');
+                    const remaining = colors.filter(c => c !== color);
+                    mausacInput.value = remaining.join(',') + (remaining.length ? ',' : '') + pending;
+                    mauDangTim = pending ? mausacInput.value : null;
                 }
-
+                selectedColorOrder = cacMauDaChon();
                 updateMauSacPreview();
-
-                const parts = (mausacInput.value || '').split(',');
-                const currentKeyword = (parts[parts.length - 1] || '').trim();
-                renderMauSacPopup(currentKeyword);
-
-                // giữ focus để chọn tiếp
-                setTimeout(() => {
-                    mausacInput.focus();
-                    const len = mausacInput.value.length;
-                    mausacInput.setSelectionRange(len, len);
-                }, 0);
+                openMauSacPopup(isChecked ? '' : pending);
+                mausacInput.focus();
+                const len = mausacInput.value.length;
+                mausacInput.setSelectionRange(len, len);
             }
 
             function openMauSacPopup(keyword = '') {
@@ -3225,37 +3209,30 @@ Bạn chưa nhập màu sắc.
                 }
             });
 
+            // Giữ focus khi bấm dòng màu/checkbox hoặc nút xổ danh sách.
+            mausacPopupList.addEventListener('mousedown', e => e.preventDefault());
+            toggleMauSacPopupBtn.addEventListener('mousedown', e => e.preventDefault());
+
             mausacInput?.addEventListener('input', function () {
-                selectedColorOrder = parseColorsFromInput(mausacInput.value);
+                const raw = mausacInput.value || '';
+                const keyword = (raw.split(',').pop() || '').trim();
+                mauDangTim = keyword ? raw : null;
+                selectedColorOrder = cacMauDaChon();
                 updateMauSacPreview();
-
-                const rawValue = mausacInput.value || '';
-                const parts = rawValue.split(',');
-                const currentKeyword = (parts[parts.length - 1] || '').trim();
-
-                if (currentKeyword.length >= 1) {
-                    openMauSacPopup(currentKeyword);
-                } else {
-                    renderMauSacPopup('');
-                    syncPopupChecksFromInput();
-                }
+                openMauSacPopup(keyword);
             });
 
-            mausacInput?.addEventListener('blur', function () {
-                setTimeout(() => {
-                    if (isClickingMauSacPopup) return;
-
-                    let colors = parseColorsFromInput(mausacInput.value);
-
-                    // Xóa các màu chỉ có 1 ký tự
-                    colors = colors.filter(c => (c || '').trim().length > 1);
-
-                    selectedColorOrder = [...colors];
-                    updateInputFromSelectedColorOrder();
-                    syncPopupChecksFromInput();
-                    updateMauSacPreview();
-                    closeMauSacPopup();
-                }, 120);
+            function ketThucNhapMau() {
+                // Giữ quy tắc nhập tay cũ, nhưng không xóa mã một ký tự có thật trong danh mục.
+                selectedColorOrder = parseColorsFromInput(mausacInput.value).filter(c =>
+                    c.length > 1 || allMauSacOptions.some(m => normalizeColorToken(m.mamau) === c));
+                updateInputFromSelectedColorOrder();
+                syncPopupChecksFromInput();
+                closeMauSacPopup();
+            }
+            mausacWrap.addEventListener('focusout', function (e) {
+                if (e.relatedTarget && mausacWrap.contains(e.relatedTarget)) return;
+                ketThucNhapMau();
             });
 
             mausacInput?.addEventListener('focus', function () {
@@ -3289,20 +3266,7 @@ Bạn chưa nhập màu sắc.
                     return;
                 }
 
-                // Chuẩn hóa dữ liệu màu
-                let colors = parseColorsFromInput(mausacInput.value);
-
-                // Xóa các mục màu chỉ có 1 ký tự
-                // vì đó chỉ là ký tự người dùng gõ để tìm kiếm
-                colors = colors.filter(c => (c || '').trim().length > 1);
-
-                selectedColorOrder = [...colors];
-                updateInputFromSelectedColorOrder();
-                syncPopupChecksFromInput();
-                updateMauSacPreview();
-
-                // Đóng popup màu
-                closeMauSacPopup();
+                ketThucNhapMau();
 
                 // Nhảy sang ô khuyến mãi
                 const km = document.getElementById('khuyenmaiInput');
@@ -3588,7 +3552,7 @@ Bạn chưa nhập màu sắc.
                     // Riêng ô mã sản phẩm và ô màu sắc đã có logic Enter riêng
                     // nên không gắn điều hướng Enter tuần tự ở đây nữa
                     if (id === 'mausacInput') {
-                        el.addEventListener('focus', () => setTimeout(() => el.select?.(), 10));
+                        // Không tự bôi đen toàn bộ danh sách màu khi chọn tiếp.
                         return;
                     }
 
