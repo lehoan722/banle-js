@@ -751,6 +751,8 @@
     <div id="login-container"></div>
     <script type="module">
         import { khoiTaoDangNhapDungChung } from "./scripts/authModule.js";
+        import { laPhieuTuStockQuick, napMaChuyenTuStockQuick } from "./scripts/ccn_nhan_ma_stockquick.js?v=20261204_1";
+        const tuStockQuick = laPhieuTuStockQuick("cs1");
 
         // Khởi tạo đăng nhập cho trang bán lẻ MT CS1
         khoiTaoDangNhapDungChung({
@@ -799,10 +801,15 @@
                 try {
                     const module = await import("./scripts/main.js?v=101");
                     if (typeof module.khoiTaoUngDung === "function") {
-                        module.khoiTaoUngDung();
+                        if (tuStockQuick) await module.khoiTaoUngDung();
+                        else module.khoiTaoUngDung();
                     }
                 } catch (e) {
                     console.error("Lỗi import ./scripts/main.js sau đăng nhập:", e);
+                    if (tuStockQuick) {
+                        alert("Không khởi tạo được trang chuyển chi nhánh. Hãy tải lại trang.");
+                        return false;
+                    }
                 }
 
                 // 6. Chọn tab & checkbox mặc định giống code cũ
@@ -824,8 +831,14 @@
 
                 const loginContainer = document.getElementById("login-container");
                 if (loginContainer) loginContainer.style.display = "none";
+                if (tuStockQuick) await napMaChuyenTuStockQuick("cs1");
             }
         });
+        // Chọn đúng cơ sở xuất nếu trang yêu cầu đăng nhập lại.
+        if (tuStockQuick) {
+            const loginCs = document.getElementById("login-cs");
+            if (loginCs) loginCs.value = "cs1";
+        }
     </script>
     <!-- het  Khung đăng nhập dùng module dùng chung -->
 
@@ -1600,6 +1613,8 @@
     <script>
         /** Nạp dữ liệu chuyển CN từ localStorage vào bảng kết quả (chỉ cho 1v2) */
         function tryPrefillFromStorage(waitForRenderer = true, tries = 0) {
+            // Phiếu mở từ B1/B2 độc lập, không lấy/tiêu thụ payload nhập tạm của tab khác.
+            if (new URLSearchParams(location.search).get("tu_stockquick") === "1") return;
             try {
                 const raw = localStorage.getItem('ccn_prefill_payload');
                 if (!raw) {
