@@ -1,3 +1,4 @@
+// STOCK QUICK V4.17 - HIEN MA VA TEN NHOM HANG (20261204)
 // STOCK QUICK - NHOM HANG AUTO SAVE V2 (20261130)
 // HOAN TUYET - STOCK QUICK PHAT SINH 90 NGAY / TOAN BO V2
 // HOAN TUYET - STOCK QUICK ADMIN DISCOUNT OVERRIDE 0-LOCK V1
@@ -148,6 +149,10 @@
     return String(v || "").trim().toUpperCase();
   }
 
+  function normalizeNhomHangSearch(v) {
+    return normalizeNhomHangCode(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/Đ/g, "D");
+  }
+
   function escapeHtmlAttr(v) {
     return String(v ?? "")
       .replace(/&/g, "&amp;")
@@ -169,16 +174,17 @@
 
       const { data, error } = await client
         .from("dmnhomhang")
-        .select("manhom")
+        .select("manhom,tennhom")
         .order("manhom", { ascending: true });
 
       if (error) throw new Error(error.message || "Không đọc được danh mục nhóm hàng");
 
-      const list = Array.from(new Set(
+      const list = Array.from(new Map(
         (Array.isArray(data) ? data : [])
-          .map(r => normalizeNhomHangCode(r?.manhom))
-          .filter(Boolean)
-      ));
+          .map(r => ({ code: normalizeNhomHangCode(r?.manhom), name: String(r?.tennhom ?? "").trim() }))
+          .filter(r => r.code)
+          .map(r => [r.code, r])
+      ).values());
       sqNhomHangCache = list;
       sqNhomHangCacheAt = Date.now();
       return list;
@@ -197,7 +203,7 @@
           data-coso="${escapeHtmlAttr(coso)}"
           data-loai="nhomhang"
           value="${escapeHtmlAttr(normalizeNhomHangCode(value))}"
-          placeholder="Nhập / chọn nhóm hàng"
+          placeholder="Tìm mã hoặc tên nhóm"
           autocomplete="off"
           spellcheck="false"
           role="combobox"
@@ -858,6 +864,9 @@
   .sq-group-dropdown { display:none; position:absolute; left:0; right:0; top:calc(100% + 3px); z-index:100050; max-height:250px; overflow-y:auto; background:#fff; border:1px solid #93c5fd; border-radius:7px; box-shadow:0 8px 24px rgba(15,23,42,.18); }
   .sq-group-dropdown.show { display:block; }
   .sq-group-option { padding:6px 10px; cursor:pointer; border-bottom:1px solid #eef2f7; background:#fff; color:#1d4ed8; font-weight:800; user-select:none; }
+  .sq-group-option { display:flex; align-items:baseline; gap:8px; }
+  .sq-group-code { flex:0 0 54px; overflow-wrap:anywhere; }
+  .sq-group-name { flex:1; min-width:0; color:#334155; font-weight:500; overflow-wrap:anywhere; }
   .sq-group-option:last-child { border-bottom:none; }
   .sq-group-option:hover, .sq-group-option.active { background:#dbeafe; }
   .sq-group-status { padding:7px 10px; color:#64748b; background:#fff; font-size:13px !important; }
@@ -3108,16 +3117,20 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
       const render = () => {
         if (!loaded) return;
-        const q = normalizeNhomHangCode(input.value);
-        filtered = options.filter(code => !q || code.includes(q));
+        const q = normalizeNhomHangSearch(input.value);
+        filtered = options.filter(r => !q || normalizeNhomHangSearch(r.code).includes(q) || normalizeNhomHangSearch(r.name).includes(q));
+        if (q) filtered.sort((a,b) => {
+          const rank = r => normalizeNhomHangSearch(r.code) === q ? 0 : normalizeNhomHangSearch(r.code).startsWith(q) ? 1 : normalizeNhomHangSearch(r.name).startsWith(q) ? 2 : 3;
+          return rank(a) - rank(b);
+        });
         if (!filtered.length) {
           activeIndex = -1;
-          showStatus("Không có mã nhóm phù hợp", true);
+          showStatus("Không có mã hoặc tên nhóm phù hợp", true);
           return;
         }
         if (activeIndex < 0 || activeIndex >= filtered.length) activeIndex = 0;
-        dropdown.innerHTML = filtered.map((code, idx) => `
-          <div class="sq-group-option${idx === activeIndex ? " active" : ""}" role="option" data-group="${escapeHtmlAttr(code)}">${escapeHtmlAttr(code)}</div>
+        dropdown.innerHTML = filtered.map((r, idx) => `
+          <div class="sq-group-option${idx === activeIndex ? " active" : ""}" role="option" data-group="${escapeHtmlAttr(r.code)}"><span class="sq-group-code">${escapeHtmlAttr(r.code)}</span>${r.name ? `<span class="sq-group-name">${escapeHtmlAttr(r.name)}</span>` : ""}</div>
         `).join("");
         dropdown.classList.add("show");
         input.setAttribute("aria-expanded", "true");
@@ -3143,7 +3156,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
       const selectCode = code => {
         const selected = normalizeNhomHangCode(code);
-        if (!options.includes(selected) || !input.isConnected) return;
+        if (!options.some(r => r.code === selected) || !input.isConnected) return;
         if (closeTimer) clearTimeout(closeTimer);
         input.value = selected;
         close();
@@ -3165,7 +3178,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
 
       input.addEventListener("focus", () => { if (closeTimer) clearTimeout(closeTimer); loaded ? render() : ensureLoaded(); });
       input.addEventListener("click", e => { e.stopPropagation(); loaded ? render() : ensureLoaded(); });
-      input.addEventListener("input", () => { input.value = normalizeNhomHangCode(input.value); activeIndex = 0; loaded ? render() : ensureLoaded(); });
+      input.addEventListener("input", () => { activeIndex = 0; loaded ? render() : ensureLoaded(); });
 
       input.addEventListener("keydown", e => {
         const open = dropdown.classList.contains("show");
@@ -3183,7 +3196,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
         }
         if (e.key === "Enter" && open && filtered.length) {
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-          selectCode(filtered[Math.max(0, activeIndex)]);
+          selectCode(filtered[Math.max(0, activeIndex)].code);
           return;
         }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
@@ -3245,7 +3258,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
               input.focus();
               return;
             }
-            if (!nhomList.includes(vitri)) {
+            if (!nhomList.some(r => r.code === vitri)) {
               if (msgEl) { msgEl.textContent = "Mã nhóm không có trong dmnhomhang"; msgEl.className = "sq-vitri-msg err"; }
               input.focus(); input.select();
               input.dispatchEvent(new Event("input", { bubbles:true }));
