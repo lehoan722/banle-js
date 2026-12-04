@@ -2432,8 +2432,8 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
                   <th class="sq-dhck-open" title="Bấm để tạo đặt hàng chuyển kho khẩn cấp">Size / Đặt khẩn</th>
                   <th class="sq-col-k1 sq-ktk-open" data-ktk-coso="cs1" title="Bấm để kiểm tồn nhanh CS1">tk1</th>
 <th class="sq-col-k2 sq-ktk-open" data-ktk-coso="cs2" title="Bấm để kiểm tồn nhanh CS2">tk2</th>
-                  <th class="sq-col-b1">B1</th>
-                  <th class="sq-col-b2">B2</th>
+                  <th class="sq-col-b1"><button type="button" class="sq-ccn-open" data-ccn-coso="cs1" title="Tạo phiếu chuyển CS1 → CS2" aria-label="Tạo phiếu chuyển CS1 sang CS2" style="color:inherit;font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">B1</button></th>
+                  <th class="sq-col-b2"><button type="button" class="sq-ccn-open" data-ccn-coso="cs2" title="Tạo phiếu chuyển CS2 → CS1" aria-label="Tạo phiếu chuyển CS2 sang CS1" style="color:inherit;font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">B2</button></th>
                   <th class="sq-blue">Tnhập</th>
                   <th>Tban</th>
                   <th class="sq-red"><button type="button" class="sq-ncc-open" title="Đặt hàng nhà cung cấp" style="color:inherit;font:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer">Ttồn</button></th>
@@ -2673,6 +2673,25 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       encodeURIComponent(masp);
 
     window.open(url, "_blank");
+  }
+
+  // SQ V4.16: B1/B2 chỉ mở phiếu mới; không ghi kho, không gửi size/SL.
+  function bindChuyenChiNhanhHeaderActions(popup) {
+    popup.querySelectorAll("thead .sq-ccn-open[data-ccn-coso]").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const masp = String(popup.dataset.masp || "").trim().toUpperCase();
+        const coso = btn.dataset.ccnCoso;
+        const page = { cs1: "ccn1v2cs1.html", cs2: "ccn2v1cs2.html" }[coso];
+        if (!masp || !page) return;
+        const url = new URL("/" + page, window.location.origin);
+        url.searchParams.set("tu_stockquick", "1");
+        url.searchParams.set("masp", masp);
+        url.searchParams.set("diadiem", coso);
+        window.open(url.href, "_blank", "noopener");
+      });
+    });
   }
 
   function bindKiemTonHeaderActions(popup) {
@@ -3803,6 +3822,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
     // bind click màu khác để mở lại toàn bộ popup theo mã màu đó
     bindColorLinks(popup);
     bindKiemTonHeaderActions(popup);
+    bindChuyenChiNhanhHeaderActions(popup);
 
     // tự động gọi module phụ bày mẫu
     attachStockQuickBayMau(popup);
