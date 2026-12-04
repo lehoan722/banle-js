@@ -22,6 +22,7 @@
   const KEY = `sales_copilot_pending_v2_${safeTx}`;
   const ACK_KEY = `sales_copilot_ack_v2_${safeTx}`;
 
+  const cancelled=()=>!!localStorage.getItem(KEY+"_cancel");
   let running=false;
   let finished=false;
 
@@ -173,8 +174,10 @@
     localStorage.removeItem(KEY);
     try{
       if(!await waitUntil(()=>window.__HT_TKN_NV_READY===true&&pageBasicReady()&&document.querySelector("#bangketqua tbody"),90000,100))throw new Error("Trang bán chưa đăng nhập/khởi tạo xong.");
+      if(cancelled())throw Error("Lượt chuyển đã hủy.");
       const api=await getDirectApi();
       if(!api)throw new Error("Không tìm thấy API hóa đơn.");
+      if(cancelled())throw Error("Lượt chuyển đã hủy.");
       if(payload.tkn_customer_v27===true){
         // Không chuyển dữ liệu từ phiên của nhân viên khác.
         const manv=text(document.getElementById("manv")?.value||localStorage.getItem("manv"));
@@ -203,7 +206,7 @@
       for(const item of payload.items){
         const masp=normMasp(item.masp),size=normSize(item.size)||"0",qty=Math.max(1,parseInt(item.soluong||1,10)||1);
         const base={row_id:item.row_id,masp,size};
-        if(blockedByUncertain||window.__HT_TKN_NV_READY!==true){results.push({...base,ok:false,status:"not_processed",error:"Trang bán chưa sẵn sàng hoặc kết quả dòng trước chưa rõ."});continue;}
+        if(cancelled()||blockedByUncertain||window.__HT_TKN_NV_READY!==true){results.push({...base,ok:false,status:"not_processed",error:"Trang bán chưa sẵn sàng hoặc kết quả dòng trước chưa rõ."});continue;}
         let before=null, result=null, error="";
         try{
           before=batchQty(masp,size);
@@ -225,6 +228,7 @@
     const ack={id:payload.id,transfer_id:tx,customer,consumed_at:new Date().toISOString(),results,count:results.filter(r=>r.ok).length,ok:results.every(r=>r.ok),mode:"tkn-batch-v551"};
     try{localStorage.setItem(ACK_KEY,JSON.stringify(ack));localStorage.removeItem(KEY);}catch(e){console.error("Không ghi được ACK",e);}
     cleanTxFromAddressBar();
+    if(cancelled()){alert("Lượt chuyển này đã bị hủy. Kiểm tra và hủy hóa đơn nháp này nếu chưa lưu; không lưu trùng.");return false;}
     if(!ack.ok)alert(`Đã nhận ${ack.count}/${payload.items.length} sản phẩm. Dòng chưa nhận: ${results.filter(r=>!r.ok).map(r=>`${r.masp}/${r.size}: ${r.error||r.status}`).join("; ")}. Kiểm tra bảng bán trước khi gửi lại.`);
     if(payload.tkn_customer_v27===true&&payload.makh&&customer?.ok!==true)alert("Đã nhận "+ack.count+"/"+payload.items.length+" sản phẩm. Chưa nạp được khách "+text(payload.makh)+". Nhân viên nhập mã khách tại trang bán trước khi lưu hóa đơn."+(customer?.error?"\nLý do: "+customer.error:""));
     else if(customer?.warning)alert(customer.warning);

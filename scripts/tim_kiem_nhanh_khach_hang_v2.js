@@ -32,12 +32,12 @@ export function taoQuanLyKhach({supabase,scope,rows,busy,toast,onChange,onSize,t
     render();
   }
   function renderCurrent(){
-    $('tknKhachCurrent').textContent=activeKhach()?`Đang phục vụ: ${activeKhach().tenkh}`:available().length?'Chọn khách đang phục vụ trước khi chọn hàng.':'';
+    $('tknKhachCurrent').textContent=activeKhach()?`Đang tham khảo: ${activeKhach().tenkh}`:available().length?'Bấm tên khách để xem lịch sử mua hàng.':'';
     $('btnKhach').textContent=`Khách (${available().length}/3)`;
   }
   function render(){
     const panel=$('tknKhachRows');if(!panel)return;
-    panel.innerHTML=list.map((k,i)=>`<tr class="${k&&k.makh===active?'tkn-kh-active':''}"><td>${i+1}</td><td><input type="tel" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Mã khách ${i+1}" data-kh-input="${i}" value="${esc(k?.makh||typed[i])}" ${k?'readonly':''}><div class="tkn-kh-suggest" data-kh-suggest="${i}" hidden></div></td><td>${k?`<button type="button" class="tkn-kh-name" data-history="${i}">${esc(k.tenkh)}</button><button type="button" class="tkn-kh-use" data-active="${i}">${active===k.makh?'Đang phục vụ':'Chọn'}</button>`:'—'}</td><td><button type="button" data-remove-kh="${i}" aria-label="Bỏ khách ${i+1}">×</button></td></tr>`).join('');
+    panel.innerHTML=list.map((k,i)=>`<tr class="${k&&k.makh===active?'tkn-kh-active':''}"><td>${i+1}</td><td><input type="tel" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="Mã khách ${i+1}" data-kh-input="${i}" value="${esc(k?.makh||typed[i])}" ${k?'readonly':''}><div class="tkn-kh-suggest" data-kh-suggest="${i}" hidden></div></td><td>${k?`<button type="button" class="tkn-kh-name" data-history="${i}">${esc(k.tenkh)}</button><button type="button" class="tkn-kh-use" data-active="${i}">${active===k.makh?'Đang tham khảo':'Chọn tham khảo'}</button>`:'—'}</td><td><button type="button" data-remove-kh="${i}" aria-label="Bỏ khách ${i+1}">×</button></td></tr>`).join('');
     for(const inp of panel.querySelectorAll('[data-kh-input]')){
       const i=+inp.dataset.khInput;let idx=-1,options=[];
       const box=panel.querySelector(`[data-kh-suggest="${i}"]`);
@@ -91,7 +91,6 @@ export function taoQuanLyKhach({supabase,scope,rows,busy,toast,onChange,onSize,t
     });
     panel.querySelectorAll('[data-remove-kh]').forEach(b=>b.onclick=()=>{
       if(blocked())return;const i=+b.dataset.removeKh,k=list[i];
-      if(k&&rows().some(r=>!r.saleDone&&r.khach_makh===k.makh)){toastError('Khách còn sản phẩm chưa chuyển. Hãy xử lý hoặc bỏ các sản phẩm trước.');return;}
       list[i]=null;typed[i]='';seq[i]++;clearTimeout(timers[i]);
       if(k?.makh===active)active=available().length===1?available()[0].makh:'';
       save();render();onChange();
@@ -100,7 +99,6 @@ export function taoQuanLyKhach({supabase,scope,rows,busy,toast,onChange,onSize,t
   }
   function setActive(makh){
     if(blocked()||!list.some(k=>k?.makh===makh))return false;
-    if(active!==makh&&rows().some(r=>!r.saleDone&&r.khach_makh!==makh)&&!confirm('Có sản phẩm của lượt khách khác chưa chuyển. Chuyển khách đang phục vụ? Các sản phẩm vẫn giữ khách cũ.'))return false;
     active=makh;save();render();onChange();return true;
   }
   function choose(i,k){
@@ -148,38 +146,28 @@ export function taoQuanLyKhach({supabase,scope,rows,busy,toast,onChange,onSize,t
     if(e.target.closest?.('[data-kh-input],[data-kh-suggest]'))return;
     $('tknKhachRows')?.querySelectorAll('[data-kh-suggest]').forEach(b=>b.hidden=true);
   });
-  function owner(){const k=current()&&activeKhach();return k?{khach_makh:k.makh,khach_ten:k.tenkh}:{};}
   function selectForSale(selected,callback){
     if(blocked())return;
-    const bound=[...new Set(selected.map(r=>r.khach_makh).filter(Boolean))];
-    if(bound.length>1){toastError('Không chuyển chung sản phẩm của nhiều khách. Bỏ tích các dòng khách khác.');return;}
-    const k=bound.length?list.find(k=>k?.makh===bound[0]):null;
-    if(bound.length&&!k){toastError('Khách gắn với sản phẩm không còn trong danh sách. Bỏ và chọn lại sản phẩm.');return;}
     const ds=available();
     if(!ds.length){callback(null);return;}
-    if(ds.length===1){callback(ds[0]);return;}
     const d=$('tknKhachSale'),box=$('tknKhachSaleChoices');
-    $('tknKhachSaleCount').textContent=`${selected.length} dòng sản phẩm đã chọn${k?' · Đã gắn với '+k.tenkh:''}`;
+    $('tknKhachSaleCount').textContent=`${selected.length} dòng sản phẩm. Chọn khách hoặc Không kèm khách.`;
     box.replaceChildren();
-    for(const v of ds){
-      if(k&&v.makh!==k.makh)continue;
-      const b=document.createElement('button');b.type='button';b.textContent=`${v.tenkh} – ${v.makh}`;
+    for(const v of [...ds,null]){
+      const b=document.createElement('button');b.type='button';b.textContent=v?`${v.tenkh} – ${v.makh}`:'Không kèm khách';
       b.onclick=()=>{d.close();if(!blocked())callback(v)};box.append(b);
     }
-    if(!k){const b=document.createElement('button');b.type='button';b.textContent='Không kèm khách';b.onclick=()=>{d.close();if(!blocked())callback(null)};box.append(b);}
-    d.showModal();
+    if(!d.open)d.showModal();
   }
   $('tknKhachSaleCancel').onclick=()=>$('tknKhachSale').close();
   function ack(a,doneRows){
     const k=a?.customer;
-    if(!current()||!k?.makh||k.ok!==true||!doneRows.length||!doneRows.every(r=>r.khach_makh===k.makh&&a.results.some(x=>String(x.row_id)===String(r.id)&&x.ok===true)))return;
-    // Giữ khách nếu còn sản phẩm gắn với khách chưa sang bán.
-    if(rows().some(r=>!r.saleDone&&r.khach_makh===k.makh))return;
+    if(!current()||!k?.makh||k.ok!==true||!doneRows.length||!doneRows.every(r=>r.saleCustomer===k.makh&&a.results.some(x=>String(x.row_id)===String(r.id)&&x.ok===true)))return;
     list=list.map((x,i)=>{if(x?.makh===k.makh){typed[i]='';seq[i]++;return null}return x;});
     if(active===k.makh)active=available().length===1?available()[0].makh:'';
     save();render();
   }
-  return {init,owner,selectForSale,ack,isCurrent:current,needsChoice:()=>available().length>1&&!active,
+  return {init,selectForSale,ack,isCurrent:current,
     isCreating:()=>savingNew,clear(){
       seq=seq.map(x=>x+1);timers.forEach(clearTimeout);
       try{sessionStorage.removeItem('tkn_khach_v27:'+key)}catch{}
