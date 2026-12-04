@@ -970,7 +970,7 @@
     <script src="scripts/menu-component.js"></script>
 
     <script type="module">
-        import { mountKhachHangSuggest } from "./scripts/dmkhachhang_diem.js";
+        import { mountKhachHangSuggest } from "./scripts/dmkhachhang_diem.js?v=20261204-v27";
 
         function setVal(id, val) {
             const el = document.getElementById(id);
@@ -1170,6 +1170,7 @@
 
         document.addEventListener("DOMContentLoaded", () => {
             mountKhachHangSuggest({
+                tknCustomerBridge: true,
                 inputId: "makh",
                 tenInputId: "khachhang",
                 suggestBoxId: "khSuggestList",
@@ -1842,7 +1843,7 @@ Shop chân thành cảm ơn!`;
     <script type="module" src="scripts/viettelInvoice.js"></script>
     <script src="scripts/stockQuickSimilar.js"></script>
     
-    <script src="/scripts/salesCopilotBridgeBannv.js?v=20261128-batch-v551"></script>
+    <script src="/scripts/salesCopilotBridgeBannv.js?v=20261204-v27"></script>
     <script type="module" src="scripts/bannvSuaSize.js?v=2"></script>
 
     <script type="module" src="./scripts/khongInHoaDon.js?v=20261127v1"></script>
