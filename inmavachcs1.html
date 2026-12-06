@@ -545,6 +545,7 @@
                             <option value="tem_giamgia">Tem giảm giá</option>
                             <option value="tem_mavach">Tem mã vạch</option>
                             <option value="tem_mau">In size TOMY 108 (40 tem)</option>
+                            <option value="tem_vohop_tomy108">Tem vỏ hộp TOMY 108</option>
                             <option value="insize_tomy114">In size </option>
                         </select>
                     </label>
@@ -1047,6 +1048,26 @@
             let temsAll = [];
 
 
+            function tachDongTemVoHop(masp) {
+                const raw = String(masp || '').trim().toUpperCase();
+                return {
+                    dong1: raw.slice(0, 6),
+                    dong2: raw.slice(6)
+                };
+            }
+
+            function tinhFontTemVoHop(masp) {
+                const { dong1, dong2 } = tachDongTemVoHop(masp);
+                const maxLen = Math.max(dong1.length, dong2.length, 1);
+                if (maxLen <= 4) return 26;
+                if (maxLen <= 5) return 24;
+                if (maxLen <= 6) return 22;
+                if (maxLen <= 7) return 20;
+                if (maxLen <= 8) return 18;
+                if (maxLen <= 9) return 16;
+                return 14;
+            }
+
             window.renderPreview = async function (page = 1) {
                 syncHandsontableToSelected();
                 // Kiểm tra chọn loại tem
@@ -1182,7 +1203,47 @@
         display:block;
     ">${String(t.size ?? '').trim()}</span>
 </div>
-` : loaiTem === "tem_mavach" ? `
+` : loaiTem === "tem_vohop_tomy108" ? (() => {
+    const { dong1, dong2 } = tachDongTemVoHop(t.masp);
+    const fontPt = tinhFontTemVoHop(t.masp);
+    const lineHeight = dong2 ? '1.05' : '1';
+    return `
+<div class="tem tem-vohop-tomy108"
+     data-masp="${t.masp}"
+     style="
+        width:35mm;
+        height:19mm;
+        box-sizing:border-box;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        justify-content:center;
+        text-align:center;
+        margin:0;
+        padding:1.2mm 1mm 0.8mm 1mm;
+        border:0;
+        overflow:hidden;
+     ">
+    <div style="
+        width:100%;
+        font-family:Arial,sans-serif;
+        font-size:${fontPt}pt;
+        font-weight:700;
+        line-height:${lineHeight};
+        text-transform:uppercase;
+        white-space:nowrap;
+        color:#000;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        justify-content:center;
+    ">
+        <span style="display:block;width:100%;overflow:hidden;">${dong1 || '&nbsp;'}</span>
+        ${dong2 ? `<span style="display:block;width:100%;overflow:hidden;">${dong2}</span>` : ''}
+    </div>
+</div>
+`;
+})() : loaiTem === "tem_mavach" ? `
 <div class="tem"
      data-masp="${t.masp}"
      data-size="${(t.size ?? '').toString().trim()}"
@@ -1610,7 +1671,7 @@
                     return;
                 }
 
-                const ok = (loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
+                const ok = (loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!ok) {
                     return;
                 }
@@ -1696,7 +1757,7 @@
                     return;
                 }
 
-                const okGia = (loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
+                const okGia = (loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!okGia) return;
 
                 const ok = await renderAllPagesForPrint();
