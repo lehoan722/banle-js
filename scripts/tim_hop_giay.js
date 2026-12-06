@@ -43,7 +43,7 @@ function ve(){
   }
 }
 function ban(b){
-  for(const id of ['chon','chup','xoa'])el(id).disabled=b
+  for(const id of ['chon','chup','xoa','kiemtra','danglai'])el(id).disabled=b
   el('quet').disabled=b||!anh
   el('quet').textContent=b?'Đang xử lý…':daQuet?'Quét lại':'Quét ảnh'
 }
@@ -73,22 +73,82 @@ async function nap(file){
   }catch{tin('Không mở được ảnh mới. Thử JPEG, PNG hoặc chụp lại. Ảnh cũ nếu có vẫn được giữ.',true)}
   finally{URL.revokeObjectURL(url);ban(false)}
 }
-async function quet(){
-  if(!anh)return
-  ban(true);tin('Đang đọc mã, size và vị trí tem. Giữ trang này mở…')
-  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),65000)
+// Chỉ thử lại khi API từ chối phiên trước bước gọi Gemini.
+let dangXuLy=false,doiDangNhap=false,lan=0
+const baoPhien=(s,loi=false)=>{
+  el('phien').textContent=s
+  el('phien').style.color=loi?'#992d16':'#105c50'
+}
+function moDangNhap(lyDo){
+  doiDangNhap=true
+  lan++
+  if(el('phong').open)el('phong').close()
+  el('app-container').style.display='none'
+  el('login-container').style.display='flex'
+  el('login-password-nv').value=''
+  el('login-error').style.color='#992d16'
+  el('login-error').textContent=lyDo
+  el('login-manv').focus()
+}
+function loiPhien(s){return Object.assign(Error(s),{dangLai:true})}
+async function layToken(cu){
+  const k=await auth.getSession()
+  if(k.error&&(!k.error.status||k.error.status>=500||k.error.status===429)&&k.error.name!=='AuthSessionMissingError')
+    throw Error('[DOC_PHIEN] Chưa đọc được phiên. Thử lại hoặc bấm Đăng nhập lại.')
+  const token=k.data?.session?.access_token
+  if(!token)throw loiPhien('[MAT_PHIEN] Cần đăng nhập lại.')
+  // Tab khác có thể vừa cấp phiên mới. Dùng phiên đó trước.
+  if(!cu||cu!==token)return token
+  const moi=await auth.refreshSession()
+  if(moi.error&&(moi.error.status>=500||moi.error.status===429||moi.error.name==='AuthRetryableFetchError'))
+    throw Error('[KET_NOI_GIA_HAN] Chưa gia hạn được. Thử lại sau.')
+  if(moi.error||!moi.data?.session?.access_token)
+    throw loiPhien('[GIA_HAN] Không gia hạn được phiên. Hãy đăng nhập lại.')
+  return moi.data.session.access_token
+}
+async function gui(token,kiem,signal){
+  const r=await fetch('/api/online/session',{method:'POST',signal,cache:'no-store',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    body:JSON.stringify({action:'doc_tem_ke_v1',...(kiem?{chi_kiem_tra:true}:{anh})})})
+  const j=await r.json().catch(()=>null)
+  return {r,j}
+}
+async function xuLy(kiem){
+  if(dangXuLy||doiDangNhap||(!kiem&&!anh))return
+  const id=lan
+  dangXuLy=true;ban(true);baoPhien('Đang kiểm tra phiên…')
+  if(!kiem)tin('Đang đọc tem. Giữ trang này mở…')
+  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),70000)
   try{
-    const {data}=await auth.getSession(),token=data?.session?.access_token
-    if(!token)throw Error('Hãy tải lại trang và đăng nhập.')
-    const r=await fetch('/api/online/session',{method:'POST',signal:ac.signal,
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-      body:JSON.stringify({action:'doc_tem_ke_v1',anh})})
-    const j=await r.json().catch(()=>null)
-    if(!r.ok||!Array.isArray(j?.tem))throw Error(j?.error||'Không nhận được kết quả. Kiểm tra bản cập nhật máy chủ (HTTP '+r.status+').')
+    let token=await layToken(),daDoi=false
+    if(id!==lan)return
+    let {r,j}=await gui(token,kiem,ac.signal)
+    if(r.status===401&&id===lan){
+      baoPhien('Đang làm mới phiên và thử lại một lần…')
+      try{token=await layToken(token)}
+      catch(e){e.message=(j?.error||'[401]')+' '+e.message;throw e}
+      if(id!==lan)return
+      daDoi=true
+      ;({r,j}=await gui(token,kiem,ac.signal))
+    }
+    if(id!==lan)return
+    if(r.status===401)throw loiPhien((j?.error||'[401] Phiên bị từ chối.')+' Hãy đăng nhập lại.')
+    if(!r.ok)throw Error(j?.error||'Máy chủ trả về HTTP '+r.status)
+    if(kiem?j?.phien_hop_le!==true:!Array.isArray(j?.tem))
+      throw Error('[BAN_CAP_NHAT] Kiểm tra lại tệp lib/doc_tem_ke.js trên Vercel.')
+    baoPhien(daDoi?'Đã khôi phục phiên.':'Phiên đăng nhập hợp lệ.')
+    if(kiem)return
     tem=j.tem;daQuet=true;size=null;ve()
     tin('Đổi mã hoặc size để lọc ngay trên máy.'+(j.boQua?' Đã bỏ qua '+j.boQua+' dòng trùng hoặc lỗi.':''))
-  }catch(e){tin((e.name==='AbortError'?'Quá thời gian chờ. Thử chụp từng phần kệ.':e.message)+(daQuet?' Đang giữ kết quả lần trước.':''),true)}
-  finally{clearTimeout(timer);ban(false)}
+  }catch(e){
+    if(id!==lan)return
+    const s=e.name==='AbortError'?'Quá thời gian chờ. Hãy thử lại.':e.message
+    baoPhien(s,true)
+    if(!kiem)tin(daQuet?'Đang giữ kết quả lần trước.':'',true)
+    if(e.dangLai)moDangNhap(s)
+  }finally{
+    clearTimeout(timer);dangXuLy=false;ban(false)
+  }
 }
 for(const [id,input] of [['chup','may'],['chon','tep']]){
   el(id).onclick=()=>el(input).click()
@@ -96,10 +156,23 @@ for(const [id,input] of [['chup','may'],['chon','tep']]){
 }
 el('ma').value=new URLSearchParams(location.search).get('masp')||''
 el('ma').oninput=()=>{size=null;ve()}
-el('quet').onclick=quet;el('xoa').onclick=xoa;ve()
+el('kiemtra').onclick=()=>xuLy(true)
+el('danglai').onclick=()=>moDangNhap('Xác nhận lại tài khoản trên trang này.')
+el('quet').onclick=()=>xuLy(false);el('xoa').onclick=xoa;ve()
 try{
   const m=await import('./authModule.js')
   auth=m.getSupabaseClient().auth
-  m.khoiTaoDangNhapDungChung({tuDongKhoaCoSo:false,onLoginSuccess:()=>{el('bao').hidden=true}})
-  auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&el('bao').hidden)location.reload()})
+  let chuAnh=''
+  m.khoiTaoDangNhapDungChung({tuDongKhoaCoSo:false,onLoginSuccess:(nv,ctx)=>{
+    const nguoi=[ctx?.diadiem,nv?.manv,ctx?.session?.user?.id].join('|').toUpperCase()
+    if(chuAnh&&chuAnh!==nguoi){xoa();el('ma').value=''}
+    chuAnh=nguoi
+    el('bao').hidden=true
+    if(doiDangNhap){
+      doiDangNhap=false
+      tin('')
+      baoPhien('Đã đăng nhập lại. '+(anh?'Ảnh vẫn còn. Bấm Quét ảnh.':'Bấm Kiểm tra phiên để xác nhận.'))
+    }
+  }})
+  auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&el('bao').hidden&&!doiDangNhap)moDangNhap('Phiên đã đóng. Đăng nhập lại để tiếp tục.')})
 }catch{el('bao').textContent='Không tải được đăng nhập. Kiểm tra kết nối và mở trang từ website Hoàn Tuyết.'}
