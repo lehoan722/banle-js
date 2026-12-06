@@ -26,6 +26,16 @@ function vnDate(ymd) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 }
 
+// Giờ tạo chứng từ theo múi giờ Việt Nam, không dùng giờ sửa hoặc giờ thiết bị.
+function gioHoaDon(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).format(d);
+}
+
 function todayVN() {
   try {
     const p = new Intl.DateTimeFormat("en-CA", {
@@ -240,6 +250,7 @@ function ensureStyle() {
     .ps90-detail-open{margin-top:5px;border:1px solid #a5cbee;border-radius:6px;
       color:#0b65ac;background:#eff6ff;padding:5px 9px;cursor:pointer;font-weight:700}
     .ps90-detail-small{font-size:12px;color:#475569;overflow-wrap:anywhere}
+    .ps90-detail-note{margin:5px 0 2px;padding:5px 7px;background:#f1f7fd;border-radius:5px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#334155}
     .ps90-detail-warn{font-size:12px;color:#b45309}
     .ps90-title{font-size:19px;font-weight:900;color:#155e9f;line-height:1.2;overflow-wrap:anywhere}
     .ps90-sub{font-size:12px;color:#64748b;margin-top:3px}
@@ -425,7 +436,7 @@ async function fetchSaleInvoices(masp, ngay, direction) {
   const rows = [];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase.from("hoadon_banle")
-      .select("sohd,ngay,diadiem,loaihd,manv")
+      .select("sohd,ngay,diadiem,loaihd,manv,created_at,kiem_nhapkho")
       .in("sohd", ids.slice(i, i + 100)).eq("ngay", ngay).eq("diadiem", coso);
     if (error) throw error;
     for (const h of data || []) {
@@ -433,10 +444,30 @@ async function fetchSaleInvoices(masp, ngay, direction) {
       if (!saleTypes.has(type)) continue;
       const item = groups.get(h.sohd);
       if (!item) continue;
-      rows.push({ ...item, manv: h.manv, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
+      rows.push({ ...item, manv: h.manv, created_at: h.created_at, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
     }
   }
   return rows.sort((a,b) => a.sohd.localeCompare(b.sohd, "vi", {numeric:true}));
+}
+
+// RPC nhập/chuyển giữ nguyên; bổ sung thông tin đầu hóa đơn theo khóa chính sohd.
+async function boSungThongTinHoaDon(rows) {
+  const ids = [...new Set(rows.map(r => r.sohd).filter(Boolean))];
+  const headers = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const { data, error } = await supabase.from("hoadon_banle")
+        .select("sohd,created_at,kiem_nhapkho").in("sohd", ids.slice(i, i + 100));
+      if (error) throw error;
+      for (const h of data || []) headers.set(h.sohd, h);
+    } catch (err) {
+      console.warn("PS90: không đọc được thông tin bổ sung hóa đơn", err);
+    }
+  }
+  return rows.map(r => {
+    const h = headers.get(r.sohd);
+    return { ...r, created_at: h?.created_at, kiem_nhapkho: h?.kiem_nhapkho, thongtin_hd_ok: !!h };
+  });
 }
 
 function openTransferInvoice(sohd) {
@@ -557,7 +588,9 @@ async function open(maspRaw) {
     };
     move();
     try {
-      const rows = isSale ? await fetchSaleInvoices(masp, ngay, direction) : isPurchase ? await fetchPurchaseInvoices(masp, ngay) : await fetchTransferInvoices(masp, ngay, direction);
+      let rows = isSale ? await fetchSaleInvoices(masp, ngay, direction) : isPurchase ? await fetchPurchaseInvoices(masp, ngay) : await fetchTransferInvoices(masp, ngay, direction);
+      if (req !== detailRequest || !popup.isConnected) return;
+      if (!isSale && rows.length) rows = await boSungThongTinHoaDon(rows);
       if (req !== detailRequest || !popup.isConnected) return;
       const content = popup.querySelector(".ps90-detail-content");
       if (!rows.length) {
@@ -567,7 +600,8 @@ async function open(maspRaw) {
         content.innerHTML = `<div><strong>${esc(String(total))} sản phẩm · ${rows.length} hóa đơn</strong></div>` +
           (isSale && total !== num(button.dataset.qty) ? `<div class="ps90-detail-warn">Số tổng hợp: ${esc(button.dataset.qty)}; tìm được: ${esc(String(total))}. Cần đối chiếu loại chứng từ, quyền đọc và sổ chi tiết tồn.</div>` : "") +
           rows.map(r => `<div class="ps90-detail-row"><strong>${esc(r.sohd)}</strong>` +
-            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}${isSale && r.sizeText ? ` · Size: ${esc(r.sizeText)}` : ""}</div>` +
+            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))} · ${esc(gioHoaDon(r.created_at))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}${isSale && r.sizeText ? ` · Size: ${esc(r.sizeText)}` : ""}</div>` +
+            `<div class="ps90-detail-note"><strong>Ghi chú:</strong> ${esc(r.thongtin_hd_ok ? (String(r.kiem_nhapkho ?? "").trim() || "Không có") : "Không đọc được thông tin bổ sung")}</div>` +
             `<button class="ps90-detail-open" data-sohd="${esc(r.sohd)}" type="button">Xem hóa đơn</button></div>`).join("");
         content.querySelectorAll(".ps90-detail-open").forEach(btn => btn.addEventListener("click", () => openTransferInvoice(btn.dataset.sohd)));
       }
