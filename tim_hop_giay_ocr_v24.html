@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tìm hộp trên kệ – Smart OCR | Hoàn Tuyết</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f4f7f6;color:#153b34;font:16px/1.44 system-ui,sans-serif}
+main,#bao{max-width:650px;margin:auto;padding:16px}small,p{color:#486761}small{font-size:13px}h1{font-size:25px;margin:4px 0 14px}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #93aaa5;border-radius:9px;padding:8px 12px;min-height:44px}
+button{cursor:pointer;touch-action:manipulation}button:disabled{opacity:.55;cursor:default}
+.hang{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:9px 0}
+#ma{flex:1;min-width:100px;text-transform:uppercase}
+.chinh,button[aria-pressed=true]{color:white;background:#105c50;border-color:#105c50}
+#khung{position:relative;margin:8px 0}img{display:block;width:100%}
+.tem{position:absolute;padding:0;min-height:0;background:transparent;border:3px solid #31ff98;border-radius:5px;box-shadow:0 0 0 1px #112f28}
+.tem.mo{border-color:#ffca33}.tem span{position:absolute;right:100%;top:-3px;background:#123e35;color:white;font:bold 13px/1.6 system-ui;white-space:nowrap;padding:0 5px;border-radius:4px}
+.tem.phai span{left:100%;right:auto}.tem.mo span{background:#694500}
+#ds button{display:block;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}
+dialog{width:min(94vw,600px);border:0;border-radius:14px;color:inherit;overflow-wrap:anywhere}dialog::backdrop{background:#071914bd}canvas{display:block;width:100%;margin:10px 0}
+#login-container{overflow:auto}#login-container>div{max-width:100%;max-height:100%;overflow:auto}#login-container input{max-width:100%}
+#tin{font-size:14px;margin:8px 0;color:#445e57}#tin.loi{color:#992d16} [hidden]{display:none!important}
+#khung.chonvung{touch-action:none}#khung.chonvung #dau{pointer-events:none}#vungchon{position:absolute;border:2px dashed #00cfff;background:#00cfff22;pointer-events:none} textarea{width:100%;min-height:180px}</style></head><body>
+<div id="bao">Đang mở trang. Nếu thông báo này vẫn hiện, hãy mở đường dẫn website bằng Safari hoặc Chrome. Bản xem trước tệp không chạy được chức năng tìm hàng.</div>
+<main id="app-container" style="display:none">
+<small>HOÀN TUYẾT　 /　 KHO GIÀY　 ·　 SMART OCR V2.4</small>
+<h1>Tìm hộp trên kệ – Smart OCR</h1>
+<div class="hang"><button id="kiemtra">Kiểm tra phiên</button><button id="danglai">Đăng nhập lại</button></div>
+<div id="phien" role="status" style="font-size:14px;overflow-wrap:anywhere"></div>
+<div class="hang"><button id="chup">Chụp kệ</button><button id="chon">Chọn ảnh</button><button id="quet" class="chinh" disabled>Đọc kỹ ảnh</button></div>
+<div class="hang"><button id="dung" hidden>Dừng</button><button id="lamlai">Đọc lại từ đầu</button><button id="xuat" disabled>Tải kết quả</button><button id="nhapnhatky">Nhập nhật ký cũ</button><input hidden type="file" id="tepnhatky" accept=".json,.txt,application/json,text/plain"><button id="copy" class="chinh">Copy toàn bộ OCR</button></div>
+<div class="hang"><label for="chedo">Chế độ</label><select id="chedo"><option value="tocdo">Tốc độ thử nghiệm</option><option value="nhanh" selected>Nhanh thông minh</option><option value="ky">Kỹ đa hướng</option><option value="muctieu">Tìm mã mục tiêu</option></select><a href="tim_hop_giay_ocr_v23.html">V2.3</a> · <a href="tim_hop_giay_ocr_v22.html">V2.2</a> · <a href="tim_hop_giay_ocr_v21.html">V2.1</a> · <a href="tim_hop_giay.html">Gemini V1.2</a> · <a href="tim_hop_giay_ocr_v2.html">Smart OCR V2.0</a> · <a href="tim_hop_giay_ocr.html">OCR V1.0</a></div><div id="tiendo" role="status" style="margin:10px 0"></div>
+<input hidden type="file" id="may" accept="image/*" capture="environment"><input hidden type="file" id="tep" accept="image/*">
+<small>PaddleOCR tại thiết bị. Quét tổng thể trước, sau đó ưu tiên vùng tem, chữ mờ và đa hướng. Lần đầu cần tải mô hình. Không gửi ảnh tới Gemini.</small>
+<div class="hang"><label for="ma">Mã hàng</label><input id="ma" type="search" autocomplete="off" autocapitalize="characters" placeholder="Ví dụ 1663" maxlength="80"></div>
+<div class="hang"><label for="kieutim">Kiểu tìm</label><select id="kieutim"><option value="contains">Bao gồm</option><option value="prefix">Bắt đầu</option><option value="exact">Chính xác</option></select></div><div class="hang" id="size" role="group" aria-label="Lọc size"><button aria-pressed="true">Mọi size</button></div>
+<strong id="dem" aria-live="polite"></strong><div id="tin" role="status"></div>
+<div class="hang"><button id="docsize" class="chinh" disabled>Đọc bổ sung size của mã đang tìm</button><button id="chonvung">Khoanh vùng đọc kỹ</button><button id="docvung" disabled>Đọc vùng chọn</button></div><div id="khung" hidden><img id="anh" alt="Ảnh kệ vừa chọn"><div id="dau"></div><div id="vungchon" hidden></div></div>
+<small id="goiy">Chụp thẳng mặt tem, đủ sáng. Nếu kệ rộng, chụp từng phần.</small>
+<p id="thongkephu"></p><div class="hang"><label><input id="hienphu" type="checkbox" style="min-height:0"> Hiện vùng nghi trùng và dữ liệu phụ</label><button id="napdm">Nạp danh mục mã TXT</button><input hidden type="file" id="tepdm" accept=".txt"></div><p id="chuaroma"></p><label><input id="gan" type="checkbox" style="min-height:0"> Hiện mã gần giống (nghi vấn)</label><details><summary>Nhật ký chữ OCR gốc</summary><pre id="raw" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><div id="ds"></div><button id="xoa" hidden>Xóa ảnh trên trang</button>
+<details id="copybox" hidden><summary>Nhật ký để sao chép thủ công</summary><textarea id="copytext" readonly></textarea></details></main>
+<dialog id="phong"><strong id="ten"></strong><canvas id="cat"></canvas><p id="chitiet" style="white-space:pre-wrap"></p><div class="hang"><label>Mã xác minh <input id="sua_ma" maxlength="80"></label><label>Size <input id="sua_size" type="number" min="38" max="46" style="width:85px"></label><button id="luuxacminh">Lưu xác minh</button></div><button id="docmot">Đọc lại size vùng này</button><form method="dialog"><button class="chinh">Đóng</button></form></dialog>
+<script type="module" src="./scripts/tim_hop_giay_ocr_v24.js?v=2.4"></script></body></html>
