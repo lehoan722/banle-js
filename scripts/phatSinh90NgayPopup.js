@@ -192,8 +192,8 @@ function buildRows(history) {
     const cells = [
       historyCell("Ngày", `<span class="ps90-date-full">${esc(vnDate(ngay))}</span><span class="ps90-date-short">${esc(vnDate(ngay).replace(/(\d{2}\/\d{2}\/)\d{2}(\d{2})$/, "$1$2"))}</span>`, "ps90-date"),
       historyCell("Nhập mua", num(nhap) !== 0 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="nhap_mua" title="Xem hóa đơn nhập mua">${movementHtml(nhap)}</button>` : "", "n"),
-      historyCell("Bán CS1", movementHtml(b1, r.size_ban_cs1), "n", formattedMovement(b1, r.size_ban_cs1)),
-      historyCell("Bán CS2", movementHtml(b2, r.size_ban_cs2), "n", formattedMovement(b2, r.size_ban_cs2)),
+      historyCell("Bán CS1", num(b1) !== 0 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="ban_cs1" data-qty="${esc(b1)}" title="Xem hóa đơn bán CS1">${movementHtml(b1, r.size_ban_cs1)}</button>` : "", "n", formattedMovement(b1, r.size_ban_cs1)),
+      historyCell("Bán CS2", num(b2) !== 0 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="ban_cs2" data-qty="${esc(b2)}" title="Xem hóa đơn bán CS2">${movementHtml(b2, r.size_ban_cs2)}</button>` : "", "n", formattedMovement(b2, r.size_ban_cs2)),
       historyCell("CS1 → CS2", c12 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="cs1_cs2" title="Xem hóa đơn chuyển CS1 → CS2">${movementHtml(c12, r.size_chuyen_cs1_cs2)}</button>` : "", "n", formattedMovement(c12, r.size_chuyen_cs1_cs2)),
       historyCell("CS2 → CS1", c21 ? `<button type="button" class="ps90-transfer" data-date="${esc(String(ngay).slice(0,10))}" data-direction="cs2_cs1" title="Xem hóa đơn chuyển CS2 → CS1">${movementHtml(c21, r.size_chuyen_cs2_cs1)}</button>` : "", "n", formattedMovement(c21, r.size_chuyen_cs2_cs1)),
       historyCell("Trả NCC", movementHtml(traNcc, r.size_tra_ncc), "n", formattedMovement(traNcc, r.size_tra_ncc)),
@@ -397,6 +397,48 @@ async function fetchPurchaseInvoices(masp, ngay) {
   return normalizeArray(data);
 }
 
+// Tra cứu theo quyền đọc hiện hành (RLS), chỉ khi bấm vào ô bán hàng.
+async function fetchSaleInvoices(masp, ngay, direction) {
+  const coso = direction === "ban_cs1" ? "cs1" : "cs2";
+  const pageSize = 200;
+  const groups = new Map();
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("ct_hoadon_banle")
+      .select("sohd,soluong,size,created_at")
+      .eq("masp", masp).eq("ngay", ngay).eq("diadiem", coso)
+      .order("sohd").order("created_at").order("size").order("soluong")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    for (const r of data || []) {
+      if (!r.sohd) continue;
+      const item = groups.get(r.sohd) || { sohd: r.sohd, ngay, qty: 0, sizes: new Map() };
+      item.qty += num(r.soluong);
+      const size = String(r.size ?? "").trim();
+      if (size) item.sizes.set(size, (item.sizes.get(size) || 0) + num(r.soluong));
+      groups.set(r.sohd, item);
+    }
+    if ((data || []).length < pageSize) break;
+    if (offset >= 100000) throw new Error("Quá nhiều dòng chi tiết; hãy đối chiếu sổ chi tiết tồn.");
+  }
+  const ids = [...groups.keys()];
+  const saleTypes = new Set(["bancs1", "bancs2", "bannvcs1", "bannvcs2", "bancs1t", "bancs2t", "blt250608"]);
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase.from("hoadon_banle")
+      .select("sohd,ngay,diadiem,loaihd,manv")
+      .in("sohd", ids.slice(i, i + 100)).eq("ngay", ngay).eq("diadiem", coso);
+    if (error) throw error;
+    for (const h of data || []) {
+      const type = String(h.loaihd || h.sohd.split("_")[0]).toLowerCase();
+      if (!saleTypes.has(type)) continue;
+      const item = groups.get(h.sohd);
+      if (!item) continue;
+      rows.push({ ...item, manv: h.manv, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
+    }
+  }
+  return rows.sort((a,b) => a.sohd.localeCompare(b.sohd, "vi", {numeric:true}));
+}
+
 function openTransferInvoice(sohd) {
   const url = `${window.location.origin}/xemhoadon111.html?sohd=${encodeURIComponent(sohd)}`;
   // "noopener" có thể trả về null dù tab mới đã mở thành công.
@@ -488,15 +530,17 @@ async function open(maspRaw) {
   async function showTransferDetail(button) {
     const ngay = button.dataset.date;
     const direction = button.dataset.direction;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay || "") || !["cs1_cs2", "cs2_cs1", "nhap_mua"].includes(direction)) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay || "") || !["cs1_cs2", "cs2_cs1", "nhap_mua", "ban_cs1", "ban_cs2"].includes(direction)) return;
     closeDetail();
     const req = detailRequest;
     const popup = document.createElement("div");
     popup.className = "ps90-detail";
     popup.setAttribute("role", "dialog");
     const isPurchase = direction === "nhap_mua";
+    const isSale = direction === "ban_cs1" || direction === "ban_cs2";
+    const saleBranch = direction === "ban_cs1" ? "CS1" : "CS2";
     const heading = direction === "cs1_cs2" ? "CS1 → CS2" : "CS2 → CS1";
-    popup.innerHTML = `<div class="ps90-detail-header"><div><strong>${isPurchase ? "Hóa đơn nhập mua" : `Hóa đơn chuyển ${heading}`}</strong><div class="ps90-detail-small">${esc(masp)} · ${esc(vnDate(ngay))}</div></div><button class="ps90-detail-close" type="button" aria-label="Đóng">×</button></div><div class="ps90-detail-content">Đang lấy hóa đơn...</div>`;
+    popup.innerHTML = `<div class="ps90-detail-header"><div><strong>${isSale ? `Hóa đơn bán ${saleBranch}` : isPurchase ? "Hóa đơn nhập mua" : `Hóa đơn chuyển ${heading}`}</strong><div class="ps90-detail-small">${esc(masp)} · ${esc(vnDate(ngay))}</div></div><button class="ps90-detail-close" type="button" aria-label="Đóng">×</button></div><div class="ps90-detail-content">Đang lấy hóa đơn...</div>`;
     overlay.appendChild(popup);
     detailPanel = popup;
     popup.addEventListener("click", e => e.stopPropagation());
@@ -513,16 +557,17 @@ async function open(maspRaw) {
     };
     move();
     try {
-      const rows = isPurchase ? await fetchPurchaseInvoices(masp, ngay) : await fetchTransferInvoices(masp, ngay, direction);
+      const rows = isSale ? await fetchSaleInvoices(masp, ngay, direction) : isPurchase ? await fetchPurchaseInvoices(masp, ngay) : await fetchTransferInvoices(masp, ngay, direction);
       if (req !== detailRequest || !popup.isConnected) return;
       const content = popup.querySelector(".ps90-detail-content");
       if (!rows.length) {
-        content.innerHTML = `<div class="ps90-detail-warn">Không tìm thấy chứng từ ${isPurchase ? "nhập mua" : "xuất chuyển"} tương ứng trong hóa đơn đã lưu. Có thể số tổng hợp gồm điều chỉnh khác; hãy đối chiếu sổ chi tiết tồn.</div>`;
+        content.innerHTML = `<div class="ps90-detail-warn">Không tìm thấy chứng từ ${isSale ? "bán hàng" : isPurchase ? "nhập mua" : "xuất chuyển"} tương ứng trong hóa đơn đã lưu. Có thể số tổng hợp gồm điều chỉnh khác; hãy đối chiếu sổ chi tiết tồn.</div>`;
       } else {
         const total = rows.reduce((s,r)=>s+num(r.qty),0);
         content.innerHTML = `<div><strong>${esc(String(total))} sản phẩm · ${rows.length} hóa đơn</strong></div>` +
+          (isSale && total !== num(button.dataset.qty) ? `<div class="ps90-detail-warn">Số tổng hợp: ${esc(button.dataset.qty)}; tìm được: ${esc(String(total))}. Cần đối chiếu loại chứng từ, quyền đọc và sổ chi tiết tồn.</div>` : "") +
           rows.map(r => `<div class="ps90-detail-row"><strong>${esc(r.sohd)}</strong>` +
-            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}</div>` +
+            `<div class="ps90-detail-small">${esc(vnDate(r.ngay))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}${isSale && r.sizeText ? ` · Size: ${esc(r.sizeText)}` : ""}</div>` +
             `<button class="ps90-detail-open" data-sohd="${esc(r.sohd)}" type="button">Xem hóa đơn</button></div>`).join("");
         content.querySelectorAll(".ps90-detail-open").forEach(btn => btn.addEventListener("click", () => openTransferInvoice(btn.dataset.sohd)));
       }

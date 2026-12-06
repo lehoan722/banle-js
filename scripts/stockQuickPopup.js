@@ -1232,7 +1232,7 @@ data-color-masp="${targetMasp}"
     try {
       if (!window.PhatSinh90NgayPopup?.open) {
         if (!phatSinh90NgayLoadPromise) {
-          phatSinh90NgayLoadPromise = import("/scripts/phatSinh90NgayPopup.js?v=20261202_5")
+          phatSinh90NgayLoadPromise = import("/scripts/phatSinh90NgayPopup.js?v=20261206_ban1")
             .catch((err) => {
               phatSinh90NgayLoadPromise = null;
               throw err;
