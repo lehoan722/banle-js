@@ -186,6 +186,21 @@
     display: none !important;
   }
 
+  /* Ghi chu: mot hang rieng, sau toan bo nut thao tac (ke ca QUET tao bang JS). */
+  .top-inputs > #ghichu {
+    display: block !important;
+    order: 999 !important;
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 34px !important;
+    font-size: 16px !important;
+    padding: 4px 8px !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+  }
+
   #mathang {
     flex: 0 1 25%;
     max-width: 25%;
