@@ -20,19 +20,21 @@ dialog{width:min(94vw,600px);border:0;border-radius:14px;color:inherit;overflow-
 </style></head><body>
 <div id="bao">Đang mở trang. Nếu thông báo này vẫn hiện, hãy mở đường dẫn website bằng Safari hoặc Chrome. Bản xem trước tệp không chạy được chức năng tìm hàng.</div>
 <main id="app-container" style="display:none">
-<small>HOÀN TUYẾT　 /　 KHO GIÀY　 ·　 V1.0.1</small>
+<small>HOÀN TUYẾT　 /　 KHO GIÀY　 ·　 V1.2</small>
 <h1>Tìm hộp trên kệ</h1>
 <div class="hang"><button id="kiemtra">Kiểm tra phiên</button><button id="danglai">Đăng nhập lại</button></div>
 <div id="phien" role="status" style="font-size:14px;overflow-wrap:anywhere"></div>
-<div class="hang"><button id="chup">Chụp kệ</button><button id="chon">Chọn ảnh</button><button id="quet" class="chinh" disabled>Quét ảnh</button></div>
+<div class="hang"><button id="chup">Chụp kệ</button><button id="chon">Chọn ảnh</button><button id="quet" class="chinh" disabled>Đọc kỹ ảnh</button></div>
+<div class="hang"><button id="dung" hidden>Dừng</button><button id="lamlai">Đọc lại từ đầu</button><button id="xuat" disabled>Tải kết quả</button></div>
+<div id="tiendo" role="status" style="margin:10px 0"></div>
 <input hidden type="file" id="may" accept="image/*" capture="environment"><input hidden type="file" id="tep" accept="image/*">
-<small>Khi bấm Quét ảnh, ảnh kệ được gửi tới Gemini. Chỉ chụp khu vực hàng hóa.</small>
+<small>Đọc kỹ gồm 6 vùng chồng mép và đọc lại từng tem. Tốn nhiều lượt Gemini hơn bản cũ. Giữ màn hình mở khi xử lý.</small>
 <div class="hang"><label for="ma">Đầu mã</label><input id="ma" type="search" autocomplete="off" autocapitalize="characters" placeholder="Ví dụ 1663" maxlength="80"></div>
 <div class="hang" id="size" role="group" aria-label="Lọc size"><button aria-pressed="true">Mọi size</button></div>
 <strong id="dem" aria-live="polite"></strong><div id="tin" role="status"></div>
 <div id="khung" hidden><img id="anh" alt="Ảnh kệ vừa chọn"><div id="dau"></div></div>
 <small id="goiy">Chụp thẳng mặt tem, đủ sáng. Nếu kệ rộng, chụp từng phần.</small>
-<div id="ds"></div><button id="xoa" hidden>Xóa ảnh trên trang</button>
+<p id="chuaroma"></p><div id="ds"></div><button id="xoa" hidden>Xóa ảnh trên trang</button>
 </main>
-<dialog id="phong"><strong id="ten"></strong><canvas id="cat"></canvas><form method="dialog"><button class="chinh">Đóng</button></form></dialog>
-<script type="module" src="./scripts/tim_hop_giay.js?v=101"></script></body></html>
+<dialog id="phong"><strong id="ten"></strong><canvas id="cat"></canvas><p id="chitiet" style="white-space:pre-wrap"></p><form method="dialog"><button class="chinh">Đóng</button></form></dialog>
+<script type="module" src="./scripts/tim_hop_giay.js?v=12"></script></body></html>
