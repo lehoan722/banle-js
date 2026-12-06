@@ -371,6 +371,10 @@ export default async function handler(req, res) {
         const action = String(req.body?.action || '');
         if (action === 'logout') { res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=0`); return res.status(200).json({ ok: true }) }
         const client = db();
+        if (action === "doc_tem_ke_v1") {
+            const { docTem } = await import("../../lib/doc_tem_ke.js");
+            return docTem(req, res, client);
+        }
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{})});
         if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
         if (action === 'dang_xuat_online_v2') return res.status(200).json({data:xoaPhienOnlineV2(req,res)});
