@@ -101,7 +101,7 @@ function applyPendingConfig(){
 }
 async function openDynamicSettings(){
   try{
-    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261201-v555");
+    const {openSettings}=await import("./timKiemNhanhSettings_v2.js?v=20261207-v281");
     await openSettings({supabase,onSaved:async p=>{
       if(!state.loading){if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;applyPendingConfig();if(state.group&&state.size)await search(true);else clearResults("Chọn nhóm và size để bắt đầu tìm kiếm.");}
       else if(Number(p.version)>=Number(pendingConfig?.version||0))pendingConfig=p;
@@ -122,7 +122,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2.7.1 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.8.1 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -572,7 +572,7 @@ async function search(reset=true){
     }
 
     // V2: 1 RPC duy nhất đã xử lý tồn hiện tại + chênh lệch kiểm + size 0 fallback.
-    const {data,error}=await supabase.rpc(dynamicVersion===null?"timkiemnhanh_search_v2_nhom_ao":"timkiemnhanh_search_v2_dynamic",{...paramsV2(off,40,state.mode),...(dynamicVersion===null?{}:{p_config_version:dynamicVersion})});
+    const {data,error}=await supabase.rpc(dynamicVersion===null?"timkiemnhanh_search_v2_nhom_ao":state.mode==="similar"?"timkiemnhanh_search_v281_dynamic":"timkiemnhanh_search_v2_dynamic",{...paramsV2(off,40,state.mode),...(dynamicVersion===null?{}:{p_config_version:dynamicVersion})});
     if(error)throw error;
     if(version!==requestVersion)return;
     const raw=normalizeFastRows(data||[]);
