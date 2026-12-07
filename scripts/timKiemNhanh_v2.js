@@ -122,7 +122,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2.8.2 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.8.3 FAST · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -637,7 +637,7 @@ function productCardHtml(sp,orderNo=0,totalNo=0){
   const xaClass=effectivePct?" discount-active":"";
   const strongClass=effectivePct>=50?" discount-strong":"";
   const isDiscountView=state.mode==="discount"&&effectivePct>0;
-  const discountBadge=isDiscountView?`<div class="search-discount-badge">${effectivePct}%</div>`:(effectivePct>=50?`<div class="search-discount-badge">${effectivePct}%</div>`:"");
+  const discountBadge=Number.isFinite(effectivePct)&&effectivePct>0?`<div class="search-discount-badge">${effectivePct}%</div>`:"";
   const matchedSize=String(sp.matched_size||"").trim();
   const sizeBadge=isDiscountView&&matchedSize?`<div class="search-size-badge">${esc(matchedSize)}</div>`:"";
   const badge=`${sizeBadge}${discountBadge}`;
