@@ -9,8 +9,8 @@ window.taoTemVoHopQR=function(t){
  if(cache.has(payload))return cache.get(payload);
  if(typeof QRious!=='function')fail('Không tải được thư viện tạo QR. Không in tem này.');
  const qr=new QRious({value:payload,size:580,padding:80,level:'M',background:'white',foreground:'black'});
- const ctx=document.createElement('canvas').getContext('2d');const chars=Array.from(ma), lines=[chars.slice(0,6).join(''),chars.slice(6,12).join(''),chars.slice(12).join('')].filter(Boolean);
- const fs=lines.length===1?[76]:lines.length===2?[72,72]:[58,58,33], ys=lines.length===1?[115]:lines.length===2?[76,159]:[59,120,164];
+ const ctx=document.createElement('canvas').getContext('2d');const chars=Array.from(ma), lines=[chars.slice(0,4).join(''),chars.slice(4,10).join(''),chars.slice(10).join('')].filter(Boolean);
+ const fs=lines.length===1?[100]:lines.length===2?[100,66]:[91,48,27], ys=lines.length===1?[125]:lines.length===2?[87,159]:[76,130,167];
  const text=lines.map((v,i)=>{ctx.font=`700 ${fs[i]}px Arial`;const width=ctx.measureText(v).width;return `<text x="80" y="${ys[i]}" font-family="Arial,sans-serif" font-weight="700" font-size="${fs[i]}" text-anchor="middle" ${width>154?'textLength="154" lengthAdjust="spacingAndGlyphs"':''}>${esc(v)}</text>`;}).join('');
  const html=`<div class="tem tem-vohop-qr-tomy108" style="width:35mm;height:19mm;display:flex;align-items:center;justify-content:space-between;background:#fff;box-sizing:border-box;overflow:hidden;border:0;margin:0;padding:0 .25mm;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180" style="width:16mm;height:18mm;flex:none;display:block;fill:#000">${text}</svg><img alt="QR ${esc(payload)}" src="${qr.toDataURL()}" style="width:18mm;height:18mm;flex:none;display:block;image-rendering:pixelated;"/></div>`;
  if(cache.size>=1000)cache.clear();cache.set(payload,html);return html;
