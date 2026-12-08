@@ -508,6 +508,7 @@
                             <option value="">– Chọn loại tem –</option>
                             <option value="giaydep">Tem giày dép</option>
                             <option value="quanao">Tem quần áo</option>
+                            <option value="tem_vohop_qr_tomy108">Tem vỏ hộp QR – TOMY 108</option>
                             <option value="tem_giamgia">Tem giảm giá</option>
                             <option value="tem_mavach">Tem mã vạch</option>
                             <option value="tem_mau">In size TOMY 108 (40 tem)</option>
@@ -536,7 +537,8 @@
         </div>
 
         <!-- QR Code lib -->
-        <script src="https://cdn.jsdelivr.net/npm/qrious/dist/qrious.min.js"></script>
+        <script src="./scripts/qrious.min.js"></script>
+        <script src="./scripts/tem_vohop_qr_v30.js"></script>
         <!-- ma vach Code  -->
         <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
         <!-- SheetJS for export Excel -->
@@ -1055,6 +1057,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                 });
 
+                if (loaiTem === 'tem_vohop_qr_tomy108') {
+                    try { for (const row of new Set(temsAll)) window.taoTemVoHopQR(row); }
+                    catch (e) { previewArea.innerHTML = ''; throw e; }
+                }
                 let spKhuyenMaiMap = {};
                 if (loaiTem === "tem_giamgia") {
                     spKhuyenMaiMap = await fetchKhuyenMaiByMasps(
@@ -1119,7 +1125,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     else html += `
                     
 
-                    ${loaiTem === "tem_mau" ? `
+                    ${loaiTem === "tem_vohop_qr_tomy108" ? window.taoTemVoHopQR(t) : loaiTem === "tem_mau" ? `
 <!-- Tem SIZE TOMY 108: giữ đúng lưới 5 cột x 8 hàng của CS2 -->
 <div class="tem tem-size-tomy108"
      data-size="${String(t.size ?? '').trim()}"
@@ -1560,7 +1566,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
 
-                const ok = (loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
+                const ok = (loaiTem === 'tem_vohop_qr_tomy108' || loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!ok) {
                     return;
                 }
@@ -1646,7 +1652,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
 
-                const okGia = (loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
+                const okGia = (loaiTem === 'tem_vohop_qr_tomy108' || loaiTem === 'tem_mau') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!okGia) return;
 
                 const ok = await renderAllPagesForPrint();

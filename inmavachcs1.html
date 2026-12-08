@@ -542,6 +542,7 @@
                             <option value="">– Chọn loại tem –</option>
                             <option value="giaydep">Tem giày dép</option>
                             <option value="quanao">Tem quần áo</option>
+                            <option value="tem_vohop_qr_tomy108">Tem vỏ hộp QR – TOMY 108</option>
                             <option value="tem_giamgia">Tem giảm giá</option>
                             <option value="tem_mavach">Tem mã vạch</option>
                             <option value="tem_mau">In size TOMY 108 (40 tem)</option>
@@ -571,7 +572,8 @@
         </div>
 
         <!-- QR Code lib -->
-        <script src="https://cdn.jsdelivr.net/npm/qrious/dist/qrious.min.js"></script>
+        <script src="./scripts/qrious.min.js"></script>
+        <script src="./scripts/tem_vohop_qr_v30.js"></script>
         <!-- ma vach Code  -->
         <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
         <!-- SheetJS for export Excel -->
@@ -1111,6 +1113,10 @@
                     }
                 });
 
+                if (loaiTem === 'tem_vohop_qr_tomy108') {
+                    try { for (const row of new Set(temsAll)) window.taoTemVoHopQR(row); }
+                    catch (e) { previewArea.innerHTML = ''; throw e; }
+                }
                 let spKhuyenMaiMap = {};
                 if (loaiTem === "tem_giamgia") {
                     spKhuyenMaiMap = await fetchKhuyenMaiByMasps(
@@ -1175,7 +1181,7 @@
                     else html += `
                     
 
-                    ${loaiTem === "tem_mau" ? `
+                    ${loaiTem === "tem_vohop_qr_tomy108" ? window.taoTemVoHopQR(t) : loaiTem === "tem_mau" ? `
 <!-- In SIZE trên giấy TOMY 108: 5 cột x 8 hàng, 40 ô/trang. -->
 <div class="tem tem-size-tomy108"
      data-size="${String(t.size ?? '').trim()}"
@@ -1671,7 +1677,7 @@
                     return;
                 }
 
-                const ok = (loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
+                const ok = (loaiTem === 'tem_vohop_qr_tomy108' || loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!ok) {
                     return;
                 }
@@ -1757,7 +1763,7 @@
                     return;
                 }
 
-                const okGia = (loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
+                const okGia = (loaiTem === 'tem_vohop_qr_tomy108' || loaiTem === 'tem_mau' || loaiTem === 'tem_vohop_tomy108') ? true : kiemTraGiaLeTruocKhiIn();
                 if (!okGia) return;
 
                 const ok = await renderAllPagesForPrint();
