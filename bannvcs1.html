@@ -503,7 +503,7 @@
 
         <div class="top-inputs">
             <div style="position: relative;">
-                <input id="masp" placeholder="Mã SP" autocomplete="off" />
+                <input id="masp" readonly placeholder="Mã SP" autocomplete="off" />
                 <div id="popup_masp"
                     style="position: absolute; top: 100%; left: 0; width: 300px; max-height: 120px; background: #fff; border: 1px solid #ccc; display: none; overflow-y: auto; z-index: 10000;">
                 </div>
@@ -511,9 +511,9 @@
             <input id="soluong" value="1" />
             <input id="dvt" placeholder="DVT" />
             <input id="size" placeholder="SIZE" />
-            <input id="gia" placeholder="Giá SP" />
-            <input id="khuyenmai" placeholder="khuyen mai" />
-            <input id="thanhtien" placeholder="Thành tiền" />
+            <input id="gia" readonly placeholder="Giá SP" />
+            <input id="khuyenmai" readonly placeholder="khuyen mai" />
+            <input id="thanhtien" readonly placeholder="Thành tiền" />
             <input id="sohd" placeholder="Số HĐ" />
             <input id="vitri" placeholder="vi tri" readonly />
             <button id="xemtonkho">🔍</button>
@@ -601,7 +601,7 @@
                                 <option value="ck">Chuyển khoản</option>
                             </select></label>
 
-                        <label>Chiết khấu <input id="chietkhau" /></label>
+                        <label>Chiết khấu <input id="chietkhau" readonly /></label>
                         <label>Tổng KM <input id="tongkm" readonly="" /></label>
 
                         <label>Mặt hàng <input id="mathang" readonly="" /></label>
@@ -704,7 +704,6 @@
             <button id="btnCopy">Copy</button>
             <button id="btnDanExcel">Dán</button>
             <button id="btnCCN">CCN</button>
-            <button id="btn-logout" type="button">THOAT PM</button>
 
 
             <!-- Popup tìm khách hàng
@@ -768,7 +767,6 @@
 
             // Hàm được gọi khi đăng nhập thành công
             onLoginSuccess: async (nhanvien, { diadiem, session }) => {
-                window.__HT_TKN_NV_READY = false;
                 // 1. Lưu thông tin vào localStorage giống logic cũ
                 if (diadiem) {
                     localStorage.setItem("diadiem", diadiem);
@@ -824,6 +822,8 @@
                     return false;
                 }
                 if (okInit === false) return false;
+                const btnScanQuick = document.getElementById("btnScanQuick");
+                if (btnScanQuick) btnScanQuick.disabled = true;
                 // 6. Chọn tab & checkbox mặc định giống code cũ
                 if (typeof window.switchTab === "function") {
                     window.switchTab("thongtin");
@@ -843,8 +843,6 @@
 
                 const loginContainer = document.getElementById("login-container");
                 if (loginContainer) loginContainer.style.display = "none";
-                // Batch bridge must wait for login, startup and default checkboxes.
-                window.__HT_TKN_NV_READY = true;
             }
         });
     </script>
@@ -875,9 +873,22 @@
         });
 
         // ✅ Hàm dùng chung để dán dữ liệu Excel vào bảng
-        function danDuLieuExcelVaoBang(text) {
+        async function danDuLieuExcelVaoBang(text) {
             const rows = String(text || '').trim().split('\n').map(r => r.split('\t'));
             const tbody = document.querySelector('#bangketqua tbody');
+            const { tinhKhuyenMai } = await import('./scripts/khuyenmai.js');
+            const money = v => Number(String(v ?? '').trim().replace(/[.,\s]/g, ''));
+            for (const r of rows) {
+                const sp = window.sanPhamData?.[String(r[0] || '').trim().toUpperCase()];
+                const gia = sp ? money(sp.giale || 0) : NaN;
+                const km = sp ? (tinhKhuyenMai(sp, gia) || 0) : NaN;
+                const sl = Number(r[3]);
+                if (r.length < 8 || !sp || !Number.isInteger(sl) || sl <= 0 ||
+                    money(r[5]) !== gia || money(r[6]) !== km * sl || money(r[7]) !== (gia-km)*sl) {
+                    alert('Không dán được: mã hàng, giá hoặc KM không đúng danh mục. Hãy nhập/quét mã hoặc tải lại danh mục.');
+                    return;
+                }
+            }
 
             rows.forEach(rowArr => {
                 if (rowArr.length < 2) return;
@@ -914,7 +925,7 @@
                     return;
                 }
 
-                danDuLieuExcelVaoBang(text);
+                await danDuLieuExcelVaoBang(text);
 
             } catch (err) {
                 console.error('Không đọc được clipboard:', err);
@@ -923,10 +934,10 @@
         });
 
         // ✅ Ctrl+V trực tiếp vào bảng
-        document.getElementById('bangketqua')?.addEventListener('paste', function (e) {
+        document.getElementById('bangketqua')?.addEventListener('paste', async function (e) {
             e.preventDefault();
             const text = e.clipboardData.getData('text/plain');
-            danDuLieuExcelVaoBang(text);
+            await danDuLieuExcelVaoBang(text);
         });
     </script>
 
@@ -942,26 +953,51 @@
     </script>
 
 
-    <!-- Đăng xuất bán nhân viên: không backup, không hỏi xác nhận -->
+    <!-- Overlay loading khi backup -->
+    <div id="backup-overlay" style="
+    display:none; position:fixed; left:0; top:0; width:100vw; height:100vh; z-index:99999;
+    background:rgba(0,0,0,0.18); backdrop-filter: blur(2px); text-align:center;">
+        <div style="position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);">
+            <img src="https://i.gifer.com/ZZ5H.gif" width="64" alt="loading...">
+            <div style="font-size:1.2em;font-weight:bold; color:#004;">Đang backup toàn bộ dữ liệu, vui lòng chờ...
+            </div>
+        </div>
+    </div>
+
     <script type="module">
-        import { dangXuatDungChung } from './scripts/authModule.js';
+        import { backupAllTablesToZip } from './scripts/backup.js';
 
         const btnLogout = document.getElementById('btn-logout');
-        btnLogout.onclick = async function () {
-            if (btnLogout.disabled) return;
-            btnLogout.disabled = true;
-            window.__HT_TKN_NV_READY = false;
-            try {
-                localStorage.removeItem('supabase_access_token');
-                localStorage.removeItem('sua_hoadon');
-                localStorage.removeItem('xoa_hoadon');
-                await dangXuatDungChung({ clearDraft: true, reloadPage: true });
-            } catch (err) {
-                console.error('Lỗi đăng xuất:', err);
-                btnLogout.disabled = false;
-                alert('Không thể đăng xuất. Vui lòng thử lại.');
+        if (btnLogout) {
+            btnLogout.onclick = async function () {
+                await dangXuatApp();
+            };
+        }
+
+        async function dangXuatApp() {
+            // Copy đoạn đăng xuất cũ ở đây hoặc gọi hàm logout bạn đã viết
+            if (window.supabase && window.supabase.auth) {
+                await window.supabase.auth.signOut();
+                localStorage.clear();
+                sessionStorage.clear();
+                localStorage.removeItem("quyen_sua_hoadon");
             }
-        };
+            document.getElementById('login-manv').value = "";
+            document.getElementById('login-error').textContent = "";
+            document.getElementById('login-container').style.display = '';
+            document.getElementById('app-container').style.display = 'none';
+            const tbody = document.getElementById('bangketqua').querySelector('tbody');
+            if (tbody) tbody.innerHTML = '';
+            if (typeof window.bangKetQua !== "undefined") window.bangKetQua = {};
+            const idsToClear = ['mathang', 'tongsl', 'tongkm', 'phaithanhtoan', 'khachtra', 'conlai'];
+            idsToClear.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            localStorage.removeItem('draft_hoadon');
+            sessionStorage.removeItem('draft_hoadon');
+            document.getElementById('login-manv').focus();
+        }
     </script>
     <!-- Popup tồn/bán nhanh theo mã (xnt17_tonban_snapshot) -->
     <script src="/scripts/stockQuickPopup.js?v=77"></script>
@@ -970,7 +1006,7 @@
     <script src="scripts/menu-component.js"></script>
 
     <script type="module">
-        import { mountKhachHangSuggest } from "./scripts/dmkhachhang_diem.js?v=20261204-v27";
+        import { mountKhachHangSuggest } from "./scripts/dmkhachhang_diem.js";
 
         function setVal(id, val) {
             const el = document.getElementById(id);
@@ -1170,7 +1206,6 @@
 
         document.addEventListener("DOMContentLoaded", () => {
             mountKhachHangSuggest({
-                tknCustomerBridge: true,
                 inputId: "makh",
                 tenInputId: "khachhang",
                 suggestBoxId: "khSuggestList",
@@ -1242,23 +1277,62 @@
     <script type="module">
         import { saveBanLe111 } from "./scripts/services/banlemtcs111SaveEntry.js";
 
-        // Chính sách in tự động do module khongInHoaDon quản lý.
-        async function luuHoaDonNV(context) {
+        // ✅ Lưu xong chỉ báo thành công, không hỏi/in/xem hóa đơn nữa
+        async function luuHoaDonNVKhongIn(context) {
             // Chan truoc KHI goi dich vu luu: ca nut Luu va phim F2.
             if (!window.BANNV_PHOTO_GUARD?.checkBeforeSave?.()) {
                 if (!window.BANNV_PHOTO_GUARD) alert('Module xac nhan anh chua tai. Vui long tai lai trang.');
                 return { ok:false, code:'PHOTO_NOT_CONFIRMED' };
             }
-            const result = await saveBanLe111(context);
-            if (result?.ok) {
-                window.resetQLMK?.();
+            const oldConfirm = window.confirm;
+            const oldPrint = window.print;
+            const oldOpen = window.open;
+
+            window.__SKIP_PRINT_AFTER_SAVE = true;
+            window.__KHONG_IN_HOA_DON_SAU_LUU = true;
+
+            window.confirm = function (msg) {
+                const text = String(msg || "").toLowerCase();
+                if (text.includes("in") || text.includes("hóa đơn") || text.includes("hoá đơn") || text.includes("xem in")) {
+                    return false;
+                }
+                return oldConfirm.call(window, msg);
+            };
+
+            window.print = function () {
+                console.log("Đã chặn lệnh in hóa đơn sau khi lưu.");
+            };
+
+            window.open = function (url, target, features) {
+                const text = String(url || "").toLowerCase();
+                if (text.includes("xemhoadon") || text.includes("hoadon") || text.includes("print") || text.includes("invoice")) {
+                    console.log("Đã chặn mở trang in hóa đơn sau khi lưu:", url);
+                    return null;
+                }
+                return oldOpen.call(window, url, target, features);
+            };
+
+            try {
+                const result = await saveBanLe111(context);
+
+                if (result?.ok) {
+                    window.resetQLMK?.();
+                    alert("✅ Đã lưu dữ liệu thành công");
+                }
+
+                return result;
+            } finally {
+                window.confirm = oldConfirm;
+                window.print = oldPrint;
+                window.open = oldOpen;
+                window.__SKIP_PRINT_AFTER_SAVE = false;
+                window.__KHONG_IN_HOA_DON_SAU_LUU = false;
             }
-            return result;
         }
 
         setTimeout(function () {
             window.LUU_HOADON_F2 = async () => {
-                return await luuHoaDonNV("F2-NV");
+                return await luuHoaDonNVKhongIn("F2-NV");
             };
         }, 1000);
 
@@ -1280,7 +1354,7 @@
             }
 
             try {
-                const result = await luuHoaDonNV("BTN-LUU-NV");
+                const result = await luuHoaDonNVKhongIn("BTN-LUU-NV");
 
                 if (!result?.ok) {
                     console.warn("saveBanLe111 NV không trả ok=true:", result);
@@ -1843,10 +1917,9 @@ Shop chân thành cảm ơn!`;
     <script type="module" src="scripts/viettelInvoice.js"></script>
     <script src="scripts/stockQuickSimilar.js"></script>
     
-    <script src="/scripts/salesCopilotBridgeBannv.js?v=20261204-v271"></script>
-    <script type="module" src="scripts/bannvSuaSize.js?v=2"></script>
+    <script src="/scripts/salesCopilotBridgeBannv.js?v=52"></script>
 
-    <script type="module" src="./scripts/khongInHoaDon.js?v=20261127v1"></script>
+    <script type="module" src="scripts/bannvSuaSize.js?v=2"></script>
 </body>
 
 </html>
