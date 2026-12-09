@@ -1782,6 +1782,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             tenmau: (r.tenmau || '').trim()
                         }));
 
+                    allMauSacOptions.sort(soSanhMauUuTien);
                     renderMauSacPopup();
                 } catch (e) {
                     console.error(e);
@@ -2017,6 +2018,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     return thongBaoMaSai('Mã sản phẩm có khoảng trắng, dấu tiếng Việt, ký tự đặc biệt hoặc cấu trúc mã không hợp lệ: "' + rawMasp + '".', 'maspInput');
                 }
                 const rawColor = document.getElementById('mausacInput').value;
+                if (laKhongMau(rawColor)) return true;
                 for (const rawToken of rawColor.split(',')) {
                     const token = rawToken.trim(); // Dấu cách giữa các mã màu (sau dấu phẩy) không thuộc MASP.
                     if (token && !MA_MAU_ASCII_RX.test(token)) {
@@ -2294,7 +2296,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 const maspRaw = document.getElementById('maspInput').value.trim().toUpperCase();
                 const maspGoc = maspRaw.split('.')[0].trim();
 
-                const colors = parseColorsFromInput(document.getElementById('mausacInput').value);
+                const khongMau = laKhongMau(document.getElementById('mausacInput').value);
+                const colors = khongMau ? [] : parseColorsFromInput(document.getElementById('mausacInput').value);
                 const maspDayDu = maspRaw;
 
                 if (!maspGoc) {
@@ -2340,9 +2343,13 @@ document.addEventListener("DOMContentLoaded", function () {
                         ...baseData
                     }));
                 }
-                // 2) Không có màu => chỉ chấp nhận nếu đang sửa mã cũ không có màu
+                // 2) Không màu: chọn rõ ràng khi tạo mới; vẫn cho sửa mã cũ không màu.
                 else {
-                    if (isEditMode && !maspDayDu.includes('.')) {
+                    if (khongMau && maspDayDu.includes('.')) {
+                        alert('Mã đang có hậu tố màu. Hãy nhập mã gốc không có dấu chấm và kiểm tra lại sản phẩm trước khi lưu.');
+                        return;
+                    }
+                    if ((khongMau || isEditMode) && !maspDayDu.includes('.')) {
                         records = [{
                             masp: maspDayDu,
                             mausac: '',
@@ -2354,7 +2361,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
 Bạn chưa nhập màu sắc.
 
-✔ Nếu là mã mới → BẮT BUỘC phải chọn màu.
+✔ Nếu là mã mới → chọn màu hoặc chọn Không màu.
 ✔ Chỉ được bỏ qua màu khi:
    → SỬA mã cũ KHÔNG có màu.
 
@@ -2975,6 +2982,30 @@ Bạn chưa nhập màu sắc.
             const mausacPreview = document.getElementById('mausacPreview');
             const mausacWrap = document.getElementById('mausacWrap');
 
+            // IMV KHONG MAU V1: lựa chọn giao diện, không phải mã trong CSDL.
+            const LUA_CHON_KHONG_MAU = 'Không màu';
+            function laKhongMau(value) {
+                return (value || '').trim().toLocaleLowerCase('vi') === 'không màu';
+            }
+            function khoaTenMau(value) {
+                return (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                    .toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]/g, '');
+            }
+            function hangUuTienMau(item) {
+                const ten = khoaTenMau(item.tenmau);
+                const ma = khoaTenMau(item.mamau);
+                const nhom = [['den'], ['trang'], ['ghidam','xamdam'], ['ghinhat','xamnhat'], ['kem'], ['nau'], ['ke'], ['xanh']];
+                const exact = nhom.findIndex(g => g.includes(ten) || g.includes(ma));
+                if (exact >= 0) return exact;
+                // Chỉ nhóm các biến thể có tên bắt đầu bằng Xanh hoặc Kẻ.
+                if (ten.startsWith('xanh')) return 7;
+                if (/^k[eẻ]/i.test(item.tenmau || '') && ten.startsWith('ke') && !ten.startsWith('kem')) return 6;
+                return 8;
+            }
+            function soSanhMauUuTien(a, b) {
+                return hangUuTienMau(a) - hangUuTienMau(b) || a.mamau.localeCompare(b.mamau, 'vi');
+            }
+
             function normalizeColorToken(str) {
                 return (str || '')
                     .trim()
@@ -2982,6 +3013,7 @@ Bạn chưa nhập màu sắc.
             }
 
             function parseColorsFromInput(value) {
+                if (laKhongMau(value)) return [LUA_CHON_KHONG_MAU];
                 const arr = (value || '')
                     .split(',')
                     .map(normalizeColorToken)
@@ -3016,7 +3048,7 @@ Bạn chưa nhập màu sắc.
                     return;
                 }
 
-                const previewCodes = colors.map(c => `${baseCode}.${c}`);
+                const previewCodes = laKhongMau(mausacInput.value) ? [baseCode + ' (không màu)'] : colors.map(c => `${baseCode}.${c}`);
                 mausacPreview.textContent = 'Sẽ tạo: ' + previewCodes.join(', ');
             }
 
@@ -3033,6 +3065,9 @@ Bạn chưa nhập màu sắc.
                 const filteredOptions = allMauSacOptions.filter(item =>
                     !kw || normalizeColorToken(item.mamau).includes(kw) ||
                     normalizeColorToken(item.tenmau).includes(kw));
+                if (!kw || khoaTenMau(LUA_CHON_KHONG_MAU).includes(khoaTenMau(kw))) {
+                    filteredOptions.push({ mamau: LUA_CHON_KHONG_MAU, tenmau: '', khongMau: true });
+                }
                 mausacPopupList.replaceChildren();
                 if (!filteredOptions.length) {
                     const msg = document.createElement('div');
@@ -3058,14 +3093,21 @@ Bạn chưa nhập màu sắc.
             function syncPopupChecksFromInput() {
                 const selectedColors = cacMauDaChon();
                 mausacPopupList.querySelectorAll('[data-mamau]').forEach(row => {
-                    row.dataset.selected = String(selectedColors.includes(normalizeColorToken(row.dataset.mamau)));
+                    row.dataset.selected = String(laKhongMau(row.dataset.mamau) ? laKhongMau(mausacInput.value) : selectedColors.includes(normalizeColorToken(row.dataset.mamau)));
                 });
             }
 
             function chonMauSacV3(changedColor) {
+                if (laKhongMau(changedColor)) {
+                    mauDangTim = null;
+                    setColorsToInput([LUA_CHON_KHONG_MAU]);
+                    mausacInput.focus();
+                    openMauSacPopup('');
+                    return;
+                }
                 const color = normalizeColorToken(changedColor);
                 if (!color) return;
-                const colors = cacMauDaChon();
+                const colors = cacMauDaChon().filter(c => !laKhongMau(c));
                 if (!colors.includes(color)) colors.push(color);
                 mauDangTim = null;
                 mausacInput.value = colors.join(',') + ',';
@@ -3157,7 +3199,7 @@ Bạn chưa nhập màu sắc.
                     item => item.mamau === normalizeColorToken(currentKeyword)
                 );
 
-                openMauSacPopup(isExactColor ? '' : currentKeyword);
+                openMauSacPopup(isExactColor || laKhongMau(rawValue) ? '' : currentKeyword);
             });
 
             mausacInput?.addEventListener('keydown', function (e) {
