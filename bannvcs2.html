@@ -395,6 +395,25 @@
 
     <!-- Cau hinh Zalo dung chung -->
     <script src="/scripts/zaloConfig.js"></script>
+    <!-- Khoa nhap ma SP truc tiep - chi ap dung trang ban nhan vien -->
+    <style>
+        #btnScanQuick, #popup_masp { display: none !important; }
+    </style>
+    <script>
+        // Chan duong nhap ma SP qua o size khi bat nhap size lien tiep.
+        document.addEventListener("keydown", function (e) {
+            if (!e.isTrusted || e.key !== "Enter" || e.target?.id !== "size") return;
+            if (!document.getElementById("nhapsize")?.checked) return;
+            const val = String(e.target.value || "").trim().toUpperCase();
+            const sizes = Array.isArray(window.danhMucSize)
+                ? window.danhMucSize.map(s => String(s).trim().toUpperCase()) : [];
+            if (val.length < 3 || sizes.includes(val)) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            alert("Không nhập mã sản phẩm trực tiếp. Hãy chọn sản phẩm trên Tìm kiếm nhanh và bấm Sang bán.");
+            e.target.select();
+        }, true);
+    </script>
 </head>
 
 <body>
@@ -503,7 +522,7 @@
 
         <div class="top-inputs">
             <div style="position: relative;">
-                <input id="masp" placeholder="Mã SP" autocomplete="off" />
+                <input id="masp" placeholder="Nhận từ Tìm kiếm nhanh" autocomplete="off" readonly inputmode="none" title="Chọn sản phẩm trên Tìm kiếm nhanh rồi bấm Sang bán" style="background:#eee;cursor:default;" />
                 <div id="popup_masp"
                     style="position: absolute; top: 100%; left: 0; width: 300px; max-height: 120px; background: #fff; border: 1px solid #ccc; display: none; overflow-y: auto; z-index: 10000;">
                 </div>
