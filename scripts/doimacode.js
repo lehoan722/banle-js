@@ -165,6 +165,14 @@ async function handleSubmit(e) {
   const mergeIfExists = mergeCheckbox?.checked ?? false;
   const modeLabel = getModeLabel(mode);
 
+  if (mode === "manv") {
+    const { data: quyen, error: loiQuyen } = await supabase.rpc("la_quan_tri_nhan_vien");
+    if (loiQuyen || quyen !== true) {
+      showError("Đổi mã nhân viên chỉ dành cho Admin Auth đang hoạt động. Hãy đăng nhập bằng email Admin. Mã liên kết UID/Admin/Online cần quy trình riêng.");
+      return;
+    }
+  }
+
   if (!oldCode || !newCode) {
     showError("Vui lòng nhập đầy đủ mã cũ và mã mới.");
     return;
