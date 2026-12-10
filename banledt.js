@@ -13,7 +13,7 @@ async function xacThucNhanVien() {
 
   const { data, error } = await supabase
     .from("dmnhanvien")
-    .select("*")
+    .select("manv,tennv,trangthai")
     .ilike("manv", manv)
     .eq("trangthai", true)
     .single();

@@ -880,16 +880,12 @@ async function xacNhanSuaHoaDon() {
   const sohd = document.getElementById("sohd").value.trim();
   const loai = sohd.startsWith("bancs1") ? "hdbl" : "khac"; // tự điều chỉnh nếu cần
 
-  const { data, error } = await supabase
-    .from("dmnhanvien")
-    .select("matkhau, sua_hoadon, loai_duoc_sua")
-    .eq("manv", manv)
-    .maybeSingle();
-
-  if (error || !data || data.matkhau !== mk) {
-    alert("❌ Sai mã nhân viên hoặc mật khẩu.");
-    return;
-  }
+  let data;
+  try {
+    const {xacThucNghiepVu}=await import('/scripts/xac_thuc_nghiep_vu.js');
+    data=await xacThucNghiepVu(manv,mk,'sua_chung_tu',undefined,loai);
+    document.getElementById('xacmatkhau').value='';
+  }catch(e){alert(e.message);return;}
 
   const duocSua = data.sua_hoadon === true &&
     (data.loai_duoc_sua || []).includes(loai);

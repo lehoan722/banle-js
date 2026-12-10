@@ -651,23 +651,12 @@ let rowDangChon = null;
                     return;
                 }
 
-                // Import SDK Supabase
-                const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm');
-                const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-                const { data, error } = await supabase
-                    .from('dmnhanvien')
-                    .select('*')
-                    .eq('manv', manv)
-                    .single();
-
-                if (error || !data) {
-                    msg.textContent = "❌ Sai mã nhân viên hoặc không tồn tại!";
-                    return;
-                }
-                if (data.matkhau !== mk) {
-                    msg.textContent = "❌ Mật khẩu không đúng!";
-                    return;
-                }
+                let data;
+                try {
+                  const {xacThucNghiepVu}=await import('/scripts/xac_thuc_nghiep_vu.js');
+                  data=await xacThucNghiepVu(manv,mk,'xoa_hoadon');
+                  document.getElementById('matkhauNVCheck').value='';
+                }catch(e){msg.textContent=e.message;return;}
                 if (!data.xoa_hoadon) { // Nếu cần phân quyền khác thì đổi tên trường này
                     msg.textContent = "❌ Bạn không có quyền thực hiện thao tác này!";
                     return;
