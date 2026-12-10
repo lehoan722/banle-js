@@ -155,7 +155,13 @@ async function fetchAllRows(table) {
   while (true) {
     const to = from + PAGE_SIZE - 1;
 
-    const { data, error } = await sb.from(table).select("*").range(from, to);
+    // 2C.1: Never export credential columns, even before the database lock.
+    const columns = table === "dmnhanvien"
+      ? "manv,tennv,trangthai,sua_hoadon,xoa_hoadon,loai_duoc_sua,email,user_id,is_admin,trangduocxem,dienthoai"
+      : table === "admin_users"
+        ? "user_id,email,is_admin,active,tenadmin,created_at,manv"
+        : "*";
+    const { data, error } = await sb.from(table).select(columns).range(from, to);
     if (error) throw error;
 
     const rows = data || [];

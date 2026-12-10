@@ -3,6 +3,11 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { initCopyDuLieu } from "./copyDuLieu.js";
 import { createPasskeyManager } from "./passkeyModule.js";
 
+// 2C.1: Remove obsolete plaintext password cache; keep session and Passkey intact.
+for (const storageName of ["localStorage", "sessionStorage"]) {
+  try { window[storageName].removeItem("last_login_password"); } catch (_) { /* storage unavailable */ }
+}
+
 // =======================================================
 // 1) CẤU HÌNH SUPABASE DÙNG CHUNG (frontend anon key)
 // =======================================================
