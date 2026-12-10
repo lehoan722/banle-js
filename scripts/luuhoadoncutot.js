@@ -1,5 +1,6 @@
 // luuhoadon.js
 import { supabase } from './supabaseClient.js';
+import { xacThucNghiepVu, hoiMatKhauNghiepVu } from './xac_thuc_nghiep_vu.js';
 import { resetBangKetQua, getBangKetQua } from './hoadon.js';
 
 import { capNhatThongTinTong } from './utils.js';
@@ -1256,7 +1257,8 @@ export async function xacNhanSuaHoaDon() {
         localStorage.getItem('manv') ||
         localStorage.getItem('last_login_manv') ||
         '';
-    const mk = localStorage.getItem('last_login_password') || '';
+    // Không dùng mật khẩu đã lưu trên trình duyệt.
+    localStorage.removeItem('last_login_password');
     const sohd = (document.getElementById("sohd")?.value || '').trim();
 
     if (!sohd) {
@@ -1264,29 +1266,11 @@ export async function xacNhanSuaHoaDon() {
         return;
     }
 
-    if (!manv || !mk) {
-        alert(
-            "❌ Không tìm thấy thông tin đăng nhập trong máy.\n" +
-            "Vui lòng đăng xuất và đăng nhập lại, sau đó sửa hóa đơn."
-        );
-        return;
-    }
-
-    // 2. Kiểm tra nhân viên & mật khẩu trong bảng dmnhanvien
-    const { data: nv, error: errNV } = await supabase
-        .from("dmnhanvien")
-        .select("matkhau, sua_hoadon")
-        .eq("manv", manv)
-        .maybeSingle();
-
-    if (errNV || !nv || nv.matkhau !== mk) {
-        alert("❌ Tài khoản đang đăng nhập không hợp lệ hoặc mật khẩu đã thay đổi.");
-        return;
-    }
-    if (nv.sua_hoadon !== true) {
-        alert("🚫 Tài khoản đang đăng nhập không có quyền sửa/xóa hóa đơn.");
-        return;
-    }
+    if (!manv) { alert('Không tìm thấy mã đăng nhập. Vui lòng đăng nhập lại.'); return; }
+    const mk = await hoiMatKhauNghiepVu(manv);
+    if (!mk) return;
+    try { await xacThucNghiepVu(manv,mk,'sua_hoadon',getDiaDiemFromPageName()); }
+    catch(e) { alert(e.message); return; }
 
     // 3. Kiểm tra hóa đơn thuộc đúng cơ sở đang làm việc
     const { data: hd, error: errHD } = await supabase

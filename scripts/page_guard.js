@@ -34,7 +34,7 @@
     let tennv = localStorage.getItem('tennv') || '';
     if (manv) return { manv, tennv };
 
-    // Modal đăng nhập mã NV + mật khẩu (RPC nv_login)
+    // Modal đăng nhập mã NV + mật khẩu (API tập trung)
     const ui = overlay(`
       <div style="text-align:center;max-width:420px">
         <h2 style="margin:0 0 6px">Đăng nhập nhân viên</h2>
@@ -54,10 +54,9 @@
         const p = $('#pg-pass').value.trim();
         $('#pg-msg').textContent = 'Đang kiểm tra...';
         try {
-          const { data, error } = await sb.rpc('nv_login', { p_manv: m, p_password: p });
-          if (error) throw error;
-          const row = (data && data[0]) || {};
-          if (!row.ok) { $('#pg-msg').textContent = 'Sai mã NV hoặc mật khẩu'; return; }
+          const {xacThucNghiepVu}=await import('/scripts/xac_thuc_nghiep_vu.js');
+          const row=await xacThucNghiepVu(m,p,'page_guard');
+          $('#pg-pass').value='';
           localStorage.setItem('manv', row.manv);
           if (row.tennv) localStorage.setItem('tennv', row.tennv);
           ui.remove();
