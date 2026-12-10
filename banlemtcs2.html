@@ -1770,6 +1770,17 @@
 
                 const loginContainer = document.getElementById("login-container");
                 if (loginContainer) loginContainer.style.display = "none";
+
+                // V1.1: Kiem tra NV qua 5 ngay, chay an sau khi vao app.
+                // Quyen Admin duoc kiem tra lai trong RPC; khong await luong ban hang.
+                if (nhanvien.is_admin === true && session?.access_token) {
+                    void Promise.resolve().then(async () => {
+                        const { error } = await window.supabase.rpc(
+                            "tu_dong_ngung_hoat_dong_nhanvien"
+                        );
+                        if (error) console.warn("Kiem tra trang thai NV:", error.message);
+                    }).catch(error => console.warn("Kiem tra trang thai NV:", error));
+                }
             }
         });
     </script>
