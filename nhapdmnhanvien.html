@@ -80,7 +80,7 @@
             <label>Số điện thoại <span class="req">*</span></label><input id="dienthoai" inputmode="tel" autocomplete="tel">
             <label>Trạng thái</label><select id="trangthai"><option value="">-- Chọn trạng thái --</option><option value="true">Đang hoạt động</option><option value="false">Ngừng hoạt động</option></select>
             <label>Quản trị viên</label><select id="is_admin"><option value="false">Nhân viên</option><option value="true">ADMIN</option></select>
-            <label>Mật khẩu</label><input id="matkhau" type="text" autocomplete="off" placeholder="Nhập mật khẩu">
+            <label>Mật khẩu</label><input id="matkhau" type="password" autocomplete="new-password" placeholder="Nhập mật khẩu mới (để trống nếu giữ nguyên)">
             <label>Email</label><input id="email" type="email" autocomplete="off">
             <label>Sửa hóa đơn</label><select id="sua_hoadon"><option value="false">Không</option><option value="true">Có</option></select>
             <label>Xóa hóa đơn</label><select id="xoa_hoadon"><option value="false">Không</option><option value="true">Có</option></select>
@@ -252,7 +252,7 @@
       $('dienthoai').value = data?.dienthoai || '';
       $('trangthai').value = data?.trangthai === false ? 'false' : 'true';
       $('is_admin').value = data?.is_admin ? 'true' : 'false';
-      $('matkhau').value = data?.matkhau || '';
+      $('matkhau').value = '';
       $('email').value = data?.email || '';
       $('sua_hoadon').value = data?.sua_hoadon ? 'true' : 'false';
       $('xoa_hoadon').value = data?.xoa_hoadon ? 'true' : 'false';
@@ -324,7 +324,7 @@
       $('selectedInfo').textContent = `Đang tải nhân viên ${manv}...`;
       setMsg('msgNv', 'Đang tải dữ liệu...', 'info');
 
-      const { data, error } = await supabase.from(TABLE).select('*').eq('manv', manv).maybeSingle();
+      const { data, error } = await supabase.from(TABLE).select('manv,tennv,dienthoai,trangthai,is_admin,email,sua_hoadon,xoa_hoadon').eq('manv', manv).maybeSingle();
       if (token !== loadingSelectionToken) return;
       if (error) {
         setMsg('msgNv', 'Lỗi tải nhân viên: ' + error.message, 'error');
@@ -365,8 +365,9 @@
         xoa_hoadon: $('xoa_hoadon').value === 'true',
         email: $('email').value.trim() || null
       };
-      // Trang quản trị hiển thị mật khẩu trực tiếp nên lưu đúng giá trị đang có trong ô.
-      obj.matkhau = newPassword || null;
+      // Không đọc lại mật khẩu cũ; bỏ trống khi sửa để giữ nguyên.
+      if (!editingOld && !newPassword.trim()) return setMsg('msgNv', 'Nhập mật khẩu cho nhân viên mới.', 'error');
+      if (newPassword.trim()) obj.matkhau = newPassword;
 
       $('btnSaveNv').disabled = true;
       setMsg('msgNv', editingOld ? 'Đang cập nhật...' : 'Đang thêm nhân viên...', 'info');
@@ -378,6 +379,7 @@
       if (result.error) return setMsg('msgNv', 'Lỗi lưu dữ liệu: ' + result.error.message, 'error');
       if (!result.data || result.data.length === 0) return setMsg('msgNv', 'Không cập nhật được dữ liệu (có thể bị RLS chặn).', 'error');
 
+      $('matkhau').value = '';
       const wasEditing = editingOld;
       // Nếu đang thêm mới, lấy chính trạng thái quyền hiện đang hiển thị.
       // Như vậy quản lý có thể chỉnh vài checkbox trước khi lưu nhân viên mới.
@@ -398,7 +400,7 @@
         // Nhân viên mới: tải lại thông tin nhân viên nhưng KHÔNG tải quyền rỗng,
         // giữ nguyên mẫu phân quyền của nhân viên trước.
         const { data: savedNv, error: loadErr } = await supabase
-          .from(TABLE).select('*').eq('manv', manv).maybeSingle();
+          .from(TABLE).select('manv,tennv,dienthoai,trangthai,is_admin,email,sua_hoadon,xoa_hoadon').eq('manv', manv).maybeSingle();
         if (!loadErr && savedNv) setForm(savedNv);
 
         $('selectedInfo').textContent = `Đã thêm: ${manv} — ${tennv}`;
