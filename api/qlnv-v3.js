@@ -2,6 +2,7 @@
 // Keep warehouse Supabase auth and shared authModule.js untouched.
 import crypto from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
+import {xacThucMatKhauNhanVien,traLoiLoiXacThuc} from '../lib/xac_thuc_mat_khau_nhan_vien.js';
 const SUPABASE_URL=process.env.SUPABASE_URL||process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const SECRET=process.env.QLNV_V3_SESSION_SECRET;
@@ -13,7 +14,6 @@ const clean=x=>String(x??'').trim();
 const person=x=>/^[A-Z0-9_-]{1,40}$/.test(clean(x).toUpperCase())?clean(x).toUpperCase():null;
 const branch=x=>['cs1','cs2'].includes(clean(x).toLowerCase())?clean(x).toLowerCase():null;
 const error=(res,status,message)=>res.status(status).json({ok:false,error:message});
-const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const hmac=x=>crypto.createHmac('sha256',SECRET).update(x).digest('hex');
 const safeEq=(a,b)=>{const x=Buffer.from(String(a));const y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y);};
 function setCookie(res,value,maxAge){res.setHeader('Set-Cookie',`${COOKIE}=${value}; HttpOnly; Secure; SameSite=Strict; Path=/api/qlnv-v3; Max-Age=${maxAge}`);}
@@ -21,8 +21,8 @@ function readCookie(req){const m=String(req.headers.cookie||'').match(/(?:^|;\s*
 function createTicket(manv,site){const payload=Buffer.from(JSON.stringify({m:manv,b:site,exp:Date.now()+TTL*1000,nonce:crypto.randomBytes(12).toString('hex')})).toString('base64url');return payload+'.'+hmac(payload);}
 function ticket(req){const raw=readCookie(req);const [p,s,...extras]=raw.split('.');if(extras.length||!p||!s||!/^[a-f0-9]{64}$/.test(s)||!safeEq(s,hmac(p)))return null;
  try{const x=JSON.parse(Buffer.from(p,'base64url').toString());if(!person(x.m)||!branch(x.b)||x.exp<Date.now()||x.exp>Date.now()+TTL*1000)return null;return {manv:person(x.m),diadiem:branch(x.b)};}catch{return null;}}
-async function activeStaff(manv){const r=await db.from('dmnhanvien').select('manv,trangthai,matkhau').eq('manv',manv).maybeSingle();if(r.error)throw Error('Không kiểm tra được nhân viên');return r.data;}
-async function auth(req){const t=ticket(req);if(!t)return null;const row=await activeStaff(t.manv);if(!row||row.trangthai===false)return null;return t;}
+async function activeStaff(manv){const r=await db.from('dmnhanvien').select('manv,trangthai').eq('manv',manv).maybeSingle();if(r.error)throw Error('Không kiểm tra được nhân viên');return r.data;}
+async function auth(req){const t=ticket(req);if(!t)return null;const row=await activeStaff(t.manv);if(!row||row.trangthai!==true)return null;return t;}
 // Allow only our two canonical production hosts (with/without www).
 // Requests must originate from our site AND target an approved host.
 // Vercel preview is accepted only when the exact hostname is this deployment's VERCEL_URL.
@@ -47,18 +47,10 @@ function originCheck(req){
  }catch{return 'invalid_origin';}
 }
 
-function ip(req){return String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();}
 async function login(req,res){const manv=person(req.body?.manv),b=branch(req.body?.diadiem),password=clean(req.body?.password);
  if(!manv||!b||!password||password.length>200)return error(res,400,'Nhập đúng mã nhân viên, cơ sở và mật khẩu');
- // Reuse existing persistent attempt table; fail closed when it cannot be read.
- const attemptHash=hash('QLNV_V3|'+ip(req)+'|'+manv+'|'+b);
- const since=new Date(Date.now()-15*60000).toISOString();
- const check=await db.from('ht_notify_v1_attempts').select('*',{count:'exact',head:true}).eq('attempt_hash',attemptHash).gte('created_at',since);
- if(check.error)return error(res,503,'Chưa kiểm tra được giới hạn đăng nhập, vui lòng thử lại');
- if((check.count||0)>=5)return error(res,429,'Tài khoản/IP bị khóa thử trong 15 phút');
- const row=await activeStaff(manv);
- const correct=!!row&&row.trangthai!==false&&!!row.matkhau&&safeEq(password,String(row.matkhau).trim());
- if(!correct){const f=await db.from('ht_notify_v1_attempts').insert({attempt_hash:attemptHash});if(f.error)console.error('qlnv-v3 login attempts',f.error.message);return error(res,401,'Mã nhân viên hoặc mật khẩu không đúng');}
+ const r=await xacThucMatKhauNhanVien(db,req,manv,password,b);
+ if(!r.ok)return traLoiLoiXacThuc(res,r);
  setCookie(res,createTicket(manv,b),TTL);return res.json({ok:true,manv,diadiem:b,expires_in:TTL});
 }
 async function assigned(t,id){if(!Number.isSafeInteger(id)||id<1)return null;
@@ -127,5 +119,5 @@ export default async function handler(req,res){res.setHeader('Cache-Control','no
  if(action==='start')return await start(t,req.body,res);
  if(action==='report')return await report(t,req.body,res);
  return error(res,400,'Hành động không được hỗ trợ');
- }catch(e){console.error('[QLNV-V3]',action,e.message);return error(res,500,'Không xử lý được nhiệm vụ: '+e.message);}
+ }catch(e){if(e?.message==='AUTH_DB_UNAVAILABLE')return error(res,503,'Chưa kiểm tra được xác thực. Thử lại sau.');console.error('[QLNV-V3]',action,e.message);return error(res,500,'Không xử lý được nhiệm vụ: '+e.message);}
 }

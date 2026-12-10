@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import webpush from 'web-push';
+import {xacThucMatKhauNhanVien,traLoiLoiXacThuc} from '../lib/xac_thuc_mat_khau_nhan_vien.js';
 
 const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -58,17 +59,8 @@ async function enroll(req,res){
   const sub=req.body?.subscription;
   const withPush=!!sub;
   if(!manv||!diadiem||!password||password.length>200||(withPush&&(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth||!/^https:\/\//i.test(sub.endpoint))))return fail(res,400,'Thiếu thông tin thiết bị hoặc tài khoản');
-  const ip=short((req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0],100);
-  const attemptHash=sha('HTNOTIFY|'+ip+'|'+manv+'|'+diadiem);
-  const after=new Date(Date.now()-15*60000).toISOString();
-  const {count}=await db.from('ht_notify_v1_attempts').select('*',{count:'exact',head:true}).eq('attempt_hash',attemptHash).gte('created_at',after);
-  if((count||0)>=5)return fail(res,429,'Thử quá 5 lần, vui lòng thử lại sau 15 phút');
-  const {data, error}=await db.from('dmnhanvien').select('*').ilike('manv',manv).limit(1);
-  if(error)return fail(res,500,'Không kiểm tra được nhân viên');
-  const row=data?.[0];const stored=clean(row?.matkhau??row?.matkhaunv??row?.password??row?.pass??row?.mat_khau);
-  const a=Buffer.from(password),b=Buffer.from(stored);
-  const ok=!!row&&!!stored&&a.length===b.length&&crypto.timingSafeEqual(a,b)&&row.active!==false&&row.trangthai!==false;
-  if(!ok){await db.from('ht_notify_v1_attempts').insert({attempt_hash:attemptHash});return fail(res,401,'Mã nhân viên hoặc mật khẩu chưa đúng');}
+  const r=await xacThucMatKhauNhanVien(db,req,manv,password,diadiem);
+  if(!r.ok)return traLoiLoiXacThuc(res,r);
   const rawToken=crypto.randomBytes(32).toString('hex');
   const payload={manv,diadiem,token_hash:sha(rawToken),endpoint:withPush?short(sub.endpoint,2000):'inbox:'+crypto.randomUUID(),subscription:sub||{},active:true,user_agent:short(req.headers['user-agent'],500),updated_at:new Date().toISOString()};
   const {error:saveError}=await db.from('ht_notify_v1_devices').upsert(payload,{onConflict:'endpoint'});
@@ -143,5 +135,5 @@ export default async function handler(req,res){
     if(a==='dispatch-task')return await dispatchTask(req,res);
     if(a==='publish')return await publish(req,res);
     return fail(res,400,'Action không hợp lệ');
-  }catch(e){console.error('[HT_NOTIFY_V1]',e?.message);return fail(res,500,'Thông báo gặp lỗi máy chủ');}
+  }catch(e){if(e?.message==='AUTH_DB_UNAVAILABLE')return fail(res,503,'Chưa kiểm tra được xác thực. Thử lại sau.');console.error('[HT_NOTIFY_V1]',e?.message);return fail(res,500,'Thông báo gặp lỗi máy chủ');}
 }

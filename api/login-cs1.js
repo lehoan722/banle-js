@@ -8,6 +8,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
+import { xacThucMatKhauNhanVien, diaChiIpXacThuc } from "../lib/xac_thuc_mat_khau_nhan_vien.js";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,12 +29,6 @@ const ACCOUNT_IP_LIMIT = {
   threshold: 5,
   windowSeconds: 10 * 60,
   blockSeconds: 15 * 60,
-};
-
-const IP_LIMIT = {
-  threshold: 30,
-  windowSeconds: 10 * 60,
-  blockSeconds: 30 * 60,
 };
 
 function pickWarehouse(diadiemRaw) {
@@ -67,82 +62,13 @@ function readBody(req) {
   });
 }
 
-function getClientIp(req) {
-  const xff = req.headers?.["x-forwarded-for"];
-  if (Array.isArray(xff) && xff[0]) return String(xff[0]).split(",")[0].trim();
-  if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
-
-  const realIp = req.headers?.["x-real-ip"];
-  if (Array.isArray(realIp) && realIp[0]) return String(realIp[0]).trim();
-  if (typeof realIp === "string" && realIp.trim()) return realIp.trim();
-
-  return String(req.socket?.remoteAddress || "unknown").trim();
-}
+function getClientIp(req) { return diaChiIpXacThuc(req); }
 
 function hmacKey(value) {
   return crypto
     .createHmac("sha256", RATE_LIMIT_SECRET)
     .update(String(value))
     .digest("hex");
-}
-
-function normalizeRpcRow(data) {
-  if (Array.isArray(data)) return data[0] || null;
-  return data || null;
-}
-
-function maxDateIso(...values) {
-  const dates = values
-    .filter(Boolean)
-    .map((v) => new Date(v))
-    .filter((d) => !Number.isNaN(d.getTime()));
-  if (!dates.length) return null;
-  return new Date(Math.max(...dates.map((d) => d.getTime()))).toISOString();
-}
-
-async function checkOneRateLimit(supabaseAdmin, keyHash, scope, cfg) {
-  const { data, error } = await supabaseAdmin.rpc("auth_rate_limit_check", {
-    p_key_hash: keyHash,
-    p_scope: scope,
-    p_window_seconds: cfg.windowSeconds,
-  });
-
-  if (error) {
-    console.warn(`Rate-limit CHECK ${scope} failed:`, error.message);
-    return { allowed: true, retry_after_seconds: 0, rateLimitError: true };
-  }
-
-  return normalizeRpcRow(data) || {
-    allowed: true,
-    retry_after_seconds: 0,
-  };
-}
-
-async function recordOneFailure(supabaseAdmin, keyHash, scope, cfg) {
-  const { data, error } = await supabaseAdmin.rpc("auth_rate_limit_fail", {
-    p_key_hash: keyHash,
-    p_scope: scope,
-    p_threshold: cfg.threshold,
-    p_window_seconds: cfg.windowSeconds,
-    p_block_seconds: cfg.blockSeconds,
-  });
-
-  if (error) {
-    console.warn(`Rate-limit FAIL ${scope} failed:`, error.message);
-    return { allowed: true, retry_after_seconds: 0, rateLimitError: true };
-  }
-
-  return normalizeRpcRow(data) || {
-    allowed: true,
-    retry_after_seconds: 0,
-  };
-}
-
-async function resetOneRateLimit(supabaseAdmin, keyHash) {
-  const { error } = await supabaseAdmin.rpc("auth_rate_limit_reset", {
-    p_key_hash: keyHash,
-  });
-  if (error) console.warn("Rate-limit RESET failed:", error.message);
 }
 
 async function ghiLichSu(supabaseAdmin, thongtin) {
@@ -413,12 +339,18 @@ export default async function handler(req, res) {
       return await xuLyQuanTriDangNhap(req, res, supabaseAdmin, body);
     }
 
+    // Xac thuc nghiep vu, KHONG cap warehouse JWT/cookie.
+    const isVerify = hanhdong === 'xac_thuc_nghiep_vu';
+    const mucDich = String(body.muc_dich || '');
+    if (isVerify && !['page_guard','sua_hoadon','sua_chung_tu','xoa_hoadon'].includes(mucDich)) {
+      return res.status(400).json({ok:false,error:'Mục đích xác thực không hợp lệ'});
+    }
     const clientIp = getClientIp(req);
     diachiIpTho = clientIp;
     diachiIpBam = hmacKey(`IP|${clientIp}`);
     taikhoanIpBam = hmacKey(`ACCOUNT_IP|${diadiem}|${manvUpper}|${clientIp}`);
 
-    if (!manvUpper || !passwordNV) {
+    if (!manvUpper || manvUpper.length>100 || !passwordNV || passwordNV.length>256) {
       await ghiLichSu(supabaseAdmin, {
         manv_nhap: manvUpper,
         diadiem,
@@ -434,7 +366,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Thieu manv hoac passwordNV" });
     }
 
-    if (!warehouse.email || !warehouse.password) {
+    if (!isVerify && (!warehouse.email || !warehouse.password)) {
       await ghiLichSu(supabaseAdmin, {
         manv_nhap: manvUpper,
         diadiem,
@@ -453,91 +385,15 @@ export default async function handler(req, res) {
       });
     }
 
-    // =========================================================
-    // RATE LIMIT - 2 lop: tai khoan+IP va IP tong.
-    // =========================================================
-    const [accountStatus, ipStatus] = await Promise.all([
-      checkOneRateLimit(supabaseAdmin, taikhoanIpBam, "ACCOUNT_IP", ACCOUNT_IP_LIMIT),
-      checkOneRateLimit(supabaseAdmin, diachiIpBam, "IP", IP_LIMIT),
-    ]);
-
-    if (accountStatus.allowed === false || ipStatus.allowed === false) {
-      const ipBiKhoa = ipStatus.allowed === false;
-      const phamviKhoa = ipBiKhoa ? "IP" : "TAIKHOAN_IP";
-      const retry = Math.max(
-        Number(accountStatus.retry_after_seconds) || 0,
-        Number(ipStatus.retry_after_seconds) || 0
-      );
-      const khoaDen = maxDateIso(accountStatus.blocked_until, ipStatus.blocked_until);
-      const solanSai = Math.max(
-        Number(accountStatus.failure_count) || 0,
-        Number(ipStatus.failure_count) || 0
-      );
-
-      await ghiLichSu(supabaseAdmin, {
-        manv_nhap: manvUpper,
-        diadiem,
-        ketqua: "BI_KHOA",
-        lydo: "DANG_TRONG_THOIGIAN_KHOA",
-        solan_sai: solanSai,
-        khoa_den: khoaDen,
-        phamvi_khoa: phamviKhoa,
-        diachi_ip_tho: diachiIpTho,
-        diachi_ip_bam: diachiIpBam,
-        taikhoan_ip_bam: taikhoanIpBam,
-        thongtin_thietbi: thongtinThietbi,
-        ma_yeucau,
-        batdau_ms,
-      });
-
-      return sendRateLimited(res, retry, phamviKhoa, khoaDen);
-    }
-
-    const { data: nvArr, error: nvErr } = await supabaseAdmin
-      .from("dmnhanvien")
-      .select("*")
-      .ilike("manv", manvUpper)
-      .limit(1);
-
-    const nv = Array.isArray(nvArr) ? nvArr[0] : null;
-
-    if (nvErr) {
-      await ghiLichSu(supabaseAdmin, {
-        manv_nhap: manvUpper,
-        diadiem,
-        ketqua: "LOI_HE_THONG",
-        lydo: "LOI_DOC_DMNHANVIEN",
-        diachi_ip_tho: diachiIpTho,
-        diachi_ip_bam: diachiIpBam,
-        taikhoan_ip_bam: taikhoanIpBam,
-        thongtin_thietbi: thongtinThietbi,
-        ma_yeucau,
-        batdau_ms,
-      });
-      return res.status(500).json({ ok: false, error: "Loi doc dmnhanvien: " + nvErr.message });
-    }
-
-    const storedPass =
-      nv?.matkhau ?? nv?.matkhaunv ?? nv?.password ?? nv?.pass ?? nv?.mat_khau ?? null;
-
-    const credentialsOk =
-      !!nv && !!String(storedPass ?? "").trim() && String(storedPass ?? "").trim() === passwordNV;
-
-    if (!credentialsOk) {
-      const [accountFail, ipFail] = await Promise.all([
-        recordOneFailure(supabaseAdmin, taikhoanIpBam, "ACCOUNT_IP", ACCOUNT_IP_LIMIT),
-        recordOneFailure(supabaseAdmin, diachiIpBam, "IP", IP_LIMIT),
-      ]);
-
-      const biKhoa = accountFail.allowed === false || ipFail.allowed === false;
-      const ipBiKhoa = ipFail.allowed === false;
-      const phamviKhoa = biKhoa ? (ipBiKhoa ? "IP" : "TAIKHOAN_IP") : null;
-      const retry = Math.max(
-        Number(accountFail.retry_after_seconds) || 0,
-        Number(ipFail.retry_after_seconds) || 0
-      );
-      const khoaDen = maxDateIso(accountFail.blocked_until, ipFail.blocked_until);
-      const solanSai = Number(accountFail.failure_count) || 0;
+    // Rate limit + credential verification in one DB transaction.
+    const verified = await xacThucMatKhauNhanVien(supabaseAdmin,req,manvUpper,passwordNV,diadiem);
+    const nv = verified.employee || null;
+    if (!verified.ok) {
+      const biKhoa = verified.blocked === true;
+      const phamviKhoa = verified.scope || null;
+      const retry = verified.retry_after_seconds || 0;
+      const khoaDen = verified.blocked_until || null;
+      const solanSai = verified.failure_count || 0;
 
       await ghiLichSu(supabaseAdmin, {
         manv_nhap: manvUpper,
@@ -565,21 +421,15 @@ export default async function handler(req, res) {
       });
     }
 
-    if (nv.active === false || nv.trangthai === false) {
-      await ghiLichSu(supabaseAdmin, {
-        manv_nhap: manvUpper,
-        manv_xacnhan: nv.manv,
-        diadiem,
-        ketqua: "TAIKHOAN_BI_KHOA",
-        lydo: "NHANVIEN_BI_KHOA",
-        diachi_ip_tho: diachiIpTho,
-        diachi_ip_bam: diachiIpBam,
-        taikhoan_ip_bam: taikhoanIpBam,
-        thongtin_thietbi: thongtinThietbi,
-        ma_yeucau,
-        batdau_ms,
-      });
-      return res.status(403).json({ ok: false, error: "Nhan vien dang bi khoa" });
+    if (!nv || nv.trangthai !== true) return res.status(403).json({ok:false,error:'Nhân viên đang bị khóa'});
+    if (isVerify) {
+      const allowed = mucDich==='page_guard' ||
+        (mucDich==='sua_hoadon' && nv.sua_hoadon===true) ||
+        (mucDich==='sua_chung_tu' && nv.sua_hoadon===true && ['hdbl','khac'].includes(body.loai) && Array.isArray(nv.loai_duoc_sua) && nv.loai_duoc_sua.includes(body.loai)) ||
+        (mucDich==='xoa_hoadon' && nv.xoa_hoadon===true);
+      await ghiLichSu(supabaseAdmin,{manv_nhap:manvUpper,manv_xacnhan:nv.manv,diadiem,ketqua:allowed?'THANHCONG':'THATBAI',lydo:'XAC_THUC_NGHIEP_VU_'+mucDich.toUpperCase(),diachi_ip_tho:diachiIpTho,diachi_ip_bam:diachiIpBam,taikhoan_ip_bam:taikhoanIpBam,thongtin_thietbi:thongtinThietbi,ma_yeucau,batdau_ms});
+      if(!allowed)return res.status(403).json({ok:false,error:'Bạn không có quyền thực hiện thao tác này'});
+      return res.status(200).json({ok:true,nhanvien:{manv:nv.manv,tennv:nv.tennv,sua_hoadon:nv.sua_hoadon===true,xoa_hoadon:nv.xoa_hoadon===true,...(mucDich==='sua_chung_tu'?{loai_duoc_sua:nv.loai_duoc_sua||[]}: {})}});
     }
 
     const supabaseAuth = createClient(
@@ -617,7 +467,7 @@ export default async function handler(req, res) {
     const session = signInData.session;
 
     // Dang nhap dung: xoa bo dem tai khoan+IP; van giu bo dem IP tong.
-    await resetOneRateLimit(supabaseAdmin, taikhoanIpBam);
+    // Bo dem tai khoan/IP da reset trong RPC tap trung.
 
     await ghiLichSu(supabaseAdmin, {
       manv_nhap: manvUpper,
@@ -669,9 +519,9 @@ export default async function handler(req, res) {
       });
     }
 
-    return res.status(500).json({
+    return res.status(err?.message === "AUTH_DB_UNAVAILABLE" ? 503 : 500).json({
       ok: false,
-      error: "Loi server: " + (err?.message || "khong xac dinh"),
+      error: "Không xử lý được xác thực. Vui lòng thử lại.",
     });
   }
 }

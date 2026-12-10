@@ -15,6 +15,7 @@
 //   - Với nhân viên: đổi sang warehouse session CS1/CS2 để giữ nguyên RLS/RPC hiện hữu
 
 import { createClient } from "@supabase/supabase-js";
+import { xacThucMatKhauNhanVien, traLoiLoiXacThuc } from "../lib/xac_thuc_mat_khau_nhan_vien.js";
 
 const SUPABASE_URL =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -65,39 +66,14 @@ async function handleBootstrap(req, res) {
       .json({ ok: false, error: "Thiếu mã nhân viên hoặc mật khẩu" });
   }
 
-  const { data: nv, error: nvErr } = await admin
-    .from("dmnhanvien")
-    .select(
-      "manv, tennv, matkhau, trangthai, sua_hoadon, xoa_hoadon, user_id"
-    )
-    .eq("manv", manvUpper)
-    .maybeSingle();
-
-  if (nvErr) {
-    console.error("passkey bootstrap - dmnhanvien error:", nvErr);
-    return res.status(500).json({ ok: false, error: "Lỗi đọc dmnhanvien" });
-  }
-
-  if (!nv) {
-    return res
-      .status(401)
-      .json({ ok: false, error: "Mã nhân viên không tồn tại" });
-  }
-
-  if (nv.trangthai === false) {
-    return res
-      .status(403)
-      .json({ ok: false, error: "Nhân viên đang bị khóa" });
-  }
-
-  if (!nv.matkhau || String(nv.matkhau) !== password) {
-    return res
-      .status(401)
-      .json({ ok: false, error: "Mật khẩu nhân viên không đúng" });
-  }
+  const r = await xacThucMatKhauNhanVien(admin,req,manvUpper,password,pickWarehouse(req.body?.diadiem).diadiem);
+  if(!r.ok)return traLoiLoiXacThuc(res,r);
+  const nv=r.employee;
 
   let userId = nv.user_id || null;
   let identityEmail = syntheticEmail(manvUpper);
+  const reservedEmails=[WAREHOUSE_EMAIL_CS1,WAREHOUSE_EMAIL_CS2].filter(Boolean).map(x=>String(x).trim().toLowerCase());
+  if(reservedEmails.includes(identityEmail))return res.status(403).json({ok:false,error:'Email Passkey trùng tài khoản hệ thống'});
 
   // Nếu đã có user_id: kiểm tra Auth user còn tồn tại và đồng bộ mật khẩu hiện tại.
   if (userId) {
@@ -105,7 +81,14 @@ async function handleBootstrap(req, res) {
       await admin.auth.admin.getUserById(userId);
 
     if (!getErr && existing?.user) {
-      identityEmail = existing.user.email || identityEmail;
+      // Never reset password for Auth admin, warehouse, or nonmatching employee identity.
+      const [adminRef,staffRefs]=await Promise.all([
+        admin.from('admin_users').select('user_id').eq('user_id',userId).limit(1),
+        admin.from('dmnhanvien').select('manv').eq('user_id',userId).limit(2)
+      ]);
+      if(adminRef.error||staffRefs.error)return res.status(503).json({ok:false,error:'Chưa xác minh được liên kết Passkey'});
+      if(adminRef.data?.length||staffRefs.data?.length!==1||staffRefs.data[0].manv!==nv.manv||existing.user.id!==userId||String(existing.user.email||'').toLowerCase()!==identityEmail||reservedEmails.includes(String(existing.user.email||'').toLowerCase()))
+        return res.status(403).json({ok:false,error:'Liên kết Auth không đúng tài khoản Passkey nhân viên. Liên hệ quản lý.'});
 
       const { error: updateErr } =
         await admin.auth.admin.updateUserById(userId, {
@@ -126,8 +109,8 @@ async function handleBootstrap(req, res) {
         });
       }
     } else {
-      // DB đang trỏ tới Auth user không còn tồn tại -> tạo lại.
-      userId = null;
+      // Do not overwrite an existing UID, even if Auth lookup fails.
+      return res.status(409).json({ok:false,error:'UID đã liên kết nhưng không xác minh được Auth. Liên hệ quản lý.'});
     }
   }
 
@@ -156,16 +139,14 @@ async function handleBootstrap(req, res) {
     userId = created.user.id;
     identityEmail = created.user.email || identityEmail;
 
-    const { error: linkErr } = await admin
+    const { data: linked, error: linkErr } = await admin
       .from("dmnhanvien")
       .update({ user_id: userId })
-      .eq("manv", manvUpper);
+      .eq("manv", nv.manv).eq('trangthai',true).is('user_id',null).select('manv');
 
-    if (linkErr) {
-      console.error("passkey bootstrap - link dmnhanvien error:", linkErr);
-      try {
-        await admin.auth.admin.deleteUser(userId);
-      } catch {}
+    if (linkErr || linked?.length!==1) {
+      // Do not delete Auth user after an ambiguous network error; admin can reconcile.
+      console.error("passkey bootstrap - link dmnhanvien error:", linkErr?.code || 'LINK_NOT_CONFIRMED');
 
       return res.status(500).json({
         ok: false,
@@ -357,6 +338,7 @@ export default async function handler(req, res) {
       error: "action không hợp lệ. Chỉ chấp nhận bootstrap hoặc exchange",
     });
   } catch (err) {
+    if(err?.message==='AUTH_DB_UNAVAILABLE')return res.status(503).json({ok:false,error:'Chưa kiểm tra được xác thực. Thử lại sau.'});
     console.error("passkey API error:", err);
     return res
       .status(500)

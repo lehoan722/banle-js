@@ -71,7 +71,7 @@ async function getNhanVienRow(supabaseAdmin, userId) {
   // Lấy rộng để có thể dùng thêm field quyền nếu bạn có (sua_hoadon, chuyen_cn,...)
   const { data, error } = await supabaseAdmin
     .from('dmnhanvien')
-    .select('*')
+    .select('manv,tennv,user_id,is_admin,sua_hoadon,xoa_hoadon,trangthai,loai_duoc_sua')
     .eq('user_id', userId)
     .maybeSingle();
 
