@@ -62,7 +62,7 @@ const viettelAccounts = {
     sellerInfo: {
       sellerLegalName: "NGUYỄN ÁNH TUYẾT",
       sellerTaxCode: "4600960665",
-      sellerAddressLine: "Số 561, Tổ 11, Phường Phan Đình Phùng, Tỉnh Thái Nguyên, Việt Nam",
+      sellerAddressLine: "Số 561, Tổ 8, Phường Phan Đình Phùng, Tỉnh Thái Nguyên, Việt Nam",
       sellerPhoneNumber: "0763424342",
       sellerEmail: "nguyenanhtuyet140175@gmail.com",
       sellerBankAccount: "554758266",
