@@ -1781,17 +1781,6 @@
 
                 const loginContainer = document.getElementById("login-container");
                 if (loginContainer) loginContainer.style.display = "none";
-
-                // V1.1: Kiem tra NV qua 5 ngay, chay an sau khi vao app.
-                // Quyen Admin duoc kiem tra lai trong RPC; khong await luong ban hang.
-                if (nhanvien.is_admin === true && session?.access_token) {
-                    void Promise.resolve().then(async () => {
-                        const { error } = await window.supabase.rpc(
-                            "tu_dong_ngung_hoat_dong_nhanvien"
-                        );
-                        if (error) console.warn("Kiem tra trang thai NV:", error.message);
-                    }).catch(error => console.warn("Kiem tra trang thai NV:", error));
-                }
             }
         });
     </script>
@@ -1945,67 +1934,8 @@
         };
 
         // OVERRIDE RIÊNG CHO TRANG TEST
-        window.xacNhanSuaHoaDon1 = async function () {
-            const popup = document.getElementById("popupXacThucSua");
-            const closePopup = () => {
-                if (popup) popup.style.display = "none";
-            };
-
-            try {
-                const { data: { user } } = await window.supabase.auth.getUser();
-                if (!user) {
-                    alert("❌ Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.");
-                    closePopup();
-                    return;
-                }
-            } catch (e) {
-                alert("❌ Không kiểm tra được phiên đăng nhập.");
-                closePopup();
-                return;
-            }
-
-            try {
-                const { data: isAdmin, error } = await window.supabase.rpc("is_admin");
-                if (error || isAdmin !== true) {
-                    alert("❌ Bạn không có quyền sửa hóa đơn.");
-                    closePopup();
-                    return;
-                }
-            } catch (e) {
-                alert("❌ Không kiểm tra được quyền sửa hóa đơn.");
-                closePopup();
-                return;
-            }
-
-            window.dangSuaHoaDon = true;
-            window.choPhepSua = true;
-            window.HD_CTX = {
-                ...(window.HD_CTX || {}),
-                mode: "EDIT",
-                fromConfirm: true,
-                edit_at: new Date().toISOString()
-            };
-
-            closePopup();
-
-            window.__xacNhanSuaBaoMat_OK = true;
-            window.dangSuaHoaDon = true;
-            window.choPhepSua = true;
-            window.HD_CTX = {
-                ...(window.HD_CTX || {}),
-                mode: "EDIT",
-                fromConfirm: true,
-                edit_at: new Date().toISOString()
-            };
-
-            const hdState = document.getElementById("hd_state");
-            if (hdState) {
-                hdState.value = "sua";
-                hdState.setAttribute("data-state", "sua");
-            }
-
-            document.getElementById("btn-luu")?.click();
-        };
+        import { xacNhanSuaSecureSave } from "./scripts/banhangbaomat/xac_nhan_sua_hoa_don.js";
+        window.xacNhanSuaHoaDon1 = xacNhanSuaSecureSave;
 
         // Điều khiển Enter theo thứ tự: xacmanv -> xacmatkhau -> nút xác nhận -> click
         document.addEventListener("DOMContentLoaded", () => {
@@ -2046,7 +1976,7 @@
     </script>
 
     <script type="module">
-        import { luuHoaDonBaoMat } from "./scripts/banhangbaomat/luuHoaDonEntry.js?v=20261119_secure_v21_fast_checkout";
+        import { luuHoaDonBaoMat } from "./scripts/banhangbaomat/luuHoaDonEntry.js?v=20261210_xac_nhan_sua_3c2b2b";
 
         function laTrangThaiXemHoaDon() {
             const hdState = String(document.getElementById("hd_state")?.value || "")
@@ -3202,7 +3132,7 @@ ${window.HT_ZALO.getGroupUrl()}`,
     </script>
 
     <!-- Admin: toggle NV_BAN <-> NV_BAN_HUY for unsaved invoices only -->
-    <script src="scripts/banle_huy_doanhthu_nv.js?v=20261210_v2"></script>
+    <script src="scripts/banle_huy_doanhthu_nv.js?v=20261111_fix2"></script>
     <script src="scripts/banle_xacnhan_anh_truoc_luu.js?v=20261111_fullscreen_v6"></script>
 </body>
 
