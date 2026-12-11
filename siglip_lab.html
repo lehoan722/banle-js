@@ -125,7 +125,10 @@ function localTranslate(input){
 async function googleTranslate(input){
  const url='/api/zalo/send';
  try{
-  const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'translate',text:input,source:'vi',target:'en'})});
+  const {data:sd}=await supabase.auth.getSession();
+  const jwt=sd?.session?.access_token;
+  if(!jwt)throw new Error('Cần đăng nhập hệ thống Hoàn Tuyết trước khi dùng Google Translate. Chế độ từ điển nội bộ vẫn sử dụng được.');
+  const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+jwt},body:JSON.stringify({action:'translate',text:input,source:'vi',target:'en'})});
   const j=await r.json().catch(()=>({}));
   if(!r.ok||!j?.ok){
    if(r.status===503) throw new Error(j?.error||'Chưa cấu hình GOOGLE_TRANSLATE_API_KEY trên Vercel.');
