@@ -2,6 +2,7 @@
 
 import fetch from "node-fetch";
 import { createClient } from "@supabase/supabase-js";
+import {xacThucApi} from "../lib/xac_thuc_api_nghiep_vu.js";
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -108,22 +109,6 @@ function getSourceSohdFromTaxSohd(sohd = "") {
 
 function safeNumber(v) {
   return Number(v || 0) || 0;
-}
-
-function getBearerToken(req) {
-  const h = req.headers.authorization || req.headers.Authorization || "";
-  if (!h.startsWith("Bearer ")) return "";
-  return h.slice("Bearer ".length).trim();
-}
-
-async function requireAuth(req) {
-  const token = getBearerToken(req);
-  if (!token) return null;
-
-  const { data, error } = await supabaseAdmin.auth.getUser(token);
-  if (error || !data?.user) return null;
-
-  return data.user;
 }
 
 async function markResult(
@@ -841,13 +826,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const user = await requireAuth(req);
-    if (!user) {
-      return res.status(401).json({
-        ok: false,
-        code: "NO_AUTH"
-      });
-    }
+    res.setHeader('Cache-Control','no-store');
+    const identity=await xacThucApi(req,supabaseAdmin);
+    if(!identity.ok)return res.status(identity.status||403).json({ok:false,code:identity.status===401?'NO_AUTH':identity.status===503?'AUTH_CONFIG':'NO_PERMISSION'});
 
     const sohd = String(req.body?.sohd || "").trim();
 
@@ -873,6 +854,13 @@ export default async function handler(req, res) {
       });
     }
 
+    // Preserve auto-send after checkout for the correct warehouse, but never allow cross-branch.
+    if(identity.warehouse&&identity.warehouse!==prefixCoSo)return res.status(403).json({ok:false,code:'BRANCH_FORBIDDEN'});
+    if(identity.nv){
+      const own=await supabaseAdmin.from('hoadon_banleT').select('manv,diadiem').eq('sohd',sohd).maybeSingle();
+      if(own.error)return res.status(503).json({ok:false,code:'AUTH_LOOKUP_FAILED'});
+      if(!own.data||String(own.data.manv||'').trim().toUpperCase()!==String(identity.nv.manv||'').trim().toUpperCase()||String(own.data.diadiem||'').trim().toLowerCase()!==prefixCoSo)return res.status(403).json({ok:false,code:'INVOICE_OWNER_REQUIRED'});
+    }
     const claim = await claimSend(sohd);
 
     if (!claim?.ok) {

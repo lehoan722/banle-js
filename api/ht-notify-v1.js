@@ -1,3 +1,4 @@
+import {xacThucApi,endpointPushHopLe} from '../lib/xac_thuc_api_nghiep_vu.js';
 // HOANTUYET_NOTIFICATION_V1 - Vercel serverless API
 // Employee device enrollment is password-verified because employees share a warehouse Supabase JWT.
 // Do NOT trust manv/diadiem in a browser request without this independent verification.
@@ -23,11 +24,8 @@ async function authDevice(req){
     .eq('token_hash',sha(token)).eq('active',true).maybeSingle();return data||null;
 }
 async function adminUser(req){
-  const token=getToken(req);if(!token)return null;
-  const {data:identity,error}=await db.auth.getUser(token);
-  if(error||!identity?.user?.id)return null;
-  const {data}=await db.from('admin_users').select('user_id,active').eq('user_id',identity.user.id).eq('active',true).maybeSingle();
-  return data ? identity.user : null;
+  const a=await xacThucApi(req,db);
+  return a.ok&&a.admin ? a.user : null;
 }
 function pushReady(){return !!(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY);}
 function setupWebPush(){
@@ -42,7 +40,7 @@ async function sendEvent(event){
   const {data:devices,error}=await q.limit(300);if(error)throw error;
   let sent=0,failed=0;
   for(const d of devices||[]){
-    if (!d.subscription?.endpoint) continue;
+    if (!endpointPushHopLe(d.subscription?.endpoint)){failed++;continue;}
     try {
       await webpush.sendNotification(d.subscription,JSON.stringify({title:event.title,body:event.body,url:event.url,event_key:event.event_key}),{TTL:3600});
       sent++;
@@ -58,7 +56,7 @@ async function enroll(req,res){
   const password=clean(req.body?.password);
   const sub=req.body?.subscription;
   const withPush=!!sub;
-  if(!manv||!diadiem||!password||password.length>200||(withPush&&(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth||!/^https:\/\//i.test(sub.endpoint))))return fail(res,400,'Thiếu thông tin thiết bị hoặc tài khoản');
+  if(!manv||!diadiem||!password||password.length>200||(withPush&&(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth||!endpointPushHopLe(sub.endpoint))))return fail(res,400,'Thiếu thông tin thiết bị hoặc tài khoản');
   const r=await xacThucMatKhauNhanVien(db,req,manv,password,diadiem);
   if(!r.ok)return traLoiLoiXacThuc(res,r);
   const rawToken=crypto.randomBytes(32).toString('hex');
@@ -82,7 +80,7 @@ async function inbox(req,res){
 async function enablePush(req,res){
   const d=await authDevice(req);if(!d)return fail(res,401,'Thiết bị chưa đăng ký');
   const sub=req.body?.subscription;
-  if(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth||!/^https:\/\//i.test(sub.endpoint))return fail(res,400,'Subscription không hợp lệ');
+  if(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth||!endpointPushHopLe(sub.endpoint))return fail(res,400,'Subscription không hợp lệ');
   const {error}=await db.from('ht_notify_v1_devices').update({endpoint:short(sub.endpoint,2000),subscription:sub,updated_at:new Date().toISOString()}).eq('id',d.id);
   if(error)return fail(res,500,'Lưu Push không thành công: '+error.message);
   return res.json({ok:true});
