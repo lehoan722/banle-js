@@ -2,18 +2,17 @@
 
 import { supabase } from "../supabaseClient.js";
 
-export async function guiDuLieuLuuBaoMat(payload) {
+export async function guiDuLieuLuuBaoMat(payload,maXacNhan=null) {
   if (!payload || typeof payload !== "object") {
     throw new Error("SECURE_PAYLOAD_INVALID");
   }
 
   const { data, error } = await supabase.rpc(
-    "rpc_save_invoice_secure",
-    {
-      p_payload: payload
-    }
+    maXacNhan ? "rpc_sua_hoa_don_xac_nhan" : "rpc_save_invoice_secure",
+    maXacNhan ? {p_payload:payload,p_ma_xac_nhan:maXacNhan} : {p_payload:payload}
   );
 
+  if (error && maXacNhan) { const e=new Error("Không xác minh được kết quả lưu sửa hóa đơn"); e.code=error.code||"SUPABASE_ERROR"; throw e; }
   if (error) {
     console.error("[SECURE SAVE] Lỗi thật từ Supabase:", {
       message: error.message,

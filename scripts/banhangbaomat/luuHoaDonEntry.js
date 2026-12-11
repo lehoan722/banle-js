@@ -1,7 +1,8 @@
 // scripts/banhangbaomat/luuHoaDonEntry.js
 
 import { taoDuLieuLuuBaoMat } from "./taoDuLieuLuu.js";
-import { guiDuLieuLuuBaoMat } from "./dichVuLuuHoaDon.js";
+import { guiDuLieuLuuBaoMat } from "./dichVuLuuHoaDon.js?v=3c2b2b";
+import { laTrangThuNghiem, layMaXacNhan } from "./xac_nhan_sua_hoa_don.js";
 import { xuLyKetQuaLuuBaoMat } from "./xuLyKetQuaLuu.js";
 import { inHoaDonBaoMat } from "./inHoaDonBaoMat.js";
 import { guiHoaDonViettel } from "../viettelInvoice.js";
@@ -312,12 +313,14 @@ async function xuLyNghiepVuSauLuuBaoMat(
 // Ban sao payload bat bien chi nam trong RAM (khong luu du lieu KH vao web storage).
 const HT_PENDING_KEY = "ht_secure_save_v2_pending_" + location.pathname;
 let htPendingPayload = null;
+let htPendingTicket = null;
 let htCommitted = null;
 const htReadId = () => { try { return sessionStorage.getItem(HT_PENDING_KEY); } catch { return null; } };
 const htWriteId = id => { try { sessionStorage.setItem(HT_PENDING_KEY,id); } catch {} };
 function htResetInvoiceRequest() {
   try { sessionStorage.removeItem(HT_PENDING_KEY); } catch {}
   htPendingPayload = null;
+  htPendingTicket = null;
   htCommitted = null;
 }
 // CHI "Them moi" moi xoa phien; KHONG tu xoa sau khi luu.
@@ -344,6 +347,7 @@ function htUncertain(id,code="SAVE_UNCONFIRMED",message="Khong xac dinh duoc tra
 }
 async function htFinishCommitted(result,payload,fromRecovery=false) {
   htCommitted=result;
+  htPendingTicket=null;
   const sohd=result?.sohd||"(chua co sohd)";
   if(fromRecovery || !payload) {
     // V2.1: Already committed; caller will safely reset the sale form.
@@ -412,13 +416,21 @@ export async function luuHoaDonBaoMat() {
       const valid=await validateBeforeSecureSave();
       if(!valid) return {ok:false,code:"VALIDATE_BEFORE_SAVE_FAILED",silent:true};
       payload=taoDuLieuLuuBaoMat();
+      if (laTrangThuNghiem() && payload.action === 'EDIT') {
+        htPendingTicket = layMaXacNhan(payload);
+        if (!htPendingTicket) {
+          window.__xacNhanSuaBaoMat_OK=false;
+          window.moPopupXacThucSua?.();
+          return {ok:false,code:'XN_CAN_XAC_NHAN',silent:true};
+        }
+      }
       id=payload.request_id;
       htPendingPayload=payload;
       htWriteId(id); // before network request
     }
     let result;
     try {
-      result=xuLyKetQuaLuuBaoMat(await guiDuLieuLuuBaoMat(payload));
+      result=xuLyKetQuaLuuBaoMat(await guiDuLieuLuuBaoMat(payload,htPendingTicket));
     } catch(e) {
       htError(e,id);
       let st;
@@ -429,6 +441,7 @@ export async function luuHoaDonBaoMat() {
         // Core guarantees no invoice committed for a validation failure.
         // Caller can correct data and create a fresh request.
         htResetInvoiceRequest();
+        window.__xacNhanSuaBaoMat_OK=false;
         return {ok:false,code:e?.code||"VALIDATION_FAILED",
           message:(e?.message||"Dữ liệu không hợp lệ") +
             "\nHóa đơn chưa được lưu bởi yêu cầu này. Có thể sửa và bấm Lưu lại hoặc Thêm mới."};
