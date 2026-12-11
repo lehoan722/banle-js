@@ -340,8 +340,9 @@ export default async function handler(req, res) {
     }
 
     // Xac thuc nghiep vu, KHONG cap warehouse JWT/cookie.
-    const isVerify = hanhdong === 'xac_thuc_nghiep_vu';
-    const mucDich = String(body.muc_dich || '');
+    const isSecureEdit = hanhdong === 'xac_nhan_sua_secure_save';
+    const isVerify = hanhdong === 'xac_thuc_nghiep_vu' || isSecureEdit;
+    const mucDich = isSecureEdit ? 'sua_hoadon' : String(body.muc_dich || '');
     if (isVerify && !['page_guard','sua_hoadon','sua_chung_tu','xoa_hoadon'].includes(mucDich)) {
       return res.status(400).json({ok:false,error:'Mục đích xác thực không hợp lệ'});
     }
@@ -429,6 +430,33 @@ export default async function handler(req, res) {
         (mucDich==='xoa_hoadon' && nv.xoa_hoadon===true);
       await ghiLichSu(supabaseAdmin,{manv_nhap:manvUpper,manv_xacnhan:nv.manv,diadiem,ketqua:allowed?'THANHCONG':'THATBAI',lydo:'XAC_THUC_NGHIEP_VU_'+mucDich.toUpperCase(),diachi_ip_tho:diachiIpTho,diachi_ip_bam:diachiIpBam,taikhoan_ip_bam:taikhoanIpBam,thongtin_thietbi:thongtinThietbi,ma_yeucau,batdau_ms});
       if(!allowed)return res.status(403).json({ok:false,error:'Bạn không có quyền thực hiện thao tác này'});
+      if (isSecureEdit) {
+        const cs=String(body.diadiem||'');
+        const sohd=String(body.sohd||'').trim();
+        const token=getBearerToken(req);
+        if (!['cs1','cs2'].includes(cs)||!sohd||sohd.length>100||!token) return res.status(400).json({ok:false,error:'Thiếu cơ sở, hóa đơn hoặc phiên đăng nhập'});
+        const {data:ud,error:ue}=await supabaseAdmin.auth.getUser(token);
+        if(ue||!ud?.user?.id)return res.status(401).json({ok:false,error:'Phiên đăng nhập không hợp lệ'});
+        const u=ud.user;
+        let claims;
+        try { claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')); } catch { return res.status(401).json({ok:false,error:'Phiên đăng nhập không hợp lệ'}); }
+        if(claims.sub!==u.id||claims.role!=='authenticated'||!(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(claims.session_id||'')))return res.status(401).json({ok:false,error:'Phiên đăng nhập không có mã phiên hợp lệ'});
+        const em=String(u.email||'').trim().toLowerCase();
+        const w1=String(WAREHOUSE_EMAIL_CS1||'').trim().toLowerCase(),w2=String(WAREHOUSE_EMAIL_CS2||'').trim().toLowerCase();
+        if(!w1||!w2||w1===w2)return res.status(503).json({ok:false,error:'Cần kiểm tra cấu hình tài khoản hai cơ sở'});
+        if(em===w1||em===w2){
+          if(em!==(cs==='cs1'?w1:w2))return res.status(403).json({ok:false,error:'Phiên đăng nhập không thuộc cơ sở này'});
+        }else if(nv.user_id!==u.id){
+          const {data:a,error:ae}=await supabaseAdmin.from('admin_users').select('user_id').eq('user_id',u.id).eq('active',true).eq('is_admin',true).maybeSingle();
+          if(ae||!a)return res.status(403).json({ok:false,error:'Phiên đăng nhập không khớp nhân viên xác nhận'});
+        }
+        const ma=crypto.randomBytes(32).toString('hex');
+        const bam=crypto.createHash('sha256').update(ma).digest('hex');
+        const {data:cap,error:ce}=await supabaseAdmin.rpc('cap_xac_nhan_sua_hoa_don',{p_bam:bam,p_manv:nv.manv,p_uid:u.id,p_phien:claims.session_id,p_cs:cs,p_sohd:sohd});
+        if(ce)return res.status(503).json({ok:false,error:'Không cấp được mã xác nhận; báo quản lý'});
+        if(cap!==true)return res.status(403).json({ok:false,error:'Hóa đơn, phiên hoặc quyền sửa không phù hợp'});
+        return res.status(200).json({ok:true,ma_xac_nhan:ma,het_han_giay:900});
+      }
       return res.status(200).json({ok:true,nhanvien:{manv:nv.manv,tennv:nv.tennv,sua_hoadon:nv.sua_hoadon===true,xoa_hoadon:nv.xoa_hoadon===true,...(mucDich==='sua_chung_tu'?{loai_duoc_sua:nv.loai_duoc_sua||[]}: {})}});
     }
 
