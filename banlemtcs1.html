@@ -1917,19 +1917,27 @@
     <script type="module">
 
 
-        // Mở popup xác thực + focus ngay vào #xacmanv
+        // Tự điền mã đăng nhập để hỗ trợ nhập liệu, không dùng làm bằng chứng phân quyền.
         window.moPopupXacThucSua = function () {
             const p = document.getElementById("popupXacThucSua");
             if (!p) return;
-
+            const manv = document.getElementById("xacmanv");
+            const mk = document.getElementById("xacmatkhau");
+            let maDangNhap = "";
+            try {
+                maDangNhap = String(localStorage.getItem("manv") || "").trim().toUpperCase();
+            } catch (_) {
+                // Không đọc được storage: cho phép nhập thủ công như trước.
+            }
+            if (manv) manv.value = maDangNhap;
+            if (mk) mk.value = "";
             p.style.display = "block";
 
             setTimeout(() => {
-                const manv = document.getElementById("xacmanv");
-                if (manv) {
-                    manv.focus();
-                    manv.select?.();
-                }
+                if (p.style.display !== "block") return;
+                const target = manv?.value && mk ? mk : manv;
+                target?.focus();
+                target?.select?.();
             }, 0);
         };
 
