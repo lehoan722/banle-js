@@ -43,28 +43,37 @@ export async function registerPushNotifications({
             });
         }
 
-        console.log("Push subscription:", sub);
+        // Use existing verified notification device token when available.
+        const { data: sessionData } = await window.supabase.auth.getSession();
+        const jwt = sessionData?.session?.access_token;
+        if (!jwt) return;
+        const deviceKey = `ht_notify_v1_device_${String(diadiem).toLowerCase()}_${String(manv).trim().toUpperCase()}`;
+        const deviceToken = role === 'staff' ? localStorage.getItem(deviceKey) : null;
 
         const resp = await fetch('/api/qlnv-save-push-subscription', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${jwt}`
             },
             body: JSON.stringify({
                 action: 'save',
                 manv,
                 diadiem,
                 role,
-                subscription: sub
+                subscription: sub.toJSON(),
+                ...(deviceToken ? {device_token: deviceToken} : {})
             })
         });
 
         const result = await resp.json().catch(() => null);
 
-        console.log("Kết quả lưu push subscription:", resp.status, result);
+        console.log("Kết quả lưu push subscription:", resp.status);
 
         if (!resp.ok) {
-            console.error("Không lưu được push subscription:", result);
+            if (result?.code === 'PUSH_CAN_XAC_NHAN') {
+                console.info('Dùng nút Đăng ký thiết bị trong Trung tâm thông báo V1, sau đó mở lại trang.');
+            } else console.warn('Không lưu được push subscription:', resp.status);
         }
 
     } catch (err) {
