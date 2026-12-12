@@ -14,6 +14,34 @@ let currentCoso = "cs1";
 let currentNhanVien = "";
 let allRows = [];
 let duplicateRow = null;
+let busy = false;
+let eventsBound = false;
+let inputRevision = 0;
+let focusAfter = null;
+
+// Khong cho phep ghi/xoa/tai lai chong len thao tac dang chay.
+async function runExclusive(action) {
+  if (busy) return;
+  busy = true;
+  inputRevision++;
+  focusAfter = null;
+  const controls = ["masp", "size", "btn-save", "btn-delete", "btn-refresh", "btn-scan", "dup-yes", "dup-no"].map($).filter(Boolean);
+  try {
+    controls.forEach(el => { el.disabled = true; });
+    await action();
+  } catch (error) {
+    console.error(error);
+    setMsg("Lỗi thao tác: " + (error.message || error), "err");
+  } finally {
+    controls.forEach(el => { el.disabled = false; });
+    busy = false;
+    if (!duplicateRow) {
+      const target = focusAfter || (!$("masp").value ? $("masp") : !$("size").value ? $("size") : $("btn-save"));
+      target?.focus();
+      if (focusAfter === $("masp")) target?.select();
+    }
+  }
+}
 
 function normalizeMasp(v) {
   return String(v || "").trim().toUpperCase();
@@ -182,6 +210,8 @@ async function kiemTraMaspVaChuyenSangSize() {
   const maspInput = $("masp");
   const sizeInput = $("size");
   const masp = normalizeMasp(maspInput.value);
+  const revision = inputRevision;
+  if (busy) return;
 
   if (!masp) {
     setMsg("Chưa nhập mã sản phẩm.", "err");
@@ -192,6 +222,7 @@ async function kiemTraMaspVaChuyenSangSize() {
   setMsg("Đang kiểm tra mã sản phẩm...", "warn");
 
   const maspTonTai = await checkMaspTonTaiTrongDanhMuc(masp);
+  if (busy || revision !== inputRevision || normalizeMasp(maspInput.value) !== masp) return;
 
   if (!maspTonTai) {
     setMsg(`Mã sản phẩm ${masp} không đúng hoặc chưa có trong danh mục hàng hóa.`, "err");
@@ -205,6 +236,11 @@ async function kiemTraMaspVaChuyenSangSize() {
 }
 
 async function saveCurrentInput() {
+  if (duplicateRow) return;
+  return runExclusive(saveCurrentInputInternal);
+}
+
+async function saveCurrentInputInternal() {
   if (!supabase) supabase = getSupabaseClient();
   getAuthInfo();
 
@@ -230,10 +266,18 @@ async function saveCurrentInput() {
     setMsg(`Mã sản phẩm ${masp} không đúng hoặc chưa có trong danh mục hàng hóa.`, "err");
     $("masp").focus();
     $("masp").select();
+    focusAfter = $("masp");
     return;
   }
 
-  const dup = findDuplicateLocal(masp, size);
+  const { data: existing, error: lookupError } = await supabase
+    .from(TABLE).select("id, masp, size, coso, nhanvien, created_at")
+    .eq("coso", currentCoso).eq("masp", masp).eq("size", size).limit(1);
+  if (lookupError) {
+    setMsg("Lỗi kiểm tra sản phẩm trùng: " + lookupError.message, "err");
+    return;
+  }
+  const dup = existing?.[0];
   if (dup) {
     await loadData(dup.id);
     const freshDup = allRows.find((r) => String(r.id) === String(dup.id)) || dup;
@@ -310,14 +354,16 @@ function getCheckedIds() {
 }
 
 function bindEvents() {
+  if (eventsBound) return;
+  eventsBound = true;
   $("btn-save")?.addEventListener("click", saveCurrentInput);
 
   $("btn-delete")?.addEventListener("click", async () => {
     const ids = getCheckedIds();
-    await deleteIds(ids);
+    await runExclusive(() => deleteIds(ids));
   });
 
-  $("btn-refresh")?.addEventListener("click", () => loadData());
+  $("btn-refresh")?.addEventListener("click", () => runExclusive(() => loadData()));
 
   $("btn-logout")?.addEventListener("click", () => {
     dangXuatDungChung({ reloadPage: true });
@@ -339,13 +385,16 @@ function bindEvents() {
   });
 
   $("masp")?.addEventListener("input", (e) => {
+    inputRevision++;
     e.target.value = normalizeMasp(e.target.value);
+    $("size").value = "";
     hideDuplicateBox();
   });
 
   $("masp")?.addEventListener("keydown", async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.repeat || busy) return;
       await kiemTraMaspVaChuyenSangSize();
     }
   });
@@ -353,24 +402,24 @@ function bindEvents() {
   $("size")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
+      if (e.repeat || busy) return;
       saveCurrentInput();
     }
   });
 
-  $("size")?.addEventListener("change", async () => {
+  // Chon size chi thay doi du lieu nhap, khong ghi vao DB.
+  $("size")?.addEventListener("change", () => {
+    inputRevision++;
     hideDuplicateBox();
-
-    const masp = normalizeMasp($("masp")?.value);
-    const size = normalizeSize($("size")?.value);
-
-    if (!masp || !size) return;
-
-    await saveCurrentInput();
+    if ($("masp").value && $("size").value) {
+      setMsg(`Đã chọn size ${$("size").value}. Nhấn Enter hoặc Lưu để xác nhận.`, "ok");
+    }
   });
 
   $("dup-yes")?.addEventListener("click", async () => {
     if (!duplicateRow?.id) return;
-    await deleteIds([duplicateRow.id]);
+    const id = duplicateRow.id;
+    await runExclusive(() => deleteIds([id]));
   });
 
   $("dup-no")?.addEventListener("click", () => {
