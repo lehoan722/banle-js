@@ -16,6 +16,12 @@
     .entry-wrap { background:#fff; border:1px solid #d1d5db; border-radius:10px; padding:10px; margin-bottom:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
     .entry-grid { display:grid; grid-template-columns: 2fr .8fr .9fr 1.2fr auto; gap:0; align-items:stretch; max-width:900px; }
     .entry-grid input, .entry-grid select { height:42px; border:1px solid #111827; border-right:0; padding:6px 8px; font-size:18px; background:#e8f3f4; text-transform:uppercase; }
+    .size-picker { position:relative; min-width:0; display:flex; }
+    .size-picker input { width:100%; min-width:0; }
+    .entry-grid .size-toggle { background:#e8f3f4; color:#111827; border:1px solid #111827; border-right:0; border-radius:0; padding:0 6px; font-size:14px; }
+    .size-menu { position:absolute; top:100%; left:0; min-width:245px; z-index:20; background:white; border:1px solid #9ca3af; box-shadow:0 4px 12px #0002; max-height:65vh; overflow:auto; }
+    .entry-grid .size-menu button { display:block; width:100%; background:white; color:#111827; text-align:left; font-weight:400; font-size:17px; padding:8px; border-radius:0; border-bottom:1px solid #eee; white-space:nowrap; }
+    .entry-grid .size-menu button:hover, .entry-grid .size-menu button:focus { background:#ede9fe; }
     .entry-grid input[readonly] { background:#f3f4f6; color:#111827; }
     .entry-grid button { border:0; background:#1e9af0; color:#fff; font-size:18px; font-weight:800; padding:0 14px; cursor:pointer; border-radius:0 8px 8px 0; }
     .entry-actions { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; }
@@ -73,14 +79,15 @@
         <select id="size">
           <option value="">SIZE</option>
           <option value="0">0</option>
-          <option value="38">38</option>
-          <option value="39">39</option>
-          <option value="40">40</option>
-          <option value="41">41</option>
-          <option value="42">42</option>
-          <option value="43">43</option>
-          <option value="44">44</option>
-          <option value="45">45</option>
+          <option value="38">38,2,S,46,240,165</option>
+          <option value="39">39,3,M,48,245,170</option>
+          <option value="40">40,4,L,50,250,175</option>
+          <option value="41">41,5,XL,52,255,180</option>
+          <option value="42">42,6,2XL,54,260,185</option>
+          <option value="43">43,7,3X,56,265,190</option>
+          <option value="44">44,8,4X,58,270,195</option>
+          <option value="45">45,9,5X,60,275,200</option>
+          <option value="46">46,10,6X,62,280,205</option>
         </select>
         <input id="coso" type="text" readonly />
         <input id="nhanvien" type="text" readonly />
@@ -120,6 +127,6 @@
   </div>
 
   <script src="/scripts/quetmasp.js?v=1"></script>
-  <script type="module" src="/scripts/quanly_manocanh.js?v=1.2"></script>
+  <script type="module" src="/scripts/quanly_manocanh.js?v=1.3"></script>
 </body>
 </html>
