@@ -30,7 +30,55 @@ function setupSizeInput() {
   input.autocomplete = "off";
   input.inputMode = "numeric";
   input.setAttribute("aria-label", "Size sản phẩm");
-  old.replaceWith(input);
+  // Keep scanner input independent from the visual size list.
+  const wrap = document.createElement("div");
+  wrap.className = "size-picker";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "size-toggle";
+  toggle.textContent = "▼";
+  toggle.setAttribute("aria-label", "Danh sách quy đổi size");
+  toggle.setAttribute("aria-expanded", "false");
+  const menu = document.createElement("div");
+  menu.className = "size-menu";
+  menu.hidden = true;
+  const show = (visible) => {
+    menu.hidden = !visible;
+    toggle.setAttribute("aria-expanded", String(visible));
+  };
+  for (const opt of old.options) {
+    if (!opt.value) continue;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = opt.textContent;
+    item.addEventListener("mousedown", e => e.preventDefault());
+    item.addEventListener("click", () => {
+      if (saving || checking) return;
+      input.value = opt.value;
+      hideDuplicateBox();
+      show(false);
+      input.focus();
+      show(false);
+      // PC remains Enter/Lưu only, even for a manual choice.
+    });
+    menu.append(item);
+  }
+  input.addEventListener("focus", () => { if (!saving) show(true); });
+  input.addEventListener("input", () => show(false));
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === "Escape" || e.key === "Tab") show(false);
+  });
+  toggle.addEventListener("mousedown", e => e.preventDefault());
+  toggle.addEventListener("click", () => {
+    if (saving || checking) return;
+    const open = menu.hidden;
+    input.focus();
+    show(open);
+  });
+  document.addEventListener("focusin", e => { if (!wrap.contains(e.target)) show(false); });
+  document.addEventListener("pointerdown", e => { if (!wrap.contains(e.target)) show(false); });
+  old.replaceWith(wrap);
+  wrap.append(input, toggle, menu);
 }
 
 
@@ -273,7 +321,7 @@ async function saveCurrentInputNoiBo() {
     return;
   }
   if (!allowedSizes.has(size)) {
-    setMsg("Size không hợp lệ. Chỉ nhận 0 hoặc 38–45.", "err");
+    setMsg("Size không hợp lệ. Chỉ nhận 0 hoặc 38–46.", "err");
     // Clear invalid scan so the next scan starts fresh.
     $("size").value = "";
     if (!mobileMode) $("size").focus();
