@@ -14,34 +14,25 @@ let currentCoso = "cs1";
 let currentNhanVien = "";
 let allRows = [];
 let duplicateRow = null;
-let busy = false;
+let saving = false;
+let checking = false;
 let eventsBound = false;
-let inputRevision = 0;
-let focusAfter = null;
-
-// Khong cho phep ghi/xoa/tai lai chong len thao tac dang chay.
-async function runExclusive(action) {
-  if (busy) return;
-  busy = true;
-  inputRevision++;
-  focusAfter = null;
-  const controls = ["masp", "size", "btn-save", "btn-delete", "btn-refresh", "btn-scan", "dup-yes", "dup-no"].map($).filter(Boolean);
-  try {
-    controls.forEach(el => { el.disabled = true; });
-    await action();
-  } catch (error) {
-    console.error(error);
-    setMsg("Lỗi thao tác: " + (error.message || error), "err");
-  } finally {
-    controls.forEach(el => { el.disabled = false; });
-    busy = false;
-    if (!duplicateRow) {
-      const target = focusAfter || (!$("masp").value ? $("masp") : !$("size").value ? $("size") : $("btn-save"));
-      target?.focus();
-      if (focusAfter === $("masp")) target?.select();
-    }
-  }
+const mobileMode = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const allowedSizes = new Set(Array.from($("size").options, o => o.value).filter(Boolean));
+function setupSizeInput() {
+  if (mobileMode) return;
+  const old = $("size");
+  const input = document.createElement("input");
+  input.id = "size";
+  input.type = "text";
+  input.placeholder = "SIZE";
+  input.autocomplete = "off";
+  input.inputMode = "numeric";
+  input.setAttribute("aria-label", "Size sản phẩm");
+  old.replaceWith(input);
 }
+
 
 function normalizeMasp(v) {
   return String(v || "").trim().toUpperCase();
@@ -106,7 +97,7 @@ function clearInput({ keepMasp = false } = {}) {
   if (!keepMasp) $("masp").value = "";
   $("size").value = "";
   hideDuplicateBox();
-  setTimeout(() => $("masp")?.focus(), 50);
+  $("masp")?.focus();
 }
 
 function renderRows(rows, highlightId = null) {
@@ -205,13 +196,19 @@ async function checkMaspTonTaiTrongDanhMuc(masp) {
 }
 
 async function kiemTraMaspVaChuyenSangSize() {
+  if (saving || checking) return;
+  checking = true;
+  try {
+    await kiemTraMaspNoiBo();
+  } finally { checking = false; }
+}
+
+async function kiemTraMaspNoiBo() {
   if (!supabase) supabase = getSupabaseClient();
 
   const maspInput = $("masp");
   const sizeInput = $("size");
   const masp = normalizeMasp(maspInput.value);
-  const revision = inputRevision;
-  if (busy) return;
 
   if (!masp) {
     setMsg("Chưa nhập mã sản phẩm.", "err");
@@ -222,8 +219,8 @@ async function kiemTraMaspVaChuyenSangSize() {
   setMsg("Đang kiểm tra mã sản phẩm...", "warn");
 
   const maspTonTai = await checkMaspTonTaiTrongDanhMuc(masp);
-  if (busy || revision !== inputRevision || normalizeMasp(maspInput.value) !== masp) return;
 
+  if (normalizeMasp(maspInput.value) !== masp) return;
   if (!maspTonTai) {
     setMsg(`Mã sản phẩm ${masp} không đúng hoặc chưa có trong danh mục hàng hóa.`, "err");
     maspInput.focus();
@@ -231,16 +228,34 @@ async function kiemTraMaspVaChuyenSangSize() {
     return;
   }
 
-  setMsg(`Mã ${masp} hợp lệ. Chọn size rồi nhấn Enter để lưu.`, "ok");
+  setMsg(`Mã ${masp} hợp lệ. ${mobileMode ? "Chọn size để tự lưu." : "Quét size rồi Enter để lưu."}`, "ok");
   sizeInput.focus();
 }
 
 async function saveCurrentInput() {
-  if (duplicateRow) return;
-  return runExclusive(saveCurrentInputInternal);
+  if (saving || checking || duplicateRow) return;
+  saving = true;
+  const fields = [$("masp"), $("size"), $("btn-save"), $("btn-scan"), $("btn-delete"), $("btn-refresh")];
+  // readonly keeps scanner focus; disable the mobile select while writing.
+  $("masp").readOnly = true;
+  if (mobileMode) $("size").disabled = true;
+  else $("size").readOnly = true;
+  fields.slice(2).forEach(el => el.disabled = true);
+  try {
+    await saveCurrentInputNoiBo();
+  } catch (error) {
+    console.error(error);
+    setMsg("Lỗi lưu dữ liệu: " + error.message, "err");
+  } finally {
+    $("masp").readOnly = false;
+    $("size").disabled = false;
+    $("size").readOnly = false;
+    fields.slice(2).forEach(el => el.disabled = false);
+    saving = false;
+  }
 }
 
-async function saveCurrentInputInternal() {
+async function saveCurrentInputNoiBo() {
   if (!supabase) supabase = getSupabaseClient();
   getAuthInfo();
 
@@ -257,6 +272,13 @@ async function saveCurrentInputInternal() {
     $("size").focus();
     return;
   }
+  if (!allowedSizes.has(size)) {
+    setMsg("Size không hợp lệ. Chỉ nhận 0 hoặc 38–45.", "err");
+    // Clear invalid scan so the next scan starts fresh.
+    $("size").value = "";
+    if (!mobileMode) $("size").focus();
+    return;
+  }
 
   setMsg("Đang kiểm tra mã sản phẩm...", "warn");
 
@@ -266,18 +288,10 @@ async function saveCurrentInputInternal() {
     setMsg(`Mã sản phẩm ${masp} không đúng hoặc chưa có trong danh mục hàng hóa.`, "err");
     $("masp").focus();
     $("masp").select();
-    focusAfter = $("masp");
     return;
   }
 
-  const { data: existing, error: lookupError } = await supabase
-    .from(TABLE).select("id, masp, size, coso, nhanvien, created_at")
-    .eq("coso", currentCoso).eq("masp", masp).eq("size", size).limit(1);
-  if (lookupError) {
-    setMsg("Lỗi kiểm tra sản phẩm trùng: " + lookupError.message, "err");
-    return;
-  }
-  const dup = existing?.[0];
+  const dup = findDuplicateLocal(masp, size);
   if (dup) {
     await loadData(dup.id);
     const freshDup = allRows.find((r) => String(r.id) === String(dup.id)) || dup;
@@ -356,14 +370,15 @@ function getCheckedIds() {
 function bindEvents() {
   if (eventsBound) return;
   eventsBound = true;
+  setupSizeInput();
   $("btn-save")?.addEventListener("click", saveCurrentInput);
 
   $("btn-delete")?.addEventListener("click", async () => {
     const ids = getCheckedIds();
-    await runExclusive(() => deleteIds(ids));
+    await deleteIds(ids);
   });
 
-  $("btn-refresh")?.addEventListener("click", () => runExclusive(() => loadData()));
+  $("btn-refresh")?.addEventListener("click", () => loadData());
 
   $("btn-logout")?.addEventListener("click", () => {
     dangXuatDungChung({ reloadPage: true });
@@ -377,6 +392,8 @@ function bindEvents() {
 
     window.MaspScanner.openForInput("masp", {
       onResult: () => {
+        $("size").value = "";
+        hideDuplicateBox();
         setTimeout(() => {
           kiemTraMaspVaChuyenSangSize();
         }, 100);
@@ -385,7 +402,6 @@ function bindEvents() {
   });
 
   $("masp")?.addEventListener("input", (e) => {
-    inputRevision++;
     e.target.value = normalizeMasp(e.target.value);
     $("size").value = "";
     hideDuplicateBox();
@@ -394,32 +410,34 @@ function bindEvents() {
   $("masp")?.addEventListener("keydown", async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      if (e.repeat || busy) return;
       await kiemTraMaspVaChuyenSangSize();
     }
   });
 
   $("size")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !mobileMode) {
       e.preventDefault();
-      if (e.repeat || busy) return;
-      saveCurrentInput();
+      if (!e.repeat) saveCurrentInput();
     }
   });
 
-  // Chon size chi thay doi du lieu nhap, khong ghi vao DB.
-  $("size")?.addEventListener("change", () => {
-    inputRevision++;
-    hideDuplicateBox();
-    if ($("masp").value && $("size").value) {
-      setMsg(`Đã chọn size ${$("size").value}. Nhấn Enter hoặc Lưu để xác nhận.`, "ok");
-    }
-  });
+  if (mobileMode) {
+    $("size").addEventListener("change", () => {
+      if (saving) return;
+      hideDuplicateBox();
+      if (normalizeMasp($("masp").value) && normalizeSize($("size").value)) {
+        saveCurrentInput();
+      }
+    });
+  } else {
+    $("size").addEventListener("input", () => {
+      if (!saving) hideDuplicateBox();
+    });
+  }
 
   $("dup-yes")?.addEventListener("click", async () => {
     if (!duplicateRow?.id) return;
-    const id = duplicateRow.id;
-    await runExclusive(() => deleteIds([id]));
+    await deleteIds([duplicateRow.id]);
   });
 
   $("dup-no")?.addEventListener("click", () => {
