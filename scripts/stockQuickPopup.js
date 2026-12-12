@@ -1882,13 +1882,10 @@ data-color-masp="${targetMasp}"
         ? null
         : Number(lechRaw);
 
-      const dc = Number(dangChuyenQty || 0);
-
       if (
         (ton === 0 || !ton) &&
         (lech === null || lech === 0) &&
-        !coManocanh &&
-        !dc
+        !coManocanh
       ) {
         return "";
       }
@@ -1898,14 +1895,10 @@ data-color-masp="${targetMasp}"
         ? `<span class="sq-mc">C</span>`
         : "";
 
-      const dText = dc > 0
-        ? `<span class="sq-dc" title="Đang chuyển: ${dc}">D</span>`
-        : "";
-
       // Không có chênh lệch kiểm tồn thì giữ nguyên cách hiển thị cũ
       if (lech === null || lech === 0) {
-        return ton !== 0 || coManocanh || dc
-          ? `${cText}${dText}${tonText}`
+        return ton !== 0 || coManocanh
+          ? `${cText}${tonText}`
           : "";
       }
 
@@ -1914,7 +1907,7 @@ data-color-masp="${targetMasp}"
       // Kết quả sau kiểm tồn
       const tonSauKiem = ton + lech;
 
-      return `${cText}${dText}${tonText}<span class="sq-lech">${sign}${lech}</span><span class="sq-ton-result">=${tonSauKiem}</span>`;
+      return `${cText}${tonText}<span class="sq-lech">${sign}${lech}</span><span class="sq-ton-result">=${tonSauKiem}</span>`;
     }
 
     // Chỉ hiển thị trả NCC; không tính lại tồn kho.
