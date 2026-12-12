@@ -5,7 +5,7 @@
 // - Trạng thái thao tác mới: moi / da_chuyen / khong_thay / het; huy là dữ liệu lịch sử
 // - Ghi NV thực hiện mới nhất khi thay đổi trạng thái
 // - V3.09: Nhật ký ghichu_dat chỉ đọc, sự kiện được nối bằng SQL trigger ht_dhkhan_status_history_v309
-// - Popup +Đặt khẩn dạng lưới size 0, 38..46, nhập SL từng size
+// - Popup +Đặt khẩn dạng lưới size 0, 38..48, nhập SL từng size
 // - StockQuick luôn cho đặt khẩn; gợi ý (nếu có) chỉ dùng để điền sẵn lưới size
 
 import { ganBenTrai, keoPopup, enterVongSize } from "./dat_hang_ncc_stockquick.js?v=415";
@@ -39,7 +39,7 @@ function effectiveUrgentStatus(row) {
   return Number.isFinite(time) && Date.now() - time >= 0 && Date.now() - time < FIVE_MINUTES ? "giao_ca" : "moi";
 }
 function enrichedRow(r){return {...r,trang_thai_hienthi:effectiveUrgentStatus(r),gio_dat_hienthi:fmtTime(r.created_at),gio_thuc_hien_hienthi:fmtTime(r.thuc_hien_at),gio_giao_ca_hienthi:fmtTime(r.giao_ca_at)};}
-const SIZE_OPTIONS = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46"];
+const SIZE_OPTIONS = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
 
 // Lớp hiển thị riêng cho popup Đặt hàng khẩn.
 // Phải cao hơn overlay xác nhận ảnh (90000) và StockQuick khi xác nhận ảnh (200000+).

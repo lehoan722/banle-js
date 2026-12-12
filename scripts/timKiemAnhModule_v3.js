@@ -10,7 +10,7 @@ const supabase=getSupabaseClient();
 let hf=null,processor=null,model=null,loadPromise=null;
 let currentFile=null,currentObjectUrl="",currentVector=null,currentCandidates=null;
 let searchToken=0,working=false,results=[],rerunAfterWorking=false;
-const SIZE_OPTIONS=["38","39","40","41","42","43","44","45","46","0"];
+const SIZE_OPTIONS=["38","39","40","41","42","43","44","45","46","47","48","0"];
 // Bộ lọc độc lập: không lấy size/nhóm đang chọn trên trang chính.
 let imageGroup="",imageSize="";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

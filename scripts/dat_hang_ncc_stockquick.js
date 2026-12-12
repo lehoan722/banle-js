@@ -1,11 +1,11 @@
 // StockQuick V4.1.5: dat hang NCC chi tinh va copy, khong ghi co so du lieu.
-const SIZES = ['0','38','39','40','41','42','43','44','45','46'];
-const SERIES = [ ['S','M','L','XL','2XL','3XL','4XL','5XL','6XL'], ['2','3','4','5','6','7','8','9','10'], ['46','48','50','52','54','56','58','60','62'], ['240','245','250','255','260','265','270','275','280'], ['165','170','175','180','185','190','195','200','205'] ];
+const SIZES = ['0','38','39','40','41','42','43','44','45','46','47','48'];
+const SERIES = [ ['S','M','L','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL'], ['2','3','4','5','6','7','8','9','10','11','12'], ['46','48','50','52','54','56','58','60','62','64','66'], ['240','245','250','255','260','265','270','275','280','285','290'], ['165','170','175','180','185','190','195','200','205','210','215'] ];
 export function quyDoiSize(first) {
   const s=String(first??'').trim().toUpperCase();
   if (!s) return null;
   const series=SERIES.find(a=>a[0]===s); if(series) return [...series];
-  if (/^\d{1,4}$/.test(s) && Number(s)>0) return Array.from({length:9},(_,i)=>String(Number(s)+i));
+  if (/^\d{1,4}$/.test(s) && Number(s)>0) return Array.from({length:SIZES.length-1},(_,i)=>String(Number(s)+i));
   return null;
 }
 export function tinhBu(ton, target, eligible) {return eligible?Math.max(0,target-ton):0;}

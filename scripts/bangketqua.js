@@ -195,8 +195,8 @@ export function capNhatBangHTML(bangKetQua, lastAdded = null) {
                         (group.diadiem === "ALL" || group.diadiem === branch);
                     const requireManaged = (document.getElementById("size45")?.checked && managed) || groupRequires ||
                         (document.getElementById("quanlysizetheogia")?.checked && (managed || Number(sp.giale) >= 170000));
-                    if (requireManaged && !["38", "39", "40", "41", "42", "43", "44", "45", "46"].includes(next)) {
-                        alert("Size không hợp lệ! Chỉ cho phép nhập size 38–46.");
+                    if (requireManaged && !["38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"].includes(next)) {
+                        alert("Size không hợp lệ! Chỉ cho phép nhập size 38–48.");
                         return;
                     }
                     // Đổi dữ liệu thật, không chỉ chữ hiển thị. Giữ nguyên mọi metadata khác.

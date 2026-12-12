@@ -50,7 +50,7 @@ if (page && table) table.addEventListener('click', async (e) => {
         const group = window.danhMucNhom?.get?.(String(sp.nhomhang || '').toUpperCase());
         const groupRequires = document.getElementById('quanlysizetheonhom')?.checked && group?.quanlysize && (group.diadiem === 'ALL' || group.diadiem === `CS${page[1]}`);
         const requireManaged = (document.getElementById('size45')?.checked && managed) || groupRequires || (document.getElementById('quanlysizetheogia')?.checked && (managed || Number(sp.giale) >= 170000));
-        if (requireManaged && !['38','39','40','41','42','43','44','45','46'].includes(next)) { alert('Size không hợp lệ! Chỉ cho phép nhập size 38–46.'); return; }
+        if (requireManaged && !['38','39','40','41','42','43','44','45','46','47','48'].includes(next)) { alert('Size không hợp lệ! Chỉ cho phép nhập size 38–48.'); return; }
         if (!stillCurrent()) { alert('Hóa đơn đã thay đổi. Vui lòng chọn lại dòng cần sửa.'); return; }
         item.sizes[index] = next;
         setMaspspDangChon({entryKey, lineKey, masp: item.masp, size: next, index});

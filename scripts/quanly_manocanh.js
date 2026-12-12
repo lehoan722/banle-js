@@ -321,7 +321,7 @@ async function saveCurrentInputNoiBo() {
     return;
   }
   if (!allowedSizes.has(size)) {
-    setMsg("Size không hợp lệ. Chỉ nhận 0 hoặc 38–46.", "err");
+    setMsg("Size không hợp lệ. Chỉ nhận 0 hoặc 38–48.", "err");
     // Clear invalid scan so the next scan starts fresh.
     $("size").value = "";
     if (!mobileMode) $("size").focus();

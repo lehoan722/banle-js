@@ -11,7 +11,7 @@ console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
 
-const SIZE_LIST=["38","39","40","41","42","43","44","45","46"];
+const SIZE_LIST=["38","39","40","41","42","43","44","45","46","47","48"];
 
 const SIZE_FALLBACK_ZERO="0";
 
@@ -54,7 +54,9 @@ const SIZE_CONVERSION={
   "43":["43","7","3XL","56","265","190"],
   "44":["44","8","4XL","58","270","195"],
   "45":["45","9","5XL","60","275","200"],
-  "46":["46","10","6XL","62","280","205"]
+  "46":["46","10","6XL","62","280","205"],
+  "47":["47","11","7XL","64","285","210"],
+  "48":["48","12","8XL","66","290","215"]
 };
 const IMAGE_BASE="https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/";
 const PENDING_KEY="sales_copilot_pending_v1";

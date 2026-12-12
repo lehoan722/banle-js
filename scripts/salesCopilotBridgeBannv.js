@@ -96,7 +96,7 @@
 
       const ctxMasp=normMasp(ctx?.masp);
       const pendingSize=normSize(ctx?.pendingSize||sizeEl?.value||"0")||"0";
-      const formMasp=normMasp(maspEl?.value).replace(/_(38|39|40|41|42|43|44|45|46|0)$/,"");
+      const formMasp=normMasp(maspEl?.value).replace(/_(38|39|40|41|42|43|44|45|46|47|48|0)$/,"");
       const clearanceEnabled=kmEl?.dataset?.clearanceEnabled==="1" || Number(ctx?.maxPct||0)>0;
       const waiting=window.__HT_NV_BASIC_PRICE_ONLY?.()!==true && !!ctx && !ctx?.confirmed && clearanceEnabled && kmEl?.readOnly===false && kmEl?.dataset?.clearanceEnabled==="1";
       const sameMasp=(ctxMasp===masp)||(formMasp===masp);

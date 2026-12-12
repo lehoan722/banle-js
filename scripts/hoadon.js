@@ -1308,7 +1308,7 @@ export async function chuyenFocus(e) {
             }
 
             // Không hợp lệ (dài hay ngắn đều coi là sai) -> chỉ báo lỗi + ở lại #size
-            alert("Size không hợp lệ! Chỉ cho phép nhập: 38 -> 46");
+            alert("Size không hợp lệ! Chỉ cho phép nhập: 38 -> 48");
             sizeInput.focus();
             sizeInput.select();
             return;
@@ -1383,11 +1383,11 @@ function tachMaspVaSizeHauTo(raw) {
 async function xuLyMaSanPham(quanlysizetheogia, maspVal, size45, nhapNhanh, options = {}) {
 
     // --- [NEW SIZE SUFFIX] Tách hậu tố _NN (ví dụ abc12-dg38_38) ---
-    // Lấy danh sách size hợp lệ: ưu tiên window.danhMucSize, fallback 38–46
+    // Lấy danh sách size hợp lệ: ưu tiên window.danhMucSize, fallback 38–48
     const allowedFromDM = Array.isArray(window.danhMucSize)
         ? new Set(window.danhMucSize.map(s => String(s).trim().toUpperCase()))
         : null;
-    const fallbackAllowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46"]);
+    const fallbackAllowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"]);
 
     let typedSize = null;
     let baseCode = String(maspVal || "").trim().toUpperCase();
@@ -1612,7 +1612,7 @@ async function xuLyMaSanPham(quanlysizetheogia, maspVal, size45, nhapNhanh, opti
         const tknBasicBatch = nvBasicPriceOnly() && options?.tknExactSize != null;
 
         if (tknBasicBatch && requireManagedSizeNow && sizeChosen === "0") {
-            throw new Error("Sản phẩm bắt buộc quản lý size 38–46, không nhận size 0.");
+            throw new Error("Sản phẩm bắt buộc quản lý size 38–48, không nhận size 0.");
         }
         if (requireManagedSizeNow || forceExactSize) {
             // → Hàng QUẢN-SIZE: thêm đúng size người dùng chọn
@@ -1748,13 +1748,13 @@ window.hoadonNhanTuSalesCopilot = async function (payload = {}) {
         return { ok: false, error: "Trang bán chưa sẵn sàng nhận mã/size/số lượng." };
     }
 
-    // Sales Copilot hiện truyền size chuẩn 38–46. Nếu có size thì kiểm tra ngay tại API,
+    // Sales Copilot hiện truyền size chuẩn 38–48. Nếu có size thì kiểm tra ngay tại API,
     // không để chuyenFocus()/themVaoBang phát alert lặp.
     if (size) {
-        const allowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46"]);
+        const allowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"]);
         if (tknBasicBatch) allowed.add("0");
         if (!allowed.has(size)) {
-            return { ok: false, error: `Size ${size} không hợp lệ (chỉ nhận ${tknBasicBatch ? "0 hoặc 38–46" : "38–46"}).` };
+            return { ok: false, error: `Size ${size} không hợp lệ (chỉ nhận ${tknBasicBatch ? "0 hoặc 38–48" : "38–48"}).` };
         }
 
         // Bảo đảm parser hậu tố _NN luôn nhận size này kể cả dm_size đang tải nền.
@@ -1891,7 +1891,7 @@ export function themVaoBang(forcedSize = null, opts = {}) {
     const banSieuNhanh = document.getElementById("bansieunhanh")?.checked;
 
     // quản lý việc tất cả các mã hàng thuộc điều kiện quản lý theo size thì
-    //  không được phép nhập sai bằng 0 chỉ được phép nhập (38–46):    
+    //  không được phép nhập sai bằng 0 chỉ được phép nhập (38–48):    
     // ===== CỬA CUỐI: khóa size cho mọi đường vào =====
     {
         if (sp) {
@@ -1916,16 +1916,16 @@ export function themVaoBang(forcedSize = null, opts = {}) {
             const giaHangHoa = Number(sp.giale) || 0;
             const managedByGia = qlSizeTheoGiaOn && (isQLSize || giaHangHoa >= 170000); // ✅
 
-            // 🔒 Chỉ khi thực sự thuộc diện quản lý size mới kiểm tra 38–46
+            // 🔒 Chỉ khi thực sự thuộc diện quản lý size mới kiểm tra 38–48
             const requireManagedSize = (size45On && isQLSize) || groupRequires || managedByGia;  // ✅
 
             if (requireManagedSize) {
-                const allowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46"]);
+                const allowed = new Set(["38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"]);
                 const rawSize = (forcedSize ?? size ?? "").toString().trim().toUpperCase();
 
                 const invalid = (!rawSize || rawSize === "0" || !allowed.has(rawSize));
                 if (invalid) {
-                    alert("Size không hợp lệ! Chỉ cho phép nhập size 38–46.");
+                    alert("Size không hợp lệ! Chỉ cho phép nhập size 38–48.");
                     const sizeEl = document.getElementById("size");
                     if (sizeEl) { sizeEl.focus(); sizeEl.select(); }
                     window.soundWaitSize?.();   // beep cảnh báo

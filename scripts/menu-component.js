@@ -254,10 +254,12 @@
       ['43', '7/3X', '56/ 265/ 190'],
       ['44', '8/4X', '58/ 270/ 195'],
       ['45', '9/5X', '60/ 275/ 200'],
-      ['46', '10/6X', '62/ 280/ 205']
+      ['46', '10/6X', '62/ 280/ 205'],
+      ['47', '11/7X', '64/ 285/ 210'],
+      ['48', '12/8X', '66/ 290/ 215']
     ];
 
-    // Tự tạo QR theo size, áp dụng cho 38 -> 46 và cả size mới sau này
+    // Tự tạo QR theo size, áp dụng cho 38 -> 48 và cả size mới sau này
     function getSizeQrSrc(neck) {
       const value = String(neck || "").trim();
       return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=${encodeURIComponent(value)}`;

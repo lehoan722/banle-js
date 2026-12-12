@@ -1174,6 +1174,8 @@ data-color-masp="${targetMasp}"
       "44": "44,8,4X,58,270,195",
       "45": "45,9,5X,60,275,200",
       "46": "46,10,6X,62,280,205",
+      "47": "47,11,7X,64,285,210",
+      "48": "48,12,8X,66,290,215",
     };
 
     // Rút số size nếu chuỗi có lẫn chữ (vd: "39", "39.0", "Size 39", "39 ")
@@ -1958,8 +1960,8 @@ data-color-masp="${targetMasp}"
       sumTongBan = 0,     // ✅ THÊM
       sumTongTon = 0;
 
-    // ===== Luôn hiển thị đủ các dòng size: 0, 38..46 (kể cả không có dữ liệu) =====
-    const SIZE_ORDER = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46"];
+    // ===== Luôn hiển thị đủ các dòng size: 0, 38..48 (kể cả không có dữ liệu) =====
+    const SIZE_ORDER = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
 
     // Chỉ nhận SIZE CHUẨN tuyệt đối.
     //
@@ -1976,7 +1978,7 @@ data-color-masp="${targetMasp}"
     // Bản này chỉ chấp nhận:
     //   0, 38, 39, 40, ... 46
     // hoặc dạng normalize "size 39".
-    const CANONICAL_SIZE_RE = /^(?:0|3[8-9]|4[0-6])$/;
+    const CANONICAL_SIZE_RE = /^(?:0|3[8-9]|4[0-8])$/;
 
     const bySizeNum = new Map();
 
@@ -2745,7 +2747,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
       const overlay = document.createElement("div");
       overlay.className = "sq-discount-size-backdrop";
 
-      const sizes = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46"];
+      const sizes = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
 
       overlay.innerHTML = `
         <div class="sq-discount-size-card">
@@ -3857,7 +3859,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
     // Dat NCC: mo tu tieu de Tton hoac tong ton cuoi bang.
     popup.querySelectorAll(".sq-ncc-open").forEach(btn=>btn.addEventListener("click",async e=>{
       e.preventDefault();e.stopPropagation();
-      try {const mod=await import("/scripts/dat_hang_ncc_stockquick.js?v=415");if(popup.isConnected&&popup.classList.contains("show"))mod.moDatHangNcc(popup,payload,copyTextToClipboard);}
+      try {const mod=await import("/scripts/dat_hang_ncc_stockquick.js?v=415-size48");if(popup.isConnected&&popup.classList.contains("show"))mod.moDatHangNcc(popup,payload,copyTextToClipboard);}
       catch(err){alert("Không mở được đặt hàng NCC: "+err.message);}
     }));
 
