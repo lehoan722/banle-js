@@ -1,0 +1,61 @@
+/* Online V3.0: chi ap dung tren trang nhan vien Online, khong sua CSS dung chung. */
+.online-v30 .mobile-only,.online-v30 .mobile-nav-icon,.online-v30 .ht-v30-profile-back{display:none}
+.online-v30 #onlineAccountTools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;flex:1 1 auto}
+.online-v30 #onlineAccountTools #online-role-note{flex-basis:100%}
+.online-v30 #mobileFindDetails>summary,.online-v30 #mobileShareDetails>summary,.online-v30 #mobileHistoryFilters>summary{cursor:pointer;font-weight:700;color:#153f6c;padding:8px 0}
+.online-v30 #mobileFindDetails[open]>summary,.online-v30 #mobileShareDetails[open]>summary,.online-v30 #mobileHistoryFilters[open]>summary{margin-bottom:8px}
+@media(max-width:760px){
+ .online-v30{--online-nav-height:64px;background:#f2f5f9}
+ .online-v30 .mobile-only{display:block}
+ .online-v30>header{padding: max(9px,env(safe-area-inset-top)) 12px 8px}
+ .online-v30>header strong{font-size:18px}.online-v30>header div{font-size:12px}
+ .online-v30 #online-account-bar{padding:6px 12px;justify-content:space-between;gap:4px;align-items:center;font-size:12px}
+ .online-v30 #online-account-bar>span:first-child{display:none}
+ .online-v30 #online-account{flex:1;min-width:0}
+ .online-v30 #mobileAccountToggle{font-size:12px;padding:7px;min-height:36px}
+ .online-v30 #onlineAccountTools{display:none;flex-basis:100%;justify-content:flex-start}
+ .online-v30 #mobileAccountToggle[aria-expanded=true]+#onlineAccountTools{display:flex}
+ .online-v30 #online-role-note{text-align:left}
+ .online-v30 main{padding:6px 10px calc(var(--online-nav-height) + env(safe-area-inset-bottom) + 16px)}
+ .online-v30 .appnav{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:95001;border-radius:0;background:#fff;border-top:1px solid #d9e2ec;padding:4px 5px calc(4px + env(safe-area-inset-bottom));gap:2px;box-shadow:0 -2px 12px #153f6c10;min-height:calc(var(--online-nav-height) + env(safe-area-inset-bottom))}
+ .online-v30 .appnav a{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;color:#52677a;background:transparent;font-size:11px;min-height:54px;padding:3px 1px;line-height:1.15}
+ .online-v30 .appnav a[aria-current=page]{background:#e7f0fa;color:#164e80;font-weight:700}
+ .online-v30 .mobile-nav-icon{display:block;font-size:23px;line-height:1.05;font-weight:600}
+ .online-v30 #mobileUnread{position:absolute;top:2px;right:5px;background:#ad2525;color:white;border-radius:12px;min-width:19px;padding:3px;font-size:11px;font-weight:bold}
+ /* Moi tab chi hien cac panel cua minh; incoming la thong bao can xu ly, khong bi mat khi doi tab. */
+ .online-v30 #app>#topCart,.online-v30 #app>#cartSettingsPanel,.online-v30 #app>#findProductsPanel,.online-v30 #app>#productsPanel,.online-v30 #app>#sharePanel,.online-v30 #app>#historyPanel{display:none}
+ .online-v30 #app[data-mobile-view=new]>#topCart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .online-v30 #app[data-mobile-view=new]>#cartSettingsPanel,.online-v30 #app[data-mobile-view=products]>#findProductsPanel,.online-v30 #app[data-mobile-view=products]>#productsPanel,.online-v30 #app[data-mobile-view=share]>#sharePanel,.online-v30 #app[data-mobile-view=history]>#historyPanel{display:block}
+ .online-v30 #topCart #newCart,.online-v30 #topCart #searchAdvanced,.online-v30 #topCart #cartInfo{grid-column:1/-1}
+ .online-v30 .panel{margin:6px 0 10px;padding:12px;border-radius:12px}
+ .online-v30 .panel h3{font-size:17px;margin:0 0 9px}
+ .online-v30 .appFeedback{border-radius:8px;padding:7px 9px;margin:4px 0;font-size:12px;white-space:pre-wrap}
+ .online-v30 #findProductsPanel{padding:3px 12px}.online-v30 #findProductsPanel #status{display:none}
+ .online-v30 #mobileFindDetails>summary,.online-v30 #mobileShareDetails>summary,.online-v30 #mobileHistoryFilters>summary{padding:12px 0;font-size:15px}
+ .online-v30 #mobileGoShare{width:100%;margin-top:12px;min-height:44px}
+ .online-v30 #productsPanel>.line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ .online-v30 #productsPanel>.line>h3{flex:1 1 auto;width:auto;margin:0}.online-v30 #productsPanel>.line>button{flex:0 1 auto;width:auto;min-height:36px;font-size:12px}
+ .online-v30 .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.online-v30 .item img{height:clamp(145px,48vw,260px)}
+ .online-v30 #mobileShareDetails,.online-v30 #mobileHistoryFilters{border:1px solid #d9e2ec;border-radius:8px;padding:0 9px;margin:10px 0}
+ .online-v30 #historyGrid,.online-v30 .desktop-history-note{display:none!important}
+ .online-v30 #historyMobileCards{display:grid;gap:8px;margin-top:8px}
+ .online-v30 .mobile-history-card{background:#fff;border:1px solid #d9e2ec;border-radius:10px;padding:10px;display:grid;gap:5px;overflow-wrap:anywhere;line-height:1.35}
+ .online-v30 .mobile-history-card strong{font-size:16px;color:#173f69}.online-v30 .mobile-history-card small{font-size:12px;color:#53677a}
+ .online-v30 .mobile-history-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.online-v30 .mobile-history-actions span{flex:1;color:#53677a;font-size:13px}.online-v30 .mobile-history-actions [data-state="Còn hạn"]{color:#14653c;font-weight:700}.online-v30 .mobile-history-actions button{min-height:40px;min-width:74px}.online-v30 .mobile-history-actions input{width:18px;height:18px;vertical-align:middle}
+ .online-v30 #historyPanel .line label{min-width:0}.online-v30 #historyPanel>.line:first-of-type label{grid-column:1/-1}
+ /* Danh sach chat co menu duoi; hoi thoai va ho so dung het viewport. */
+ .online-v30 #phongTuVanPanel.ht313-dang-mo:not(.ht313-da-chon){height:calc(var(--ht313-height,100dvh) - var(--online-nav-height) - env(safe-area-inset-bottom))}
+ .online-v30.ht313-nhan-vien-mo-chat:has(#phongTuVanPanel.ht313-da-chon) .appnav{visibility:hidden}
+ .online-v30.online-modal-open .appnav,.online-v30.ht313a-modal-open .appnav{visibility:hidden}
+ .online-v30 #phongTuVanPanel .ht-v30-profile>summary{font-size:14px;padding:7px 0}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open>.ht-v30-profile{display:block;flex:1 1 0;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;background:white;padding:10px;border:0}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open>*:not(.ht-v30-profile){display:none!important}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open .ht-v30-profile-back{display:block;position:sticky;bottom:0;width:100%;min-height:44px;margin:10px 0 0;background:#17639c;color:white}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open .ht211-interest{max-height:none;overflow-x:auto;overflow-y:visible}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open .ht-v30-profile>summary{position:sticky;top:0;background:white;z-index:1;padding:10px 0}
+}
+
+@media(max-width:760px){
+ .online-v30 #app:not([data-mobile-view=chat])>#phongTuVanPanel:not(.ht313-dang-mo){display:none}
+ .online-v30 #app[data-mobile-view=chat]>#phongTuVanPanel:not(.ht313-trung-tam){display:block}
+}
