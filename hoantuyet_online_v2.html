@@ -49,7 +49,7 @@ body.online-modal-open{overflow:hidden}
 @media(max-width:560px){#online-login-panel{margin:16px auto;padding:18px}#online-account-bar{justify-content:flex-start}}
 </style><link rel="stylesheet" href="./scripts/online_the_san_pham_v21313a.css?v=21313b">
 <link rel="stylesheet" href="./scripts/online_giao_dien_toan_man_hinh.css?v=21313b">
-<link rel="stylesheet" href="./scripts/online_mobile_v30.css?v=3001">
+<link rel="stylesheet" href="./scripts/online_mobile_v30.css?v=3101">
 </head><body class="online-v30"><header><strong>HOANTUYET ONLINE V3</strong><div>Trung tâm giỏ tư vấn đa kênh</div></header><div id="online-account-bar" hidden><span>Tài khoản Online:</span> <span id="online-account"></span> <button id="mobileAccountToggle" class="secondary mobile-only" type="button" aria-expanded="false" aria-controls="onlineAccountTools">Tài khoản ▾</button><div id="onlineAccountTools"><button id="logout-online" type="button">Thoát / Đổi tài khoản</button> <a href="/hoantuyet_online_crm_v11.html">CRM V1.1</a><span id="online-role-note" hidden></span></div></div><main>
 <section id="online-login-panel" class="panel" aria-labelledby="online-login-title">
 <h2 id="online-login-title">Đăng nhập Online V2</h2><p class="notice">Kiểm tra đúng tài khoản và cơ sở trước khi đăng nhập. Phiên Online độc lập với phiên bán hàng.</p>
@@ -58,7 +58,7 @@ body.online-modal-open{overflow:hidden}
 <label for="online-login-id">Mã nhân viên hoặc email Admin</label><input id="online-login-id" type="text" autocomplete="username" maxlength="254" autocapitalize="none" spellcheck="false" placeholder="Nhập mã NV hoặc email Admin" required/>
 <p class="notice">Admin Online được cấp quyền: nhập mã NV hoặc email và mật khẩu Admin (Supabase Auth). Nhân viên thường dùng mật khẩu nhân viên.</p><label for="online-login-password">Mật khẩu</label><div class="pwrow"><input id="online-login-password" type="password" autocomplete="current-password" maxlength="256" required/><button type="button" id="online-login-show" class="secondary" aria-pressed="false">Hiện</button></div>
 <label class="remember"><input id="online-login-remember" type="checkbox" checked/> Ghi nhớ tài khoản và cơ sở (không lưu mật khẩu)</label>
-<button id="online-login-submit" type="submit" disabled>Đăng nhập</button><div id="online-login-status" class="online-login-status" role="status" aria-live="polite">Đang tải bộ đăng nhập…</div>
+<label class="remember"><input id="online-login-trusted" type="checkbox"/> Tin cậy thiết bị này trong 7 ngày (chỉ dùng trên máy cá nhân)</label><button id="online-login-submit" type="submit" disabled>Đăng nhập</button><div id="online-login-status" class="online-login-status" role="status" aria-live="polite">Đang tải bộ đăng nhập…</div>
 </form><noscript><p class="bad">Cần bật JavaScript để đăng nhập Online V2.</p></noscript><p class="notice">Mã nhân viên dùng mật khẩu nhân viên. Email Admin dùng tài khoản Supabase Auth đã được cấp quyền quản trị Online.</p></section>
 <div id="loading" class="panel" hidden>Đang tải dữ liệu Online…</div>
 <div id="app" data-mobile-view="new" hidden><nav class="appnav" aria-label="Điều hướng"><a href="#topCart"><span class="mobile-nav-icon" aria-hidden="true">＋</span><span>Giỏ mới / tìm</span></a><a href="#productsPanel"><span class="mobile-nav-icon" aria-hidden="true">▤</span><span>Sản phẩm</span></a><a href="#sharePanel"><span class="mobile-nav-icon" aria-hidden="true">↗</span><span>Chia sẻ</span></a><a href="#historyTitle"><span class="mobile-nav-icon" aria-hidden="true">◷</span><span>Giỏ cũ</span></a><a href="#phongTuVanPanel"><span class="mobile-nav-icon" aria-hidden="true">☏</span><span>Tư vấn</span><span id="mobileUnread" hidden></span></a></nav><div id="appFeedback" class="appFeedback" role="status" aria-live="polite"></div><section id="topCart" class="panel line"><button id="newCart">+ Giỏ mới</button><button id="cloneCart" class="secondary">Nhân bản giỏ</button><button id="searchAdvanced">Tìm nâng cao / bằng ảnh</button><button id="jumpHistory" class="secondary">Quản lý giỏ</button><button id="quyenAiGio" class="secondary" hidden disabled>Quyền AI của giỏ</button><span id="cartInfo"></span></section>
@@ -73,4 +73,4 @@ body.online-modal-open{overflow:hidden}
   <div class="online-image-top"><span id="online-image-caption"></span><button id="online-image-close" type="button" aria-label="Đóng ảnh">✕ Đóng</button></div>
   <img id="online-image-full" alt="Ảnh sản phẩm lớn" />
 </div>
-<script type="module" src="./scripts/online_v2.js?v=20261212_3001"></script></body></html>
+<script type="module" src="./scripts/online_v2.js?v=20261213_3101"></script></body></html>
