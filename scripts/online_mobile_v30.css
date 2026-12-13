@@ -59,3 +59,39 @@
  .online-v30 #app:not([data-mobile-view=chat])>#phongTuVanPanel:not(.ht313-dang-mo){display:none}
  .online-v30 #app[data-mobile-view=chat]>#phongTuVanPanel:not(.ht313-trung-tam){display:block}
 }
+
+/* V3.1: danh sach tin nhan gon, mau thuong hieu HT; khong thay CSS dung chung. */
+.ht-v31-search{width:100%;min-height:44px;font-size:16px;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:12px;padding:8px 12px}
+.ht-v31-room-actions{display:flex;gap:6px;align-items:center;flex:none}.ht-v31-cart-link{display:inline-flex;align-items:center;min-height:36px;padding:4px 8px;color:#17639c;font-size:13px;text-decoration:none}.ht-v31-cart-link[hidden]{display:none}
+.ht-v31-filters{font-size:12px;color:#53677a}.ht-v31-filters>summary{cursor:pointer;padding:5px 0}.ht-v31-filters button{margin:3px}.ht-v31-profile-btn{display:none}
+@media(max-width:760px){
+ .online-v30 #phongTuVanPanel.ht313-dang-mo{background:#fff;padding:0;gap:0}
+ .online-v30 #phongTuVanPanel .ht313-staff-head{border-radius:0;padding:9px 12px;min-height:44px}
+ .online-v30 #phongTuVanPanel.ht313-da-chon .ht313-staff-head{display:none}
+ .online-v30 #phongTuVanPanel .ht313-danh-sach{padding:8px 10px;gap:5px;border:0;border-radius:0}
+ .online-v30 #phongTuVanPanel .ht313-danh-sach>h4{display:none}
+ .online-v30 #phongTuVanPanel .ht313-danh-sach>.ht211-scroll{margin:0 -10px;border:0}
+ .online-v30 #phongTuVanPanel .ht313-cong-cu{padding:0;min-height:0}
+ .online-v30 .ht-v31-rooms{display:flex;flex-direction:column;background:white}
+ .online-v30 #phongTuVanPanel .ht-v31-room{display:flex;align-items:center;gap:10px;width:100%;max-width:none;text-align:left;background:white;color:#172535;border:0;border-radius:0;border-bottom:1px solid #edf0f3;padding:11px 13px;min-height:76px;box-shadow:none;font:inherit}
+ .online-v30 #phongTuVanPanel .ht-v31-room.active{background:#edf5ff}
+ .online-v30 .ht-v31-avatar{flex:none;width:47px;height:47px;border-radius:50%;background:#dceafa;color:#174b81;display:grid;place-items:center;font-weight:700;font-size:17px}
+ .online-v30 .ht-v31-room-body{flex:1;min-width:0;display:grid;gap:5px}
+ .online-v30 .ht-v31-room-line{display:flex;align-items:center;gap:7px;min-width:0;justify-content:space-between}
+ .online-v30 .ht-v31-room-line strong,.online-v30 .ht-v31-preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;text-align:left}
+ .online-v30 .ht-v31-room-line strong{font-size:16px;font-weight:500}.online-v30 .ht-v31-room.unread strong,.online-v30 .ht-v31-room.unread .ht-v31-preview{font-weight:700;color:#172535}
+ .online-v30 .ht-v31-room-line time,.online-v30 .ht-v31-room-body small{font-size:11px;color:#64748b;white-space:nowrap}.online-v30 .ht-v31-preview{color:#64748b;font-size:14px}.online-v30 .ht-v31-dot{color:#d23b45;font-size:14px}
+ .online-v30 #phongTuVanPanel .ht313-hoi-thoai{padding:0;gap:4px;border:0;border-radius:0;background:#eaf1f8}
+ .online-v30 #phongTuVanPanel .ht313-room-head{display:flex;flex-direction:row;align-items:center;gap:5px;flex-wrap:wrap;background:#153f6c;color:white;padding:8px 7px;min-height:48px}
+ .online-v30 #phongTuVanPanel .ht313-room-head h4{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;color:white}
+ .online-v30 #phongTuVanPanel .ht313-room-head>.ht211-status{flex-basis:100%;padding:0 8px;font-size:11px;color:#e2edf9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .online-v30 #phongTuVanPanel .ht-v31-room-actions{gap:3px}.online-v30 #phongTuVanPanel .ht-v31-room-actions a{color:white;padding:3px 6px}.online-v30 #phongTuVanPanel .ht-v31-profile-btn{display:inline-block;font-size:12px;padding:5px;min-height:36px}
+ .online-v30 #phongTuVanPanel .ht313-ve-danh-sach{font-size:0!important;min-width:34px;align-self:center}.online-v30 #phongTuVanPanel .ht313-ve-danh-sach::before{content:'‹';font-size:25px;line-height:1}
+ .online-v30 #phongTuVanPanel .ht-v30-profile:not([open]){display:none}.online-v30 #phongTuVanPanel .ht-v30-profile[open]{display:block}
+ .online-v30 #phongTuVanPanel .ht211-messages{padding:8px 9px;background:#eaf1f8;border:0}.online-v30 #phongTuVanPanel .ht211-msg{border-radius:13px;background:white;max-width:86%;padding:9px 11px;color:#172535}.online-v30 #phongTuVanPanel .ht211-msg.mine{background:#d4e8ff}
+ .online-v30 #phongTuVanPanel .ht211-compose{padding:5px 8px max(7px,env(safe-area-inset-bottom));background:white;align-items:end}.online-v30 #phongTuVanPanel .ht211-compose textarea{border-radius:18px;min-height:44px;font-size:16px;padding:10px}.online-v30 #phongTuVanPanel .ht211-compose button{min-height:44px;border-radius:16px}
+ .online-v30 #phongTuVanPanel .ht313-hoi-thoai>.ht313-tuy-chon:not(.ht-v30-profile){margin:0 7px;background:white}
+ .online-v30 #phongTuVanPanel .ht-v30-profile-open>.ht-v30-profile{padding:12px;max-height:none}
+}
+
+.ht-v31-scope{font-size:11px;color:#64748b;padding:0 2px}

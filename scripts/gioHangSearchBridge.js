@@ -1,4 +1,4 @@
-import {putTransfer} from './gioHangBridge.js';
+import {putTransfer,openOnlineTab} from './gioHangBridge.js?v=3101';
 const selected=new Set(), $=id=>document.getElementById(id);
 const list=$('productList');
 if(list){
@@ -6,7 +6,7 @@ if(list){
  const bar=document.createElement('div');bar.style.cssText='display:flex;gap:6px;flex-wrap:wrap;padding:6px 0;align-items:center';
  const send=document.createElement('button');send.type='button';send.style.cssText='background:#17639c;color:white;border:0;border-radius:7px;padding:9px';
  const clear=document.createElement('button');clear.type='button';clear.textContent='Bỏ chọn giỏ';
- const back=document.createElement('button');back.type='button';back.textContent='Mở Online V2';
+ const back=document.createElement('button');back.type='button';back.textContent='Mở Online ↗';
  const all=document.createElement('button');all.type='button';all.textContent='Chọn tất cả';
  all.style.cssText='background:#e6eff8;color:#153f6c;border:1px solid #b5c3d1;border-radius:7px;padding:9px';
  bar.append(send,all,clear,back);list.before(bar);
@@ -23,7 +23,7 @@ if(list){
  if(selected.size&&!confirm('Thay danh sách đã chọn bằng khoảng sản phẩm này?'))return;
  selected.clear();for(const code of codes.slice(from-1,to))selected.add(code);draw();
  };
- send.onclick=()=>{try{putTransfer([...selected]);}catch(e){alert(e.message);}};clear.onclick=()=>{selected.clear();draw();};back.onclick=()=>{if(!selected.size||confirm('Bỏ các mã chưa chuyển?'))location.assign('/hoantuyet_online_v2.html'+(mode?'?return=1':''));};
+ send.onclick=()=>{try{putTransfer([...selected]);}catch(e){alert(e.message);}};clear.onclick=()=>{selected.clear();draw();};back.onclick=()=>{try{openOnlineTab();}catch(e){alert(e.message);}};
  window.addEventListener('ht-cart-image-transfer',e=>{try{putTransfer([...selected,...e.detail]);}catch(err){alert(err.message);}});
  if(mode){const style=document.createElement('style');style.textContent='#selectedSection,.pick-sizes,.pick-size-hint{display:none!important}';document.head.append(style);}
  draw();

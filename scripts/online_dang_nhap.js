@@ -1,5 +1,7 @@
 // SMART AUTH — chi ghi nho ma NV/email va co so; khong dung token Warehouse.
 const KEY = 'ht_online_v2_thong_tin_dang_nhap';
+const SOURCE='ht_online_v31_source';
+const TRUST_HINT='ht_online_v31_trust_hint';
 const NOTICE = 'ht_online_v2_ly_do_dang_nhap_lai';
 const API = '/api/online/session';
 let maXacNhan = '', restarting = false;
@@ -41,14 +43,14 @@ export async function goiApiOnlineV2(action,args={},signal=null){
   }
 }
 export async function thoatOnlineV2(){
-  const proof=maXacNhan;maXacNhan='';restarting=true;closeSensitiveView();
-  if(proof){
-    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),3500);
-    try{await request('dang_xuat_online_v2',{},ctrl.signal,proof);}catch{}finally{clearTimeout(timer);}
-  }
+ const proof=maXacNhan;if(!proof)return;
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8000);
+ try{await request('dang_xuat_online_v2',{},ctrl.signal,proof);}
+ finally{clearTimeout(timer);}
+ maXacNhan='';restarting=true;store(localStorage,TRUST_HINT,null);closeSensitiveView();
 }
 export function khoiTaoDangNhapOnlineV2(onLogin){
-  const form=$('online-login-form'),panel=$('online-login-panel'),identifier=$('online-login-id'),password=$('online-login-password'),branch=$('online-login-cs'),remember=$('online-login-remember'),submit=$('online-login-submit'),status=$('online-login-status'),toggle=$('online-login-show');
+  const form=$('online-login-form'),panel=$('online-login-panel'),identifier=$('online-login-id'),password=$('online-login-password'),branch=$('online-login-cs'),remember=$('online-login-remember'),trusted=$('online-login-trusted'),submit=$('online-login-submit'),status=$('online-login-status'),toggle=$('online-login-show');
   const saved=parse(read(localStorage,KEY))||{};
   // Go y tu menu hien tai, sau do toi tai khoan Online da ghi nho. Chi goi y — khong xac thuc ngam.
   const menuManv=safeText(read(sessionStorage,'manv')||read(localStorage,'manv'));
@@ -57,31 +59,34 @@ export function khoiTaoDangNhapOnlineV2(onLogin){
   const menuEmail=menuKind==='admin'?safeText(read(localStorage,'last_login_email')||read(sessionStorage,'last_login_email')):'';
   const transfer=parse(read(sessionStorage,'ht_online_v2_transfer'));
   const fromSearch=new URLSearchParams(location.search).has('transfer');
-  const transferManv=fromSearch?safeText(transfer?.manv):'';
+  const source=parse(read(sessionStorage,SOURCE));const freshSource=source&&Date.now()-source.at<3600000?source:null;
+  const transferManv=fromSearch?safeText(transfer?.manv):safeText(freshSource?.manv);
   identifier.value=transferManv||menuEmail||menuManv||safeText(saved.identifier);
-  branch.value=csHopLe(menuBranch)?menuBranch:csHopLe(saved.cs)?saved.cs:'cs1';
+  branch.value=csHopLe(freshSource?.cs)?freshSource.cs:csHopLe(menuBranch)?menuBranch:csHopLe(saved.cs)?saved.cs:'cs1';
   remember.checked=saved.remember!==false;
   password.value='';
   const notice=read(sessionStorage,NOTICE);store(sessionStorage,NOTICE,null);
   if(notice){status.textContent=notice;status.className='online-login-status loi';}
   closeSensitiveView();panel.hidden=false;
-  let busy=false;
+  let busy=false;trusted.checked=false;
   toggle.addEventListener('click',()=>{const show=password.type==='password';password.type=show?'text':'password';toggle.textContent=show?'Ẩn':'Hiện';toggle.setAttribute('aria-pressed',String(show));});
   form.addEventListener('submit',async e=>{
     e.preventDefault();if(busy||restarting)return;
     const id=identifier.value.trim(),cs=branch.value,pw=password.value;
     if(!id||!pw||!csHopLe(cs)){status.textContent='Vui lòng nhập đầy đủ tài khoản, mật khẩu và cơ sở.';status.className='online-login-status loi';return;}
-    busy=true;submit.disabled=true;identifier.readOnly=true;password.readOnly=true;branch.disabled=true;toggle.disabled=true;remember.disabled=true;
+    busy=true;submit.disabled=true;identifier.readOnly=true;password.readOnly=true;branch.disabled=true;toggle.disabled=true;remember.disabled=true;trusted.disabled=true;
     status.textContent='Đang xác thực tài khoản…';status.className='online-login-status';
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),25000);
     let confirmed=false;
     try{
-      const result=await request('dang_nhap_online_v2',{identifier:id,password:pw,diadiem:cs},ctrl.signal);
+      const result=await request('dang_nhap_online_v2',{identifier:id,password:pw,diadiem:cs,trusted:trusted.checked},ctrl.signal);
       if(!/^[0-9a-f]{64}$/.test(result?.ma_xac_nhan||''))throw new Error('Server chưa trả phiên Online hợp lệ. Vui lòng kiểm tra bản cập nhật API.');
       // Kiểm tra cookie mới thật sự hoạt động trước khi tải bất kỳ giỏ/phòng nào.
       maXacNhan=result.ma_xac_nhan;
       const user=await request('identity_v2',{},ctrl.signal,maXacNhan);
       if(!user?.id||!user.manv||user.id!==result.tai_khoan?.id||user.manv!==result.tai_khoan?.manv||user.cs!==cs||user.cs!==result.tai_khoan?.cs||(!id.includes('@')&&user.manv.toUpperCase()!==id.toUpperCase()))throw new Error('Danh tính phiên Online không khớp tài khoản vừa đăng nhập. Vui lòng thử lại.');
+      if(trusted.checked)store(localStorage,TRUST_HINT,'1');else store(localStorage,TRUST_HINT,null);
+      store(sessionStorage,SOURCE,null);
       if(remember.checked)store(localStorage,KEY,JSON.stringify({identifier:id,cs,remember:true}));else store(localStorage,KEY,JSON.stringify({remember:false}));
       password.value='';password.type='password';toggle.textContent='Hiện';toggle.setAttribute('aria-pressed','false');
       status.textContent='';panel.hidden=true;confirmed=true;
@@ -94,8 +99,20 @@ export function khoiTaoDangNhapOnlineV2(onLogin){
         maXacNhan='';password.value='';panel.hidden=false;closeSensitiveView();
         status.textContent=e.name==='AbortError'?'Kết nối quá thời gian chờ. Vui lòng thử đăng nhập lại.':e.message||'Đăng nhập không thành công.';status.className='online-login-status loi';
       }
-    }finally{clearTimeout(timer);busy=false;submit.disabled=false;identifier.readOnly=false;password.readOnly=false;branch.disabled=false;toggle.disabled=false;remember.disabled=false;}
+    }finally{clearTimeout(timer);busy=false;submit.disabled=false;identifier.readOnly=false;password.readOnly=false;branch.disabled=false;toggle.disabled=false;remember.disabled=false;trusted.disabled=false;}
   });
+  // Khong luu proof hay mat khau. Cookie HttpOnly duoc server xac minh moi lan mo.
+  // Chi goi khi da bat tin cay tren origin nay, tranh them round-trip cho may dung chung.
+  if(read(localStorage,TRUST_HINT)==='1'&&!notice){
+    busy=true;submit.disabled=true;panel.hidden=true;$('loading').hidden=false;$('loading').textContent='Đang khôi phục phiên Online…';
+    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
+    void (async()=>{let confirmed=false;try{
+      const result=await request('khoi_phuc_online_v2',{manv:transferManv||'',cs:freshSource?.cs||''},ctrl.signal);
+      if(!/^[0-9a-f]{64}$/.test(result?.ma_xac_nhan||'')||!result.tai_khoan?.id||!result.tai_khoan?.trusted)throw new Error('Phiên thiết bị không hợp lệ.');
+      maXacNhan=result.ma_xac_nhan;confirmed=true;store(sessionStorage,SOURCE,null);panel.hidden=true;await onLogin(result.tai_khoan);
+    }catch(e){if(confirmed){$('loading').textContent='Đã xác thực nhưng chưa tải được Online: '+e.message;}else{maXacNhan='';panel.hidden=false;$('loading').hidden=true;closeSensitiveView();status.textContent=e.status===401?'Phiên thiết bị hết hạn. Vui lòng đăng nhập lại.':e.message||'Không khôi phục được phiên.';status.className='online-login-status loi';if(e.status===401)store(localStorage,TRUST_HINT,null);}}
+    finally{clearTimeout(timer);busy=false;submit.disabled=false;}})();
+  }
   // Khoi phuc tab tu back-forward cache cung phai xac nhan lai, khong hien du lieu cu.
   window.addEventListener('pagehide',()=>{closeSensitiveView();maXacNhan='';});
   window.addEventListener('pageshow',e=>{if(e.persisted){restarting=true;location.reload();}});
