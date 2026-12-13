@@ -1,4 +1,4 @@
-import {dangNhapOnlineV2,docPhienOnlineV2,xoaPhienOnlineV2,thongTinOnlineV2,HANH_DONG_ONLINE_V2,CO_DAU_PHIEU_ONLINE_V2} from '../../lib/online_dang_nhap.js';
+import {dangNhapOnlineV2,khoiPhucPhienOnlineV2,docPhienOnlineV2,xoaPhienOnlineV2,thongTinOnlineV2,HANH_DONG_ONLINE_V2,CO_DAU_PHIEU_ONLINE_V2} from '../../lib/online_dang_nhap.js';
 import {xuLyTuongTacKhach,xuLyTuongTacNhanVien} from '../../lib/online_xu_ly_tuong_tac_v211.js';
 import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online_product_search.js';
 import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini } from '../../lib/online_ai_helpers.js';
@@ -377,7 +377,8 @@ export default async function handler(req, res) {
         }
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{})});
         if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
-        if (action === 'dang_xuat_online_v2') return res.status(200).json({data:xoaPhienOnlineV2(req,res)});
+        if (action === 'khoi_phuc_online_v2') return res.status(200).json({data:await khoiPhucPhienOnlineV2(req,client)});
+        if (action === 'dang_xuat_online_v2') return res.status(200).json({data:await xoaPhienOnlineV2(req,res,client)});
         // Cac API rieng cua V2 bat buoc phien moi, khong fallback ve cookie Warehouse/CRM.
         const v2 = HANH_DONG_ONLINE_V2.has(action) || CO_DAU_PHIEU_ONLINE_V2(req);
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
@@ -420,7 +421,7 @@ export default async function handler(req, res) {
                 data=result.data;break;
             }
             case 'cart_delete_v2': {
-                if(!u.admin||u.kind!=='admin')throw err('Chỉ Admin đăng nhập bằng email được xóa giỏ vĩnh viễn',403);
+                if(!u.admin||u.kind!=='admin'||u.trusted)throw err('Chỉ Admin vừa đăng nhập bằng email được xóa giỏ vĩnh viễn',403);
                 const list=req.body.args?.items;
                 if(!Array.isArray(list)||list.length<1||list.length>30||list.some(x=>!uuid(x?.id)||typeof x.updated_at!=='string'||!Number.isFinite(Date.parse(x.updated_at))))throw err('Danh sách xóa không hợp lệ');
                 const result=await client.rpc('online_v2_delete_carts',{p_admin_uid:u.uid,p_items:list.map(x=>({id:x.id,updated_at:x.updated_at}))});
