@@ -130,16 +130,16 @@ async function cartList(client, u) { return await rows(client.from('online_gio_a
 const customerFields='makh,tenkh,diem_hientai,hang_khach,so_lan_mua,tong_chi_tieu';
 function customerCode(v){const k=String(v??'').trim();if(!/^\d{10}$/.test(k))throw err('Mã KH phải đủ 10 số');return k;}
 async function customerRead(client,k){
- const c=await rows(client.from('dmkhachhang').select(customerFields+',active,la_ncc').eq('makh',k).maybeSingle());
+ const [c,z]=await Promise.all([rows(client.from('dmkhachhang').select(customerFields+',active,la_ncc').eq('makh',k).maybeSingle()),rows(client.from('zalo_customer_status').select('da_gui_loi_moi,da_tham_gia_congdong').eq('makh',k).maybeSingle())]);
  if(!c)return null;
  if(c.la_ncc||c.active===false)throw err('Mã này là nhà cung cấp hoặc khách đã ngừng hoạt động');
- const z=await rows(client.from('zalo_customer_status').select('da_gui_loi_moi,da_tham_gia_congdong').eq('makh',k).maybeSingle());
  delete c.active;delete c.la_ncc;return {...c,da_gui_loi_moi:!!z?.da_gui_loi_moi,da_tham_gia_congdong:!!z?.da_tham_gia_congdong};
 }
 async function customerSuggest(client,a){
  const k=String(a.keyword??'').trim();
- if(!/^\d{3,10}$/.test(k))return [];
- const data=await rows(client.from('dmkhachhang').select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc').or(`makh.ilike.%${k}%,dienthoai.ilike.%${k}%`).or('active.is.null,active.eq.true').or('la_ncc.is.null,la_ncc.eq.false').order('makh').limit(20));
+ if(!/^\d{1,10}$/.test(k))return [];
+ const pattern=k.length<3?k+'%':'%'+k+'%';
+ const data=await rows(client.from('dmkhachhang').select('makh,tenkh,diem_hientai,hang_khach,active,la_ncc').or(`makh.ilike.${pattern},dienthoai.ilike.${pattern}`).or('active.is.null,active.eq.true').or('la_ncc.is.null,la_ncc.eq.false').order('makh').limit(20));
  return data.filter(c=>/^\d{10}$/.test(c.makh)&&c.active!==false&&!c.la_ncc).map(({makh,tenkh,diem_hientai,hang_khach})=>({makh,tenkh,diem_hientai,hang_khach}));
 }
 async function customerCreate(client,u,a){
@@ -412,6 +412,23 @@ export default async function handler(req, res) {
             case 'online_v11_cart_choices': data = await choices(client, u); break;
             case 'online_v11_save': data = await save(client, u, req.body.args || {}); break;
             case 'online_v11_cart_preview': data = await preview(client, u, req.body.args || {}); break;
+            case 'stockquick_online_v311': {
+                const masp=String(req.body.args?.masp??'').trim().toUpperCase();
+                if(!masp||masp.length>100||/[\x00-\x1f]/.test(masp))throw err('Mã sản phẩm không hợp lệ');
+                const denNgay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+                const [snap,hh,kiem,mc,xn]=await Promise.all([
+                  client.rpc('online_stockquick_xnt_v311',{p_masps:[masp],p_den_ngay:denNgay,p_tonghop_size:false}),
+                  client.from('dmhanghoa').select('masp,tensp,vitrikho1,vitrikho2,treomaucs1,treomaucs2,giale,nhomhang,form').eq('masp',masp).maybeSingle(),
+                  client.rpc('rpc_stockquick_kiemton',{p_masp:masp}),
+                  client.from('manocanh').select('size,coso').eq('masp',masp),
+                  client.rpc('rpc_stockquick_kiemnhap_xn_v1',{p_masp:masp})
+                ]);
+                if(snap.error||hh.error)throw err('Chưa tải được thông tin tồn kho. Vui lòng thử lại.',503);
+                if(!hh.data)throw err('Không tìm thấy sản phẩm',404);
+                const sizes=(Array.isArray(snap.data)?snap.data:[]).map(r=>({size:String(r.size??'').trim()||'0',ton_cs1:Number(r.ton_cs1||0),ton_cs2:Number(r.ton_cs2||0),ban_cs1:Number(r.ban_cs1||0),ban_cs2:Number(r.ban_cs2||0),tong_nhap:Number(r.tong_nhap||0),tong_ton:Number(r.tong_ton||0)}));
+                const lech={};for(const cs of ['cs1','cs2']){lech[cs]={};for(const [k,v] of Object.entries(kiem.data?.[cs]?.lech||{})){if(/^\d{1,3}$/.test(k)&&Number.isFinite(Number(v)))lech[cs][k]=Number(v);}}
+                data={product:hh.data,sizes,lech,manocanh:(mc.data||[]).map(r=>({size:String(r.size),coso:String(r.coso).toLowerCase()})),kiemOk:!kiem.error,mcOk:!mc.error,xnOk:!xn.error,xn:(Array.isArray(xn.data)?xn.data:[]).map(r=>({size:String(r.size??'0').trim().replace(/^size\s+/i,''),from:String(r.from_branch||'').toLowerCase(),to:String(r.to_branch||'').toLowerCase(),qty:Number(r.qty||0)})).filter(r=>['cs1','cs2'].includes(r.from)&&['cs1','cs2'].includes(r.to)),denNgay};break;
+            }
             case 'cart_stock_batch_v2': {
                 const a=req.body.args||{};
                 if(!Array.isArray(a.codes)||a.codes.length<1||a.codes.length>50||!['cs1','cs2'].includes(a.branch)||a.codes.some(x=>typeof x!=='string'||!x.trim()||x.length>100))throw err('Danh sách mã hoặc cơ sở không hợp lệ');
