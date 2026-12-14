@@ -1,3 +1,4 @@
+import {docCauHinhSize,luuCauHinhSize} from '../../lib/online_cau_hinh_size.js';
 import {dangNhapOnlineV2,khoiPhucPhienOnlineV2,docPhienOnlineV2,xoaPhienOnlineV2,thongTinOnlineV2,HANH_DONG_ONLINE_V2,CO_DAU_PHIEU_ONLINE_V2} from '../../lib/online_dang_nhap.js';
 import {xuLyTuongTacKhach,xuLyTuongTacNhanVien} from '../../lib/online_xu_ly_tuong_tac_v211.js';
 import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online_product_search.js';
@@ -371,6 +372,8 @@ export default async function handler(req, res) {
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
         const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
+            case 'cai_dat_size_doc_v32': if(!u.admin)throw err('Chỉ quản lý được mở cài đặt',403);data=await docCauHinhSize(client);break;
+            case 'cai_dat_size_luu_v32': data=await luuCauHinhSize(client,u,req.body.args||{});break;
             case 'identity_v2': data=thongTinOnlineV2(u);break;
             case 'product_suggest_online_v2': {
                 const k=String(req.body.args?.keyword??'').trim();
