@@ -1,8 +1,10 @@
+import {timSanPhamTuVan,traLoiNhanh} from '../../lib/online_ai_tu_van_khach.js';
+import {docTuDien,luuTuDien,phanLoai,MAC_DINH,nhomDangHoatDong} from '../../lib/online_ai_phan_loai.js';
 import {docCauHinhSize,luuCauHinhSize} from '../../lib/online_cau_hinh_size.js';
 import {dangNhapOnlineV2,khoiPhucPhienOnlineV2,docPhienOnlineV2,xoaPhienOnlineV2,thongTinOnlineV2,HANH_DONG_ONLINE_V2,CO_DAU_PHIEU_ONLINE_V2} from '../../lib/online_dang_nhap.js';
 import {xuLyTuongTacKhach,xuLyTuongTacNhanVien} from '../../lib/online_xu_ly_tuong_tac_v211.js';
 import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online_product_search.js';
-import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini } from '../../lib/online_ai_helpers.js';
+import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini, pickIntent } from '../../lib/online_ai_helpers.js';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
 const URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -177,7 +179,7 @@ async function cartSearchV2(client,u,a){
  channel:['facebook','zalo','khac'].includes(a.channel)?a.channel:null,branch:['cs1','cs2'].includes(a.branch)?a.branch:null,
  from:a.from?a.from+'T00:00:00+07:00':null,to:a.to?new Date(Date.parse(a.to+'T00:00:00+07:00')+86400000).toISOString():null,
  link:['active','expired','none'].includes(a.link)?a.link:null};
- return rows(client.rpc('online_tim_gio_v312',{p_uid:u.uid,p_admin:!!u.admin,p_owner:owner,p_filter:filter}));
+ return rows(client.rpc('online_tim_gio_v32b',{p_uid:u.uid,p_admin:!!u.admin,p_owner:owner,p_filter:filter}));
 }
 async function cartDetailV2(client,u,id){
  const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
@@ -185,7 +187,8 @@ async function cartDetailV2(client,u,id){
  if(!u.admin)q=q.eq('owner_uid',u.uid);
  const g=await rows(q.maybeSingle());if(!g)throw err('Không tìm thấy giỏ hoặc không có quyền',404);
  if((g.items||[]).some(x=>x.gia_sau_km==null)) g.items=await rows(client.rpc('online_v2_cart_price_items',{p_id:cid}));
- const editable=g.owner_uid===u.uid;delete g.owner_uid;return {...g,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
+ const archived=g.trang_thai==='thu_hoi'&&!!(await rows(client.from('online_gio_luu_tru_v32b').select('gio_id').eq('gio_id',cid).maybeSingle()));
+ const editable=g.owner_uid===u.uid&&!archived;delete g.owner_uid;return {...g,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
 }
 async function cartDetail(client, u, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
@@ -244,11 +247,14 @@ async function assistantGenerate(client,u,b,withAI=false){
  if(cartId&&crm&&crm.gio_id!==cartId)throw err('Gio khong khop phien CRM',403);
  let items=[];
  if(cartId){const p=await preview(client,u,{p_gio_id:cartId,p_phien_id:crmId});items=p.items||[];}
- const found=await searchOnlineProducts(client,q);
- const products=found.items.length?found.items:summarizeProducts(items);
- const template=found.need.category?{...makeTemplate(q,products),answer:answerWithVerifiedProducts(q,found.items)}:makeTemplate(q,products);
+ let dict=MAC_DINH;try{dict=(await docTuDien(client)).noi_dung;}catch{}const rule=phanLoai(q,dict);
+ let found,quick=null;
+ if(rule){const job={cau_hoi:q,gio:items,hoi_thoai:[],diadiem:u.cs||'cs1',ho_so:{}};const f=await timSanPhamTuVan(client,job,Date.now()+7500);quick=traLoiNhanh(job,f);found={need:f.need,items:f.staffProducts||[],verified:f.stockOk,message:f.quick||'Tìm bằng bộ máy tư vấn V3.3'};}
+ else found=await searchOnlineProducts(client,q);
+ const products=found.items.length?found.items:rule?[]:summarizeProducts(items);
+ const template=quick?{intent:pickIntent(q),answer:quick.answer}:found.need.category?{...makeTemplate(q,products),answer:answerWithVerifiedProducts(q,found.items)}:makeTemplate(q,products);
  let ai=null,knowledge=[];
- if(withAI){
+ if(withAI&&!quick){
    // Han che chi phi moi nhan vien: toi da 30 lan AI/ngay va 5 lan/5 phut.
    const sinceDay=new Date(Date.now()-24*3600*1000).toISOString();
    const sinceFive=new Date(Date.now()-5*60*1000).toISOString();
@@ -260,7 +266,7 @@ async function assistantGenerate(client,u,b,withAI=false){
    if((counts[0].count||0)>=30||(counts[1].count||0)>=5)throw err('Da den han muc AI (30/ngay hoac 5/5 phut). Hay dung Tra loi nhanh.',429);
    const known=await rows(client.from('online_ai_tuvan_history').select('final_answer,intent').eq('approved_for_knowledge',true).eq('intent',template.intent).order('approved_at',{ascending:false}).limit(3));
    knowledge=known.map(x=>cleanText(x.final_answer,280)).filter(Boolean);
-   ai=await askGemini({question:q,products,template:template.answer,knowledge});
+   ai=await askGemini({question:q,products:products.map(({ton_sizes,...p})=>({...p,co_size_da_kiem_tra:!!p.ton_verified})),template:template.answer,knowledge});
  }
  // Luu cau hoi da an du lieu lien he va ket qua, khong luu cac tuyen hoi thoai goc.
  const record={owner_uid:u.uid,crm_id:crmId,cart_id:cartId,question_redacted:redactPII(q),product_context:products,intent:template.intent,template_answer:template.answer,ai_answer:ai?.answer||null,ai_model:ai?.model||null,ai_usage:ai?.usage||null,final_answer:ai?.answer||template.answer};
@@ -372,6 +378,8 @@ export default async function handler(req, res) {
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
         const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
+            case 'cai_dat_ai_doc_v33': {if(!u.admin)throw err('Chỉ quản lý',403);const [d,g]=await Promise.all([docTuDien(client),client.rpc('tkn_v2_get_config',{})]);data={...d,nhom_v2:g.error?[]:nhomDangHoatDong(g.data)};break;}
+            case 'cai_dat_ai_luu_v33': data=await luuTuDien(client,u,req.body.args||{});break;
             case 'cai_dat_size_doc_v32': if(!u.admin)throw err('Chỉ quản lý được mở cài đặt',403);data=await docCauHinhSize(client);break;
             case 'cai_dat_size_luu_v32': data=await luuCauHinhSize(client,u,req.body.args||{});break;
             case 'identity_v2': data=thongTinOnlineV2(u);break;
@@ -427,6 +435,13 @@ export default async function handler(req, res) {
                 if(result.error)throw err(result.error.message,400);
                 data=result.data;break;
             }
+            case 'cart_archive_v32b': {
+                if(!u.admin)throw err('Chỉ quản lý được xóa giỏ khỏi danh sách',403);
+                const list=req.body.args?.items;
+                if(!Array.isArray(list)||list.length<1||list.length>30||list.some(x=>!uuid(x?.id)||typeof x.updated_at!=='string'||!Number.isFinite(Date.parse(x.updated_at))))throw err('Danh sách xóa không hợp lệ');
+                const result=await client.rpc('online_luu_tru_gio_v32b',{p_uid:u.uid,p_items:list.map(x=>({id:x.id,updated_at:x.updated_at}))});
+                if(result.error)throw err(result.error.message,result.error.code==='40001'?409:result.error.code==='42501'?403:400);data=result.data;break;
+            }
             case 'cart_delete_v2': {
                 if(!u.admin||u.kind!=='admin'||u.trusted)throw err('Chỉ Admin vừa đăng nhập bằng email được xóa giỏ vĩnh viễn',403);
                 const list=req.body.args?.items;
@@ -449,6 +464,19 @@ export default async function handler(req, res) {
             case 'cart_share': data = await cartAction(client, u, 'share', req.body.args?.id); break;
             case 'cart_revoke': data = await cartAction(client, u, 'revoke', req.body.args?.id); break;
             case 'online_v13_product_search': data = await searchOnlineProducts(client,text(req.body.args?.question,500)); break;
+            case 'assist_approve_chat_v33': data=await assistantApprove(client,u,req.body.args||{});break;
+            case 'assist_learn_chat_v33': {
+                if(!u.admin)throw err('Chỉ quản lý được lưu tri thức hội thoại',403);
+                const b=req.body.args||{},id=uuid(b.room),mid=String(b.mid||'');
+                if(!id||!/^\d{1,18}$/.test(mid))throw err('Tin nhắn không hợp lệ');
+                const d=await xuLyTuongTacNhanVien(client,u,{op:'detail',room:id,payload:{}});
+                const m=await rows(client.from('online_tin_nhan').select('id,phong_id,do_ai_gui,nguoi_gui').eq('id',mid).eq('phong_id',id).maybeSingle());
+                if(!m?.do_ai_gui||m.nguoi_gui!=='staff'||!d?.gio_id)throw err('Không tìm thấy tin AI',404);
+                const question=redactPII(cleanText(b.question,500)),answer=redactPII(cleanText(b.answer,1000));
+                if(question.length<5||answer.length<5||b.confirm_general!==true)throw err('Cần câu hỏi và câu trả lời đã tổng quát hóa');
+                const rec=await rows(client.from('online_ai_tuvan_history').insert({owner_uid:u.uid,cart_id:d.gio_id,question_redacted:question,product_context:[],intent:pickIntent(question),template_answer:answer,final_answer:answer,feedback:'tot',approved_for_knowledge:false}).select('id').single());
+                data=rec;break;
+            }
             case 'assist_template': data = await assistantGenerate(client,u,req.body.args||{},false); break;
             case 'assist_ai': data = await assistantGenerate(client,u,req.body.args||{},true); break;
             case 'assist_history': data = await assistantHistory(client,u,req.body.args||{}); break;
