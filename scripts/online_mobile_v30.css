@@ -95,3 +95,32 @@
 }
 
 .ht-v31-scope{font-size:11px;color:#64748b;padding:0 2px}
+
+/* V3.1.1 – larger staff text, share title and read-only StockQuick. */
+.online-v30 #phongTuVanPanel .ht211-msg{font-size:18px;line-height:1.48}
+.online-v30 #phongTuVanPanel .ht211-msg small{font-size:13px}
+.online-v30 #phongTuVanPanel .ht211-compose textarea{font-size:18px}
+.online-v30 #phongTuVanPanel .ht211-ref{font-size:16px}
+.online-v30 #cart .item .meta,.online-v30 #cart .item label,.online-v30 #cart .item input{font-size:16px;line-height:1.5}
+.online-v30 #cart .item .price-net{font-size:18px}
+.online-v30 #cart .item button{font-size:15px}
+.online-v30 #cart .item .online-stock-code{display:inline;min-height:0;width:auto;padding:3px 0;background:transparent;color:#155f9b;font-weight:bold;text-decoration:underline;text-align:left;overflow-wrap:anywhere;white-space:normal;font-size:17px}
+.online-v30 #historyGrid,.online-v30 #historyGrid button,.online-v30 #historyGrid .tabulator-header-filter input,.online-v30 .history-fallback td,.online-v30 .history-fallback th{font-size:15px}
+.online-v30 .online-share-title{display:block;font-size:16px;font-weight:bold;margin:0 0 12px}
+.online-v30 .online-share-title input{display:block;font-size:18px;font-weight:400;margin-top:5px;min-height:44px}
+.online-v30 #customerSuggestions button{font-size:17px}
+.online-v30 #customerSuggestions small{font-size:14px}
+.online-v30 .online-stock-dialog{width:min(780px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:92dvh;padding:0;border:1px solid #b5c3d1;border-radius:12px;color:#172535;background:white;overflow:auto}
+.online-v30 .online-stock-dialog::backdrop{background:#0008}
+.online-stock-head{position:sticky;top:0;z-index:1;background:#153f6c;color:white;display:flex;justify-content:space-between;align-items:center;padding:10px;gap:10px;font-size:17px;overflow-wrap:anywhere}
+.online-stock-body{padding:12px;font-size:16px}.online-stock-product{display:flex;gap:12px;align-items:center;margin-bottom:12px}.online-stock-product img{width:96px;max-height:140px;object-fit:contain}.online-stock-product div{min-width:0;overflow-wrap:anywhere}.online-stock-table-wrap{overflow-x:auto}.online-stock-table-wrap table{width:100%;font-size:14px}.online-stock-table-wrap th,.online-stock-table-wrap td{padding:8px 5px;border:1px solid #dce4ec;text-align:center}.online-stock-table-wrap th{background:#e6eff8}.online-stock-table-wrap td:first-child{text-align:left;white-space:nowrap}.online-stock-table-wrap td:nth-child(2){background:#fff6d0}.online-stock-table-wrap td:nth-child(3){background:#e6f0fc}.online-stock-table-wrap tfoot{font-weight:bold}.online-stock-mc{color:#a22222}.online-stock-location{margin:8px 0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .online-v30 .mobile-history-card strong{font-size:19px}.online-v30 .mobile-history-card small{font-size:15px}.online-v30 .mobile-history-actions span,.online-v30 .mobile-history-actions button{font-size:16px}
+ .online-v30 .ht-v31-room-line strong{font-size:19px}.online-v30 .ht-v31-preview{font-size:16px}.online-v30 .ht-v31-room-line time,.online-v30 .ht-v31-room-body small{font-size:13px}
+ .online-v30 #phongTuVanPanel .ht313-room-head h4{font-size:18px}.online-v30 #phongTuVanPanel .ht211-compose textarea{font-size:18px}
+ .online-v30 #productsPanel>.line>button{font-size:14px}.online-v30 #historyPanel .line input,.online-v30 #historyPanel .line select{font-size:17px}
+ .online-v30 #customerCode{font-size:18px}.online-v30 .khbar>strong{font-size:15px}.online-v30 .online-share-note{font-size:13px;line-height:1.45}
+}
+.online-stock-xn{border:0;min-height:26px;font-weight:bold;display:inline-block;margin-right:3px;padding:1px 3px;border-radius:3px;cursor:pointer;font-size:13px}.online-stock-xn.xn-out{color:#9a3412;background:#ffedd5}.online-stock-xn.xn-in{color:#1d4ed8;background:#dbeafe}.online-stock-xn-status:empty{display:none}.online-stock-xn-status{background:#e6eff8;padding:8px;border-radius:6px}
+.online-v30 #phongTuVanPanel button.online-stock-chat-code{font-size:16px;min-height:32px;padding:3px 4px;background:transparent;color:#155f9b;text-decoration:underline;font-weight:bold;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.online-v30 .mobile-history-card>div:not(.mobile-history-actions){font-size:17px}
