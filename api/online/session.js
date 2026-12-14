@@ -56,7 +56,15 @@ function assertOrigin(req) {
     }
 }
 
-function db() { if (!URL || !KEY) throw err('Chua cau hinh Supabase server', 500); return createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } }) }
+// Per-request trace, never collect query strings, bodies, credentials or IDs.
+function db(trace=null) { if (!URL || !KEY) throw err('Chua cau hinh Supabase server', 500);
+ const options={auth:{persistSession:false,autoRefreshToken:false}};
+ if(trace)options.global={fetch:async (input,init)=>{
+   let name='db_other';try{const path=new globalThis.URL(typeof input==='string'?input:input.url||String(input)).pathname;const m=path.match(/^\/rest\/v1\/(rpc\/)?([a-zA-Z0-9_]+)$/);if(m)name=(m[1]?'rpc_':'table_')+m[2];else if(path.startsWith('/auth/v1/'))name='auth_service';}catch{}
+   const t=performance.now();try{return await globalThis.fetch(input,init);}finally{trace.add(name,performance.now()-t);}
+ }};
+ return createClient(URL, KEY, options);
+}
 async function identity(req, client) {
     const p = verifyCookie(req);
     if (p) {
@@ -160,41 +168,15 @@ async function customerZalo(client,u,a){
  return await customerRead(client,k);
 }
 async function cartSearchV2(client,u,a){
- const page=Math.max(0,Math.min(10000,Number.isInteger(a.page)?a.page:0)), size=30;
+ const page=Math.max(0,Math.min(10000,Number.isInteger(a.page)?a.page:0));
  const owner=a.owner==='all'&&u.admin?null:(u.admin&&uuid(a.owner)?uuid(a.owner):u.uid);
- let q=client.from('online_gio_anh').select('id,tieu_de,kenh,trang_thai,created_at,diadiem,updated_at,share_token,share_expires_at,owner_uid,makh');
- if(owner)q=q.eq('owner_uid',owner);
- const keyword=text(a.keyword,150), product=text(a.product,100).toUpperCase(), customer=text(a.customer,150);
- const pattern=v=>'%'+v.replace(/[\\%_]/g,c=>'\\'+c)+'%';
- if(keyword)q=uuid(keyword)?q.eq('id',keyword):q.ilike('tieu_de',pattern(keyword));
- for(const [field,value,allowed] of [['kenh',a.channel,['facebook','zalo','khac']],['diadiem',a.branch,['cs1','cs2']]])if(allowed.includes(value))q=q.eq(field,value);
  for(const d of [a.from,a.to])if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d))throw err('Ngày không hợp lệ');
  if(a.from&&a.to&&a.from>a.to)throw err('Khoảng ngày không hợp lệ');
- if(a.from)q=q.gte('created_at',a.from+'T00:00:00+07:00');
- if(a.to)q=q.lt('created_at',new Date(Date.parse(a.to+'T00:00:00+07:00')+86400000).toISOString());
- const now=new Date().toISOString();
- if(a.link==='active')q=q.not('share_token','is',null).gt('share_expires_at',now);
- if(a.link==='expired')q=q.not('share_token','is',null).lte('share_expires_at',now);
- if(a.link==='none')q=q.is('share_token',null);
- // Filter by existing child/CRM data. Fail explicitly rather than silently truncate large matches.
- async function restrict(child,field){const r=await rows(child.limit(501));if(r.length>=501)throw err('Quá nhiều kết quả theo mã/khách; cần nâng cấp RPC tìm kiếm để truy vấn đầy đủ.');const ids=[...new Set(r.map(x=>x[field]).filter(Boolean))];return ids;}
- if(product){const ids=await restrict(client.from('online_gio_anh_ct').select('gio_id').eq('masp',product),'gio_id');if(!ids.length)return {rows:[],more:false};q=q.in('id',ids);}
- if(customer){
-  const [names,codes]=await Promise.all([restrict(client.from('dmkhachhang').select('makh').ilike('tenkh',pattern(customer)),'makh'),restrict(client.from('dmkhachhang').select('makh').ilike('makh',pattern(customer)),'makh')]);
-  const keys=[...new Set([...names,...codes])];
-  let direct=[];if(keys.length){let z=client.from('online_gio_anh').select('id').in('makh',keys);if(owner)z=z.eq('owner_uid',owner);direct=await restrict(z,'id');}
-  const crmQuery=()=>{let z=client.from('online_crm_tuvan').select('gio_id').not('gio_id','is',null);if(!u.admin)z=z.or(`created_by_uid.eq.${u.uid},phu_trach_uid.eq.${u.uid}`);return z;};
-  const [n,l]=await Promise.all([restrict(crmQuery().ilike('ten_khach',pattern(customer)),'gio_id'),restrict(crmQuery().ilike('lien_he',pattern(customer)),'gio_id')]);
-  const ids=[...new Set([...direct,...n,...l])];if(!ids.length)return {rows:[],more:false};if(ids.length>500)throw err('Quá nhiều kết quả khách hàng; nhập mã cụ thể hơn');q=q.in('id',ids);
- }
- const data=await rows(q.order('updated_at',{ascending:false}).order('id',{ascending:false}).range(page*size,page*size+size));
- const ids=[...new Set(data.map(x=>x.owner_uid).filter(Boolean))];
- const labels=ids.length?await Promise.all([rows(client.from('dmnhanvien').select('user_id,manv').in('user_id',ids)),rows(client.from('admin_users').select('user_id,manv').in('user_id',ids))]):[[],[]];
- const map=new Map(labels.flat().map(x=>[x.user_id,x.manv]));
- const keys=[...new Set(data.map(x=>x.makh).filter(Boolean))];
- const customers=keys.length?await rows(client.from('dmkhachhang').select('makh,tenkh').in('makh',keys)):[];
- const names=new Map(customers.map(x=>[x.makh,x.tenkh]));
- return {more:data.length>size,rows:data.slice(0,size).map(x=>({...x,tenkh:names.get(x.makh)||'',owner_label:map.get(x.owner_uid)||'—',editable:x.owner_uid===u.uid,share_token:x.owner_uid===u.uid?x.share_token:null}))};
+ const filter={page,keyword:text(a.keyword,150),product:text(a.product,100).toUpperCase(),customer:text(a.customer,150),
+ channel:['facebook','zalo','khac'].includes(a.channel)?a.channel:null,branch:['cs1','cs2'].includes(a.branch)?a.branch:null,
+ from:a.from?a.from+'T00:00:00+07:00':null,to:a.to?new Date(Date.parse(a.to+'T00:00:00+07:00')+86400000).toISOString():null,
+ link:['active','expired','none'].includes(a.link)?a.link:null};
+ return rows(client.rpc('online_tim_gio_v312',{p_uid:u.uid,p_admin:!!u.admin,p_owner:owner,p_filter:filter}));
 }
 async function cartDetailV2(client,u,id){
  const cid=uuid(id);if(!cid)throw err('ID không hợp lệ');
@@ -367,10 +349,15 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
     if (!assertOrigin(req)) return res.status(403).json({ error: 'Origin khong hop le' });
+    const action = String(req.body?.action || '');
+    // Only staff V2 endpoints; opt-in header, no changes to guest or other API behavior.
+    const audit=req.headers['x-ht-online-audit']==='1'&&(HANH_DONG_ONLINE_V2.has(action)||['dang_nhap_online_v2','khoi_phuc_online_v2','online_v11_staff_choices'].includes(action));
+    const started=performance.now(), timings=[];let verifiedForTiming=false;
+    const trace=audit?{add(name,ms){if(timings.length<40)timings.push(`${name}_${timings.length};dur=${Math.round(ms*10)/10}`);}}:null;
+    if(trace){const json=res.json;res.json=function(body){if(!res.headersSent){res.setHeader('Server-Timing',[`total;dur=${Math.round((performance.now()-started)*10)/10}`,...(verifiedForTiming||res.statusCode===200?timings:[])].join(', '));}return json.call(this,body);};}
     try {
-        const action = String(req.body?.action || '');
         if (action === 'logout') { res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=0`); return res.status(200).json({ ok: true }) }
-        const client = db();
+        const client = db(trace);
         if (action === "doc_tem_ke_v1") {
             const { docTem } = await import("../../lib/doc_tem_ke.js");
             return docTem(req, res, client);
@@ -382,7 +369,7 @@ export default async function handler(req, res) {
         // Cac API rieng cua V2 bat buoc phien moi, khong fallback ve cookie Warehouse/CRM.
         const v2 = HANH_DONG_ONLINE_V2.has(action) || CO_DAU_PHIEU_ONLINE_V2(req);
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
-        const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); let data;
+        const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
             case 'identity_v2': data=thongTinOnlineV2(u);break;
             case 'product_suggest_online_v2': {
@@ -466,6 +453,7 @@ export default async function handler(req, res) {
             case 'assist_approve': data = await assistantApprove(client,u,req.body.args||{}); break;
             default: throw err('Action khong duoc cho phep', 400);
         }
+        if(trace)trace.add('action',performance.now()-actionStart);
         return res.status(200).json({ data });
     } catch (e) {
         if(e.retryAfter)res.setHeader('Retry-After',String(e.retryAfter));
