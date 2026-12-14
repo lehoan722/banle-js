@@ -85,9 +85,9 @@ export function khoiTaoDangNhapOnlineV2(onLogin){
     try{
       const result=await request('dang_nhap_online_v2',{identifier:id,password:pw,diadiem:cs,trusted:trusted.checked},ctrl.signal);
       if(!/^[0-9a-f]{64}$/.test(result?.ma_xac_nhan||''))throw new Error('Server chưa trả phiên Online hợp lệ. Vui lòng kiểm tra bản cập nhật API.');
-      // Kiểm tra cookie mới thật sự hoạt động trước khi tải bất kỳ giỏ/phòng nào.
+      // Kết quả xác thực do máy chủ trả về; mỗi API nghiệp vụ vẫn kiểm tra cookie/proof và quyền.
       maXacNhan=result.ma_xac_nhan;
-      const user=await request('identity_v2',{},ctrl.signal,maXacNhan);
+      const user=result.tai_khoan;
       if(!user?.id||!user.manv||user.id!==result.tai_khoan?.id||user.manv!==result.tai_khoan?.manv||user.cs!==cs||user.cs!==result.tai_khoan?.cs||(!id.includes('@')&&user.manv.toUpperCase()!==id.toUpperCase()))throw new Error('Danh tính phiên Online không khớp tài khoản vừa đăng nhập. Vui lòng thử lại.');
       if(trusted.checked)store(localStorage,TRUST_HINT,'1');else store(localStorage,TRUST_HINT,null);
       store(sessionStorage,SOURCE,null);

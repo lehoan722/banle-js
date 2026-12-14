@@ -1,7 +1,7 @@
 // HOANTUYET ONLINE V2 — SMART AUTH: doc lap phien ban hang/CRM.
 import {taoStockQuickOnline} from './stockQuickPopup_online.js?v=312';
 import {TRANSFER_KEY,DRAFT_KEY} from './gioHangBridge.js?v=3101';
-import {khoiTaoDangNhapOnlineV2,goiApiOnlineV2,thoatOnlineV2} from './online_dang_nhap.js?v=312';
+import {khoiTaoDangNhapOnlineV2,goiApiOnlineV2,thoatOnlineV2} from './online_dang_nhap.js?v=313';
 let sb=null;
 // Chi dung anon client doc lap cho Realtime Broadcast; khong doc token Warehouse.
 async function moRealtimeOnline(){
@@ -394,7 +394,7 @@ async function start(verified){
   const params=new URLSearchParams(location.search),target=params.get('gio');
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';}
   // Khong cho tai CDN, lich su, danh sach NV chan man hinh chinh.
-  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=312').then(({khoiTaoTuongTacNhanVien})=>{
+  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=313').then(({khoiTaoTuongTacNhanVien})=>{
     endModule();if(!user)return;const chat=khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb:null,getCartId:()=>cartId,openStockQuick});
     void moRealtimeOnline().then(client=>{if(user&&client)chat?.setRealtimeClient(client);});
   }).catch(e=>{endModule(false);console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
