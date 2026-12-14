@@ -124,3 +124,34 @@
 .online-stock-xn{border:0;min-height:26px;font-weight:bold;display:inline-block;margin-right:3px;padding:1px 3px;border-radius:3px;cursor:pointer;font-size:13px}.online-stock-xn.xn-out{color:#9a3412;background:#ffedd5}.online-stock-xn.xn-in{color:#1d4ed8;background:#dbeafe}.online-stock-xn-status:empty{display:none}.online-stock-xn-status{background:#e6eff8;padding:8px;border-radius:6px}
 .online-v30 #phongTuVanPanel button.online-stock-chat-code{font-size:16px;min-height:32px;padding:3px 4px;background:transparent;color:#155f9b;text-decoration:underline;font-weight:bold;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .online-v30 .mobile-history-card>div:not(.mobile-history-actions){font-size:17px}
+
+/* V3.1.2 – only employee Online page, no changes to customer cart. */
+.online-v30 #phongTuVanPanel .ht211-msg{font-size:21px;line-height:1.48;overflow-wrap:anywhere}
+.online-v30 #phongTuVanPanel .ht211-msg small,.online-v30 #phongTuVanPanel .ht113-receipt{font-size:15px;line-height:1.4}
+.online-v30 #phongTuVanPanel .ht211-compose textarea{font-size:21px;line-height:1.4}
+.online-v30 #phongTuVanPanel button.online-stock-chat-code,.online-v30 #phongTuVanPanel .ht211-ref{font-size:19px;line-height:1.4}
+.online-v30 #phongTuVanPanel .ht-v30-profile{font-size:19px;line-height:1.45}
+.online-v30 #phongTuVanPanel .ht-v30-profile>summary,.online-v30 #phongTuVanPanel .ht-v30-profile h4{font-size:21px;line-height:1.35}
+.online-v30 #phongTuVanPanel .ht212-ho-so strong{font-size:20px}
+.online-v30 #phongTuVanPanel .ht212-grid,.online-v30 #phongTuVanPanel .ht212-grid label{font-size:19px;line-height:1.45}
+.online-v30 #phongTuVanPanel .ht212-ho-so .ht211-status,.online-v30 #phongTuVanPanel .ht212-ho-so small,.online-v30 #phongTuVanPanel .ht211-privacy{font-size:17px;line-height:1.45}
+.online-v30 #phongTuVanPanel .ht211-interest th,.online-v30 #phongTuVanPanel .ht211-interest td{font-size:18px;line-height:1.4}
+.online-v30 #phongTuVanPanel .ht211-interest td:first-child{min-width:145px;overflow-wrap:anywhere}
+.online-v30 #phongTuVanPanel .ht211-interest{overflow-x:auto}
+.online-v30 #phongTuVanPanel .ht313-tuy-chon>summary,.online-v30 #phongTuVanPanel .ht-v30-profile-back,.online-v30 #phongTuVanPanel .ht211-compose button{font-size:18px}
+.online-v30 #phongTuVanPanel .ht-v31-search{font-size:19px}
+.online-v30 #phongTuVanPanel .ht-v31-room-line strong{font-size:22px}
+.online-v30 #phongTuVanPanel .ht-v31-preview{font-size:18px}
+.online-v30 #phongTuVanPanel .ht-v31-room-line time,.online-v30 #phongTuVanPanel .ht-v31-room-body small{font-size:15px}
+.online-v30 #phongTuVanPanel .ht313-room-head h4{font-size:21px}
+.online-v30 #phongTuVanPanel .ht-v31-room-actions a,.online-v30 #phongTuVanPanel .ht-v31-profile-btn{font-size:16px}
+.online-v30 #phongTuVanPanel .ht313-room-head>.ht211-status{font-size:14px}
+.online-v30 .online-audit-panel{background:#fff;border:1px solid #b5c3d1;border-radius:10px;margin:8px 0;padding:10px;font-size:15px}
+.online-v30 .online-audit-panel[hidden]{display:none!important}
+@media(max-width:760px){
+ .online-v30 #phongTuVanPanel .ht-v31-room{min-height:84px}
+ .online-v30 #phongTuVanPanel .ht211-interest table{min-width:510px}
+ .online-v30 #phongTuVanPanel .ht212-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .online-v30 #phongTuVanPanel .ht313-room-head h4{font-size:20px}
+ .online-v30 #phongTuVanPanel .ht-v31-room-actions a,.online-v30 #phongTuVanPanel .ht-v31-profile-btn{font-size:15px}
+}

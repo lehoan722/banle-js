@@ -15,8 +15,12 @@ const safeText = s => String(s ?? '').trim().slice(0,254);
 async function request(action,args={},signal=null,proof='') {
   const headers = {'Content-Type':'application/json'};
   if(proof)headers['X-HT-Online-V2']=proof;
-  const res=await fetch(API,{method:'POST',headers,credentials:'same-origin',cache:'no-store',signal:signal||undefined,body:JSON.stringify({action,args})});
-  const body=await res.json().catch(()=>({}));
+  const audit=window.HTOnlineAudit?.enabled?window.HTOnlineAudit:null;
+  const name=action+(action==='tuong_tac_nhan_vien_v211'?'.'+String(args.op||''):'');
+  const t=performance.now();if(audit)headers['X-HT-Online-Audit']='1';
+  let res;try{res=await fetch(API,{method:'POST',headers,credentials:'same-origin',cache:'no-store',signal:signal||undefined,body:JSON.stringify({action,args})});}catch(e){audit?.api(name,performance.now()-t,0,'',0);throw e;}
+  const h=performance.now();const body=await res.json().catch(()=>({}));
+  audit?.api(name,performance.now()-t,res.status,res.headers.get('Server-Timing'),performance.now()-h);
   if(!res.ok)throw Object.assign(new Error(body.error||`Không kết nối được Online (HTTP ${res.status}).`),{status:res.status,code:body.code||''});
   return body.data;
 }
