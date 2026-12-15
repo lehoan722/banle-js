@@ -995,9 +995,22 @@ async function loadFilterOptions() {
     ]);
     $('category-select').innerHTML = '<option value="">Chủng loại</option>' +
       (cats || []).map((x) => `<option value="${x.machungloai}">${x.machungloai}${x.tenchungloai ? ' - ' + x.tenchungloai : ''}</option>`).join('');
-    $('group-picker').innerHTML = '<option value="">Chọn nhóm hàng</option>' +
-      (groups || []).filter((x) => !x.diadiem || x.diadiem === 'ALL' || String(x.diadiem).toLowerCase() === currentCoSo)
-        .map((x) => `<option value="${x.manhom}">${x.manhom}${x.tennhom ? ' - ' + x.tennhom : ''}</option>`).join('');
+    const options = $('group-options');
+    options.replaceChildren();
+    const seen = new Set();
+    (groups || []).filter((x) => !x.diadiem || x.diadiem === 'ALL' || String(x.diadiem).toLowerCase() === currentCoSo)
+      .forEach((x) => {
+        const code = normalizeMasp(x.manhom);
+        if (!code || seen.has(code)) return;
+        seen.add(code);
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = code;
+        label.append(checkbox, document.createTextNode(`${x.manhom}${x.tennhom ? ' - ' + x.tennhom : ''}`));
+        options.append(label);
+      });
+    syncGroupSelection();
   } catch (err) {
     console.warn('Không tải được nhóm/chủng loại:', err);
   }
@@ -1016,16 +1029,29 @@ function normalizeGroupList(raw) {
     .join(', ');
 }
 
-function appendSelectedGroup() {
-  const picker = $('group-picker');
-  const input = $('group-select');
-  const selected = normalizeMasp(picker?.value);
-  if (!selected || !input) return;
-  input.value = normalizeGroupList(input.value ? `${input.value}, ${selected}` : selected);
-  picker.value = '';
+function syncGroupSelection() {
+  const groups = normalizeGroupList($('group-select').value).split(', ').filter(Boolean);
+  const selected = new Set(groups);
+  $('group-options').querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = selected.has(cb.value); });
+  $('group-picker').textContent = (groups.length ? `Đã chọn ${groups.length} nhóm hàng` : 'Chọn nhóm hàng') + ($('group-options').hidden ? ' ▼' : ' ▲');
 }
 
+function setGroupPickerOpen(open) {
+  $('group-options').hidden = !open;
+  $('group-picker').setAttribute('aria-expanded', String(open));
+  syncGroupSelection();
+}
 
+function closeCheckPanel() {
+  setGroupPickerOpen(false);
+  $('check-panel').classList.remove('show');
+  $('btn-toggle-check').focus();
+}
+
+function showCheckError(message) {
+  $('check-error').textContent = message;
+  $('check-error').hidden = !message;
+}
 
 function chunkArray(items, size = 40) {
   const result = [];
@@ -1070,21 +1096,26 @@ function mergeCandidatesWithStock(candidates, stockMap) {
 }
 
 async function runUnshown() {
-  if (!requireSaved()) return;
+  showCheckError('');
+  if (!requireSaved()) { showCheckError($('message').textContent); return; }
   const from = $('date-from').value;
   const to = $('date-to').value;
   const nhom = normalizeGroupList($('group-select').value);
   $('group-select').value = nhom;
   const chungloai = $('category-select').value;
   if (!from || !to || !chungloai) {
+    showCheckError('Bạn bắt buộc chọn từ ngày, đến ngày và chủng loại. Nhóm hàng có thể để trống.');
     setMessage('Bạn bắt buộc chọn từ ngày, đến ngày và chủng loại. Nhóm hàng có thể để trống.', 'warn');
     return;
   }
   if (from > to) {
+    showCheckError('Từ ngày phải nhỏ hơn hoặc bằng đến ngày.');
     setMessage('Từ ngày phải nhỏ hơn hoặc bằng đến ngày.', 'warn');
     return;
   }
 
+  syncGroupSelection();
+  closeCheckPanel();
   $('btn-run-unshown').disabled = true;
   setMessage('Đang lấy danh sách hàng đã bán/nhập nhưng chưa thấy bày mẫu...');
   try {
@@ -1685,8 +1716,32 @@ function attachEvents() {
   if (btnCopyDisplayFilter) btnCopyDisplayFilter.addEventListener('click', copyVisibleDisplayCompareTable);
   $('btn-multi-location').addEventListener('click', showMultiLocations);
   $('btn-run-unshown').addEventListener('click', runUnshown);
-  $('group-picker').addEventListener('change', appendSelectedGroup);
-  $('group-select').addEventListener('blur', (e) => { e.target.value = normalizeGroupList(e.target.value); });
+  $('group-picker').addEventListener('click', () => setGroupPickerOpen($('group-options').hidden));
+  $('group-options').addEventListener('change', (e) => {
+    const cb = e.target;
+    if (!cb.matches('input[type="checkbox"]')) return;
+    const selected = new Set(normalizeGroupList($('group-select').value).split(', ').filter(Boolean));
+    if (cb.checked) selected.add(cb.value); else selected.delete(cb.value);
+    $('group-select').value = Array.from(selected).join(', ');
+    syncGroupSelection();
+  });
+  $('group-select').addEventListener('input', syncGroupSelection);
+  $('group-select').addEventListener('blur', (e) => { e.target.value = normalizeGroupList(e.target.value); syncGroupSelection(); });
+  document.addEventListener('click', (e) => {
+    if (!$('group-options').hidden && !$('group-multi-wrap').contains(e.target)) setGroupPickerOpen(false);
+  });
+  $('check-modal-close').addEventListener('click', closeCheckPanel);
+  $('check-panel').addEventListener('click', (e) => {
+    if (e.target === $('check-panel')) {
+      if (!$('group-options').hidden) setGroupPickerOpen(false); else closeCheckPanel();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !$('check-panel').classList.contains('show')) return;
+    e.preventDefault();
+    if (!$('group-options').hidden) { setGroupPickerOpen(false); $('group-picker').focus(); }
+    else closeCheckPanel();
+  });
   $('btn-delete-rows').addEventListener('click', deleteSelectedRows);
   $('btn-new-session').addEventListener('click', newSession);
   $('btn-back-main').addEventListener('click', () => {
@@ -1727,8 +1782,10 @@ function attachEvents() {
     $('btn-toggle-commands').textContent = open ? 'Chức năng ▼' : 'Chức năng ▲';
   });
   $('btn-toggle-check').addEventListener('click', () => {
-    const p = $('check-panel');
-    p.style.display = p.style.display === 'block' ? 'none' : 'block';
+    showCheckError('');
+    setGroupPickerOpen(false);
+    $('check-panel').classList.add('show');
+    $('check-modal-close').focus();
   });
   $('session-modal-close').addEventListener('click', closeModal);
   $('session-modal').addEventListener('click', (e) => { if (e.target === $('session-modal')) closeModal(); });
