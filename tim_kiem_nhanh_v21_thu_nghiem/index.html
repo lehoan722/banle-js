@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <title>Hoàn Tuyết V2.1 – C1 thử nghiệm</title>
+  <title>Hoàn Tuyết V2.1 – C2 thử nghiệm</title>
   <style>
     :root{--blue:#0878d1;--green:#15945d;--red:#d92d20;--amber:#f4a900;--bg:#f3f6f9;--card:#fff;--border:#d7e0e8;--text:#172033}
     *{box-sizing:border-box}html,body{margin:0;max-width:100%;overflow-x:hidden;font-family:Arial,sans-serif;background:var(--bg);color:var(--text)}
@@ -228,7 +228,7 @@
 <body>
   <div id="login-container"></div>
   <div id="loiThuNghiem" hidden role="alert" style="margin:12px;padding:12px;background:#fff4e5;color:#8a4100"></div><div id="app-container" style="display:none">
-  <div class="top"><div class="top-row"><button id="btnNew" class="new-btn" type="button">＋ Thêm mới</button><button id="btnLogout" class="logout-btn" type="button">Về V2</button><button id="btnSettings" class="new-btn" type="button" hidden style="order:1">⚙ Cài đặt</button><button id="btnKhach" hidden class="new-btn" type="button">Khách (0/3)</button><div class="title">🔎 V2.1 – C1 THỬ NGHIỆM</div></div><div class="mini" id="nvInfo">V2.4 FAST</div></div>
+  <div class="top"><div class="top-row"><button id="btnNew" class="new-btn" type="button">＋ Thêm mới</button><button id="btnLogout" class="logout-btn" type="button">Về V2</button><button id="btnSettings" class="new-btn" type="button" hidden style="order:1">⚙ Cài đặt</button><button id="btnKhach" hidden class="new-btn" type="button">Khách (0/3)</button><div class="title">🔎 V2.1 – C2 THỬ NGHIỆM</div></div><div class="mini" id="nvInfo">V2.4 FAST</div></div>
   <main class="wrap"><div style="padding:8px;background:#fff1d6;color:#754500;font-weight:700;border-radius:8px;margin:4px 0">BẢN THỬ NGHIỆM QUẢN LÝ · Chỉ đọc hàng thật; không sang bán, tạo khách, sửa kho hay gửi giỏ thật.</div>
     <section class="card" id="tknKhachPanel" hidden><h3>Khách hàng đang phục vụ</h3><table><thead><tr><th>STT</th><th>Mã khách</th><th>Tên khách</th><th>×</th></tr></thead><tbody id="tknKhachRows"></tbody></table><small>Bấm tên xem lịch sử; khách chỉ được chọn khi Sang bán.</small></section>
     <dialog id="tknKhachNew" class="tkn-kh-dialog"><h3>THÊM NHANH KHÁCH HÀNG</h3><form id="tknKhachNewForm"><label>Mã KH / SĐT<input name="makh" readonly></label><label>Tên KH *<input name="tenkh" required maxlength="255"></label><label>Tuổi (không bắt buộc)<input name="tuoi" inputmode="numeric" maxlength="2" placeholder="16–80"></label><div class="tkn-kh-error" role="alert"></div><button type="submit">Lưu dữ liệu</button><button type="button" id="tknKhachNewCancel">Hủy</button></form></dialog>
@@ -245,8 +245,8 @@
         <select id="formSelect"><option value="">Form</option><option value="RONG">Rộng</option><option value="VUA">Vừa</option><option value="BO">Bó</option></select>
         <select id="colorSelect"><option value="">Màu</option></select>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center"><label for="cheDoNhap">Chế độ:</label><select id="cheDoNhap" style="padding:6px;border:1px solid #aebdca;border-radius:6px"><option value="auto">Tự động</option><option value="code">Mã SP (tắt AI)</option><option value="ai">Mô tả AI</option></select><button type="button" id="btnTimMoTa" style="padding:7px 12px;background:#0878d1;color:white;border:0;border-radius:6px">Tìm</button><button type="button" hidden id="aiUngVien" style="padding:7px;background:#fff1d6;border:1px solid #c49b52;border-radius:6px">Xem ứng viên</button></div>
-      <div style="font-size:13px;color:#526273">Tự động: mã một cụm giữ luồng V2. Từ đơn như “polo” chọn Mô tả AI. C1 chưa tìm thị giác.</div><div id="aiThongTin" role="status" style="font-size:14px;color:#174d72;margin:6px 0;overflow-wrap:anywhere"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center"><label for="cheDoNhap">Chế độ:</label><select id="cheDoNhap" style="padding:6px;border:1px solid #aebdca;border-radius:6px"><option value="auto">Tự động</option><option value="code">Mã SP (tắt AI)</option><option value="ai">Mô tả AI V3</option><option value="fast">Bộ lọc nhanh C1</option></select><button type="button" id="btnTimMoTa" style="padding:7px 12px;background:#0878d1;color:white;border:0;border-radius:6px">Tìm</button><button type="button" hidden id="aiUngVien" style="padding:7px;background:#fff1d6;border:1px solid #c49b52;border-radius:6px">Xem ứng viên</button></div>
+      <div style="font-size:13px;color:#526273">Tự động: mã một cụm giữ luồng V2, mô tả dùng AI V3. Từ đơn như “polo” chọn Mô tả AI V3. Lần đầu tải mô hình có thể lâu. AI V3 tìm theo ảnh; nếu cần lọc giá/màu/form chính xác, dùng bộ lọc hoặc C1.</div><div id="aiThongTin" role="status" style="font-size:14px;color:#174d72;margin:6px 0;overflow-wrap:anywhere"></div>
       <div id="sourceLocation" class="location-line source-location" role="button" tabindex="0" aria-label="Mở tồn nhanh của sản phẩm đang nhập"></div>
       <div id="sizeWarning" class="size-warning"></div>
       <div id="sizeRow" class="sizes"></div>
@@ -308,7 +308,7 @@
 
   <dialog id="tonThuNghiem" style="width:min(92vw,460px);max-height:85vh;border:1px solid #ccc;border-radius:12px;padding:14px"><h3>Tồn kho – chỉ đọc</h3><pre id="tonThuNghiemNoiDung" style="white-space:pre-wrap;font:inherit"></pre><form method="dialog"><button>Đóng</button></form></dialog>
 
-  <script type="module" src="./scripts/tim_kiem_nhanh_v21_thu_nghiem.js?v=c1-1"></script>
+  <script type="module" src="./scripts/tim_kiem_nhanh_v21_thu_nghiem.js?v=c2-1"></script>
 
 
 </body>
