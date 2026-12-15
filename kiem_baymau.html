@@ -10,7 +10,7 @@
 
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.5.1"></script>
-  <script type="module" src="./scripts/kiem_baymau.js?v=1.7.4"></script>
+  <script type="module" src="./scripts/kiem_baymau.js?v=1.7.5"></script>
 
   <style>
     :root {
@@ -140,14 +140,6 @@
     .display-filter-btn[data-filter="wrong"] { color: #991b1b; }
     .display-filter-btn[data-filter="missing"] { color: #92400e; }
 
-    #check-panel {
-      display: none;
-      margin-top: 7px;
-      padding: 8px;
-      border-radius: 10px;
-      background: #f8fafc;
-      border: 1px solid var(--line);
-    }
 
     #message {
       margin: 7px 0;
@@ -208,17 +200,17 @@
     .task-row-done td { background:#dcfce7 !important; }
     .task-check-cell { text-align:center !important; }
 
-    .group-multi-wrap {
-      display: grid;
-      grid-template-columns: 0.9fr 1.1fr;
-      gap: 6px;
-      min-width: 0;
-    }
-    .group-multi-wrap select,
-    .group-multi-wrap input {
-      width: 100%;
-      min-width: 0;
-    }
+    #check-panel { z-index: 100100; }
+    #check-panel .modal-box { width: min(680px, 100%); max-height: 88vh; max-height: 88dvh; padding: 16px; }
+    #check-panel label { display: block; margin-bottom: 5px; }
+    #group-picker { text-align: left; background: #eef6ff; }
+    #group-options { max-height: 34vh; max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; margin-top: 5px; }
+    #group-options[hidden] { display: none; }
+    #group-options label { display: flex; align-items: center; gap: 10px; padding: 9px; margin: 0; border-bottom: 1px solid #eee; cursor: pointer; font-weight: 400; }
+    #group-options label:has(input:checked) { background: #eaf3fb; }
+    #group-options input[type=checkbox] { width: 20px; height: 20px; min-height: 0; flex: 0 0 20px; margin: 0; accent-color: var(--primary); }
+    #check-hint { font-size: 13px; color: #576071; margin: 6px 0; }
+    #check-error { color: var(--danger); font-size: 14px; margin: 8px 0; }
 
     /* Giữ các nút và ô dữ liệu của StockQuickPopup trên cùng một dòng.
        Các quy tắc này chỉ tác động popup, không ảnh hưởng giao diện kiểm bày mẫu. */
@@ -319,24 +311,7 @@
             <button id="btn-task-complete" class="btn-admin" type="button" style="display:none;">Hoàn tất phiếu</button>
           </div>
 
-          <div id="check-panel">
-            <div class="grid-2">
-              <input id="date-from" type="date" aria-label="Từ ngày">
-              <input id="date-to" type="date" aria-label="Đến ngày">
-            </div>
-            <div class="grid-2 mt7">
-              <select id="category-select"><option value="">Chủng loại</option></select>
-              <div class="group-multi-wrap">
-                <select id="group-picker" aria-label="Chọn nhóm hàng để thêm">
-                  <option value="">Chọn nhóm hàng</option>
-                </select>
-                <input id="group-select" type="text" placeholder="Nhóm hàng: AP, SM..." autocomplete="off" aria-label="Các nhóm hàng đã chọn, cách nhau bằng dấu phẩy">
-              </div>
-            </div>
-            <div class="grid-1 mt7">
-              <button id="btn-run-unshown" class="btn-primary" type="button">Kiểm tra hàng chưa bày mẫu</button>
-            </div>
-          </div>
+
         </div>
 
         <div id="display-compare-filter" aria-label="Lọc kết quả đối chiếu vị trí bày mẫu">
@@ -351,6 +326,29 @@
 
     <div id="message">Hãy nhập vị trí bày mẫu rồi quét mã sản phẩm.</div>
     <div id="hot"></div>
+  </div>
+
+  <div id="check-panel" class="modal" role="dialog" aria-modal="true" aria-labelledby="check-title">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="check-title">Kiểm tra hàng chưa bày mẫu</h3>
+        <button id="check-modal-close" class="modal-close" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="grid-2">
+        <div><label for="date-from">Từ ngày</label><input id="date-from" type="date"></div>
+        <div><label for="date-to">Đến ngày</label><input id="date-to" type="date"></div>
+      </div>
+      <div class="mt7"><label for="category-select">Chủng loại</label><select id="category-select"><option value="">Chủng loại</option></select></div>
+      <div class="mt7" id="group-multi-wrap">
+        <label for="group-picker">Nhóm hàng</label>
+        <button id="group-picker" type="button" aria-expanded="false" aria-controls="group-options">Chọn nhóm hàng ▼</button>
+        <div id="group-options" hidden></div>
+      </div>
+      <div class="mt7"><label for="group-select">Các nhóm đã chọn</label><input id="group-select" type="text" placeholder="Nhóm hàng: AP, SM..." autocomplete="off"></div>
+      <p id="check-hint">Tích hoặc bỏ tích nhiều nhóm, bấm ra ngoài để đóng danh sách. Để trống nếu không lọc nhóm hàng.</p>
+      <div id="check-error" role="alert" hidden></div>
+      <button id="btn-run-unshown" class="btn-primary" type="button">Kiểm tra hàng chưa bày mẫu</button>
+    </div>
   </div>
 
   <div id="session-modal" class="modal" role="dialog" aria-modal="true">
