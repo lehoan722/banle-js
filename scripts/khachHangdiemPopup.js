@@ -30,6 +30,84 @@ export function mountKhachHangQuickInfoPopup(options = {}) {
     );
   }
 
+  // SECURITY V1.1: xác nhận riêng cho điều chỉnh điểm, không kích hoạt luồng lưu hóa đơn.
+  function hoiXacNhanDiem(sohd, diemCu, diemMoi, cs) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.style.cssText = "width:min(440px,90vw);max-height:90vh;overflow:auto;border:1px solid #b8c9da;border-radius:12px;padding:20px;font:16px Arial;color:#222;background:white;box-sizing:border-box";
+      dialog.innerHTML = `
+        <form method="dialog" style="display:grid;gap:12px;margin:0">
+          <strong style="color:#0078d7;font-size:19px">Xác nhận điều chỉnh điểm</strong>
+          <div data-summary style="white-space:pre-line;background:#eef5fb;padding:10px;border-radius:6px"></div>
+          <label>Mã nhân viên có quyền sửa hóa đơn
+            <input name="manv" required maxlength="100" autocomplete="username" style="display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:5px">
+          </label>
+          <label>Mật khẩu xác nhận
+            <input name="password" type="password" required maxlength="256" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:5px">
+          </label>
+          <label>Lý do điều chỉnh
+            <textarea name="lydo" required rows="3" style="display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:5px"></textarea>
+          </label>
+          <div style="font-size:13px;color:#555">Hệ thống sẽ tính lại tiền giảm, thanh toán, điểm tích và số dư điểm của khách.</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" data-cancel style="padding:8px 14px">Hủy</button>
+            <button type="submit" style="padding:8px 14px;background:#0078d7;color:white;border:0;border-radius:5px">Xác nhận &amp; lưu điểm</button>
+          </div>
+        </form>`;
+      const form = dialog.querySelector("form");
+      const manv = form.elements.namedItem("manv");
+      const password = form.elements.namedItem("password");
+      const lydo = form.elements.namedItem("lydo");
+      manv.value = String(localStorage.getItem("manv") || document.getElementById("manv")?.value || "").trim().toUpperCase();
+      dialog.querySelector("[data-summary]").textContent = `Hóa đơn: ${sohd} (${cs.toUpperCase()})\nĐiểm dùng: ${diemCu} → ${diemMoi}`;
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        password.value = "";
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        resolve(value);
+      };
+      dialog.querySelector("[data-cancel]").onclick = () => finish(null);
+      dialog.addEventListener("cancel", (e) => { e.preventDefault(); finish(null); });
+      dialog.addEventListener("close", () => finish(null));
+      dialog.addEventListener("keydown", (e) => e.stopPropagation());
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (!manv.value.trim() || !password.value.trim() || !lydo.value.trim()) {
+          alert("Vui lòng nhập đủ mã nhân viên, mật khẩu và lý do.");
+          return;
+        }
+        finish({ manv: manv.value.trim().toUpperCase(), passwordNV: password.value, lydo: lydo.value.trim() });
+      });
+      document.body.appendChild(dialog);
+      try { dialog.showModal(); (manv.value ? password : manv).focus(); }
+      catch { finish(null); }
+    });
+  }
+
+  async function capMaXacNhanDiem(supabase, sohd, cs, xacNhan) {
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data?.session?.access_token) throw new Error("Phiên đăng nhập đã hết. Hãy đăng nhập lại.");
+      const resp = await fetch("/api/login-cs1", {
+        method: "POST", cache: "no-store", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token },
+        body: JSON.stringify({ hanhdong: "xac_nhan_sua_secure_save", manv: xacNhan.manv,
+          passwordNV: xacNhan.passwordNV, diadiem: cs, sohd })
+      });
+      const result = await resp.json();
+      if (!resp.ok || result?.ok !== true || !/^[0-9a-f]{64}$/.test(result.ma_xac_nhan || "")) {
+        if (result?.error === "Phiên đăng nhập không thuộc cơ sở này") {
+          throw new Error(`Hóa đơn thuộc ${cs.toUpperCase()}. Hãy đăng nhập trang bán lẻ ${cs.toUpperCase()} rồi điều chỉnh điểm.`);
+        }
+        throw new Error(result?.error || "Không cấp được mã xác nhận điều chỉnh điểm.");
+      }
+      return result.ma_xac_nhan;
+    } finally { xacNhan.passwordNV = ""; }
+  }
+
   function parseNgayVN(v) {
     if (!v) return null;
 
@@ -309,55 +387,41 @@ export function mountKhachHangQuickInfoPopup(options = {}) {
             return;
           }
 
-          const lydo = prompt(
-            `Lý do điều chỉnh điểm cho hóa đơn ${sohd}:\n` +
-            `(Điểm dùng: ${diemCu} → ${diemMoi})`
-          );
-
-          if (lydo === null) return;
-          if (!String(lydo).trim()) {
-            alert("❌ Bắt buộc nhập lý do điều chỉnh.");
-            return;
-          }
-
-          const ok = confirm(
-            `XÁC NHẬN ĐIỀU CHỈNH ĐIỂM\n\n` +
-            `Hóa đơn: ${sohd}\n` +
-            `Khách: ${khach.tenkh || khach.makh}\n` +
-            `Điểm dùng: ${diemCu} → ${diemMoi}\n\n` +
-            `Hệ thống sẽ tự hoàn tác điểm cũ và tính lại:\n` +
-            `- Tiền giảm từ điểm\n` +
-            `- Khách thanh toán\n` +
-            `- Điểm tích của hóa đơn\n` +
-            `- Điểm hiện tại của khách\n\n` +
-            `Tiếp tục?`
-          );
-
-          if (!ok) return;
-
+          if (body.dataset.dangDieuChinhDiem === "1") return;
+          body.dataset.dangDieuChinhDiem = "1";
           btn.disabled = true;
           const oldText = btn.textContent;
-          btn.textContent = "Đang lưu...";
-
+          let xacNhan = null;
           try {
-            const manv = String(document.getElementById("manv")?.value || localStorage.getItem("manv") || "").trim();
-            const tennv = String(document.getElementById("tennv")?.value || localStorage.getItem("tennv") || "").trim();
-            const diadiem = String(document.getElementById("diadiem")?.value || localStorage.getItem("diadiem") || "").trim();
-
+            // Cơ sở lấy từ hóa đơn gốc, không lấy từ trang đang mở.
+            const { data: hd, error: hdErr } = await window.supabase.from("hoadon_banle")
+              .select("sohd,makh,diadiem,loaihd,diem_tru").eq("sohd", sohd).maybeSingle();
+            if (hdErr || !hd || hd.makh !== khach.makh) throw new Error("Không đọc được hóa đơn của khách hàng này.");
+            const cs = String(hd.diadiem || "").toLowerCase();
+            if (!["cs1", "cs2"].includes(cs) || String(hd.loaihd || "").toLowerCase() !== "ban" + cs) {
+              throw new Error("Không xác định được cơ sở của hóa đơn bán lẻ.");
+            }
+            if (Number(hd.diem_tru || 0) !== diemCu) {
+              await openQuickInfo(khach.makh);
+              throw new Error("Điểm dùng đã thay đổi. Hãy kiểm tra lại dữ liệu mới.");
+            }
+            xacNhan = await hoiXacNhanDiem(sohd, diemCu, diemMoi, cs);
+            if (!xacNhan) return;
+            btn.textContent = "Đang xác thực...";
+            const maXacNhan = await capMaXacNhanDiem(window.supabase, sohd, cs, xacNhan);
+            btn.textContent = "Đang lưu...";
             const { data, error } = await window.supabase.rpc(
               "rpc_admin_adjust_invoice_points",
               {
                 p_sohd: sohd,
                 p_diem_tru_moi: diemMoi,
-                p_lydo: String(lydo).trim(),
-                p_manv: manv || null,
-                p_tennv: tennv || null,
-                p_diadiem: diadiem || null
+                p_lydo: xacNhan.lydo,
+                p_ma_xac_nhan: maXacNhan
               }
             );
 
             if (error || !data?.ok) {
-              console.error("❌ Điều chỉnh điểm hóa đơn thất bại:", { error, data });
+              console.error("❌ Điều chỉnh điểm hóa đơn thất bại:", error?.code || data?.code || "UNKNOWN");
               throw new Error(error?.message || data?.message || "Không rõ lỗi");
             }
 
@@ -393,6 +457,8 @@ export function mountKhachHangQuickInfoPopup(options = {}) {
           } catch (err) {
             alert("❌ Không điều chỉnh được điểm:\n" + (err?.message || err));
           } finally {
+            if (xacNhan) xacNhan.passwordNV = "";
+            delete body.dataset.dangDieuChinhDiem;
             btn.disabled = false;
             btn.textContent = oldText;
           }
