@@ -987,13 +987,18 @@ async function showMultiLocations() {
   setMessage(`Có ${results.length} mã đang bày tại nhiều vị trí. Có thể lưu thành phiếu để nhân viên chọn vị trí chuẩn và xử lý.`, results.length ? 'warn' : 'ok');
 }
 
+let categoryLoadError = '';
+
 async function loadFilterOptions() {
   try {
-    const [{ data: cats }, { data: groups }] = await Promise.all([
+    const [{ data: cats, error: catError }, { data: groups, error: groupError }] = await Promise.all([
       supabase.from('dmchungloai').select('machungloai,tenchungloai').order('machungloai'),
       supabase.from('dmnhomhang').select('manhom,tennhom,diadiem').order('manhom')
     ]);
-    $('category-select').innerHTML = '<option value="">Chủng loại</option>' +
+    categoryLoadError = catError ? 'Không tải được danh sách chủng loại: ' + (catError.message || catError) : !(cats || []).length ? 'Danh sách chủng loại đang trống.' : '';
+    if (catError) console.warn(categoryLoadError);
+    if (groupError) console.warn('Không tải được nhóm hàng:', groupError);
+    $('category-select').innerHTML = '<option value="">-- Chọn chủng loại --</option>' +
       (cats || []).map((x) => `<option value="${x.machungloai}">${x.machungloai}${x.tenchungloai ? ' - ' + x.tenchungloai : ''}</option>`).join('');
     const options = $('group-options');
     options.replaceChildren();
@@ -1012,6 +1017,7 @@ async function loadFilterOptions() {
       });
     syncGroupSelection();
   } catch (err) {
+    categoryLoadError = 'Không tải được danh sách chủng loại: ' + (err.message || err);
     console.warn('Không tải được nhóm/chủng loại:', err);
   }
 }
@@ -1103,14 +1109,16 @@ async function runUnshown() {
   const nhom = normalizeGroupList($('group-select').value);
   $('group-select').value = nhom;
   const chungloai = $('category-select').value;
-  if (!from || !to || !chungloai) {
-    showCheckError('Bạn bắt buộc chọn từ ngày, đến ngày và chủng loại. Nhóm hàng có thể để trống.');
-    setMessage('Bạn bắt buộc chọn từ ngày, đến ngày và chủng loại. Nhóm hàng có thể để trống.', 'warn');
-    return;
-  }
-  if (from > to) {
-    showCheckError('Từ ngày phải nhỏ hơn hoặc bằng đến ngày.');
-    setMessage('Từ ngày phải nhỏ hơn hoặc bằng đến ngày.', 'warn');
+  const invalid = !from ? ['date-from', 'Bạn chưa chọn từ ngày.']
+    : !to ? ['date-to', 'Bạn chưa chọn đến ngày.']
+    : from > to ? ['date-to', 'Đến ngày phải lớn hơn hoặc bằng từ ngày.']
+    : !chungloai ? ['category-select', categoryLoadError || 'Bạn đã chọn đủ ngày. Vui lòng chọn chủng loại.']
+    : null;
+  if (invalid) {
+    setGroupPickerOpen(false);
+    showCheckError(invalid[1]);
+    setMessage(invalid[1], 'warn');
+    $(invalid[0]).focus();
     return;
   }
 
@@ -1716,6 +1724,9 @@ function attachEvents() {
   if (btnCopyDisplayFilter) btnCopyDisplayFilter.addEventListener('click', copyVisibleDisplayCompareTable);
   $('btn-multi-location').addEventListener('click', showMultiLocations);
   $('btn-run-unshown').addEventListener('click', runUnshown);
+  ['date-from', 'date-to', 'category-select'].forEach(id => {
+    $(id).addEventListener('change', () => showCheckError(''));
+  });
   $('group-picker').addEventListener('click', () => setGroupPickerOpen($('group-options').hidden));
   $('group-options').addEventListener('change', (e) => {
     const cb = e.target;
