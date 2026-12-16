@@ -908,7 +908,8 @@ function injectUi(){
     btn.id="btnVisualSearch";
     btn.className="visual-search-entry";
     btn.textContent="✨ TÌM BẰNG HÌNH ẢNH";
-    quickbar.insertAdjacentElement("afterend",btn);
+    const slot=document.getElementById("smartAiImageSlot");
+    if(slot)slot.appendChild(btn);else quickbar.insertAdjacentElement("afterend",btn);
   }
 
   const modal=document.createElement("div");
