@@ -6,7 +6,7 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.0";
+window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.1";
 console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
@@ -124,7 +124,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.0 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.1 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -162,7 +162,16 @@ function businessDate(){
 function formNorm(v){const x=norm(v).replace(/\s+/g,"_");if(["RONG","RỘNG","FORM_RONG"].includes(x))return"RONG";if(["VUA","VỪA","FORM_VUA"].includes(x))return"VUA";if(["BO","BÓ","OM","ÔM","FORM_BO"].includes(x))return"BO";return x}
 function formLabel(v){return({RONG:"Rộng",VUA:"Vừa",BO:"Bó"})[formNorm(v)]||String(v||"")}
 function toast(msg,ms=2300){const el=$("toast");el.textContent=msg;el.style.display="block";clearTimeout(window.__tknToast);window.__tknToast=setTimeout(()=>el.style.display="none",ms)}
-function setLoading(v,visual=true){
+function setLoading(v,visual=true,noiDung=""){
+  const panel=$("timKiemDangTai"),title=$("timKiemDangTaiTieuDe"),detail=$("timKiemDangTaiChiTiet");
+  if(panel){
+    panel.hidden=!v;
+    if(v){
+      panel.classList.toggle("tai-them",!visual&&!noiDung&&!aiDangTao&&!aiPhien);
+      title.textContent=noiDung||(aiDangTao||aiPhien?"Đang tìm sản phẩm…":visual?"Đang tải dữ liệu…":"Đang tải thêm sản phẩm…");
+      detail.textContent="Đang kết nối và kiểm tra dữ liệu hàng hóa";
+    }
+  }
   state.loading=!!v;
   if(visual)document.body.classList.toggle("loading",!!v);
   else if(!v)document.body.classList.remove("loading");
@@ -435,8 +444,8 @@ function thoatAiV2(){
   const more=$("btnMore");if(more)delete more.dataset.aiMore;
   const status=$("aiTrangThai");if(status){status.textContent="";status.hidden=true;}
 }
-function baoAiV2(msg){const el=$("aiTrangThai");if(el){el.textContent=msg;el.hidden=!msg;}}
-function napAiV2(){if(!aiModulePromise)aiModulePromise=import("/ai_tim_kiem/ket_noi_v2.js?v=smart10").catch(e=>{aiModulePromise=null;throw e;});return aiModulePromise;}
+function baoAiV2(msg){const el=$("aiTrangThai");if(el){el.textContent=msg;el.hidden=!msg;}if(state.loading&&$("timKiemDangTaiChiTiet"))$("timKiemDangTaiChiTiet").textContent=msg||"Đang kiểm tra dữ liệu…";}
+function napAiV2(){if(!aiModulePromise)aiModulePromise=import("/ai_tim_kiem/ket_noi_v2.js?v=smart11").catch(e=>{aiModulePromise=null;throw e;});return aiModulePromise;}
 let aiAdapter=null;
 function cauNoiAiV2(){return {
   state,$,norm,validBranch,toast,invalidateLookup,thoatAiV2,laMoTaAi,applyPendingConfig,clearSourceForManualFilter,renderGroups,renderSizes,renderModes,clearResults,setLoading,baoAiV2,SIZE_LIST,supabase,mainKeyForGroup,normalizeFastRows,businessDate,getXaHangSuggestions,attachXaHangSuggestions,renderProducts,
@@ -447,9 +456,11 @@ function cauNoiAiV2(){return {
 };}
 async function timMoTaAiV2(raw){
   const v=requestVersion,q=String(raw??'').trim();
+  setLoading(true,false,"Đang chuẩn bị tìm kiếm AI…");
   try{const mod=await napAiV2();if(v!==requestVersion||!laMoTaAi($("codeInput")?.value)||String($("codeInput").value).trim()!==q)return;
     aiAdapter=mod;return await mod.timMoTaAiV2(q,cauNoiAiV2());
-  }catch(e){if(v===requestVersion){baoAiV2("Không tải được module AI. Tìm mã vẫn hoạt động.");toast("Lỗi tải AI: "+(e.message||e),6000);}}
+  }catch(e){if(v===requestVersion){setLoading(false);baoAiV2("Không tải được module AI. Tìm mã vẫn hoạt động.");toast("Lỗi tải AI: "+(e.message||e),6000);}}
+  finally{if(v===requestVersion)setLoading(false);}
 }
 function timTrangAiV2(reset=true){return aiAdapter?.timTrangAiV2(reset,cauNoiAiV2());}
 async function xuLyNhapSmart(raw){
@@ -833,7 +844,7 @@ function addSelected(masp,size,{jump=true}={}){
   if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size)&&!x.saleDone)){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
   state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
   saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);if(jump)scrollSelectedIntoView();
-  const n=aiPhien,key=norm(sp.masp);if(n?.loaiKey&&!n.daGhi.has(key)&&n.candidates.some(x=>norm(x.masp)===key)){
+  const n=aiPhien,key=norm(sp.masp);if(n?.loaiKey&&!n.daGhi.has(key)&&n.candidates?.some(x=>norm(x.masp)===key)){
     n.daGhi.add(key);void Promise.resolve().then(()=>supabase.rpc('timkiem_visual_anchor_hoc_v31',{p_loai_key:n.loaiKey,p_masp:key,p_event:'chon'})).then(({error})=>{if(error)console.warn('AI ghi tín hiệu:',error.message);}).catch(e=>console.warn('AI ghi tín hiệu:',e));
   }
 }
@@ -1178,7 +1189,7 @@ async function processCode(raw,options={}){
   const version=requestVersion;
   activeCode=code;
   resetSearchModeToDefault();
-  setLoading(true,false);
+  setLoading(true,false,"Đang tải mã sản phẩm…");
   try{
     // V2: 1 RPC trả cả thông tin hàng + tồn sau kiểm tất cả size.
     const {data,error}=await supabase.rpc("timkiemnhanh_lay_san_pham_v2",{
