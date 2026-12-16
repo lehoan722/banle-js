@@ -67,7 +67,7 @@ export function createUrgentTable(element,rows,section,{isAdmin,currentCoso,stat
   const table=new window.Tabulator(element,{
     index:'id',data:rows,layout:'fitDataStretch',height:'100%',
     headerFilterLiveFilterDelay:250,
-    columns,placeholder:'Không có dữ liệu',pagination:false,
+    columns:columns.map(c=>({...c,headerSort:false})),placeholder:'Không có dữ liệu',pagination:false,
     movableColumns:false,resizableColumns:true,
     selectableRows:false,selectableRange:true,clipboard:"copy",clipboardCopyRowRange:'active',
     rowFormatter:row=>{let st=row.getData().trang_thai_hienthi;
@@ -79,7 +79,7 @@ export function createUrgentTable(element,rows,section,{isAdmin,currentCoso,stat
   table.on('tableBuilt',()=>{
     const prev=tableStates.get(section);
     if(prev){(prev.filters||[]).forEach(f=>{try{table.setHeaderFilterValue(f.field,f.value)}catch(_){}});
-      if(prev.sorters?.length){try{table.setSort(prev.sorters.filter(s=>s.column))}catch(_){}}}
+    }
   });
   return table;
 }
@@ -99,9 +99,8 @@ export async function updateUrgentTables(canMove,onlyView) {
   for(const [section, incoming] of [['canmove',canMove],['onlyview',onlyView]]) {
     const table=instances.get(section);
     if(!table) return false;
-    const nextIds=new Set(incoming.map(r=>String(r.id)));
     const oldRows=table.getData();
-    const sameIds=oldRows.length===incoming.length && oldRows.every(r=>nextIds.has(String(r.id)));
+    const sameOrder=oldRows.length===incoming.length && oldRows.every((r,i)=>String(r.id)===String(incoming[i].id));
     const holder=table.element;
     const scrollHolder=holder?.querySelector('.tabulator-tableholder');
     const left=scrollHolder?.scrollLeft ?? 0;
@@ -111,7 +110,7 @@ export async function updateUrgentTables(canMove,onlyView) {
     const activeField=activeFilter?.closest?.('.tabulator-col')?.getAttribute('tabulator-field')||null;
     let caret=null;try{caret=active?.selectionStart;}catch(_){}
     try {
-      if(sameIds) await table.updateData(incoming);
+      if(sameOrder) await table.updateData(incoming);
       else await table.replaceData(incoming);
     } catch(e) {
       console.warn('[DHKhan] Cập nhật Tabulator tại chỗ lỗi:',e);

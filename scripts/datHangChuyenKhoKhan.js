@@ -10,7 +10,7 @@
 
 import { ganBenTrai, keoPopup, enterVongSize } from "./dat_hang_ncc_stockquick.js?v=415";
 import { calcSuggestionsFromPayload } from "./services/luatChuyenKho.js";
-import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters,redrawUrgentTable} from "./datHangKhanTabulator.js?v=mobile_v20";
+import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters,redrawUrgentTable} from "./datHangKhanTabulator.js?v=mobile_v21";
 
 let ctx = null;
 let realtimeChannel = null;
@@ -39,6 +39,13 @@ function effectiveUrgentStatus(row) {
   if(st!=="moi" && st!=="dang_chuyen") return st;
   const time=Date.parse(row.giao_ca_at||"");
   return Number.isFinite(time) && Date.now() - time >= 0 && Date.now() - time < FIVE_MINUTES ? "giao_ca" : "moi";
+}
+// V2.1: ưu tiên yêu cầu chưa xử lý, rồi giao ca, rồi lịch sử.
+function sortUrgentPriority(rows) {
+  const rank = r => {const st=effectiveUrgentStatus(r);return st==='moi'?0:st==='giao_ca'?1:2;};
+  return [...rows].sort((a,b)=>rank(a)-rank(b)
+    || (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)
+    || Number(b.id)-Number(a.id));
 }
 function enrichedRow(r){return {...r,trang_thai_hienthi:effectiveUrgentStatus(r),gio_dat_hienthi:fmtTime(r.created_at),gio_thuc_hien_hienthi:fmtTime(r.thuc_hien_at),gio_giao_ca_hienthi:fmtTime(r.giao_ca_at)};}
 const SIZE_OPTIONS = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
@@ -955,8 +962,8 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
 
   const isAdmin = await isAdminUser();
   if(refreshSeq!==null && refreshSeq!==urgentRefreshSeq)return;
-  const canMove=rows.filter(r=>norm(r.tu_coso).toLowerCase()===coso);
-  const onlyView=rows.filter(r=>norm(r.tu_coso).toLowerCase()!==coso);
+  const canMove=sortUrgentPriority(rows.filter(r=>norm(r.tu_coso).toLowerCase()===coso));
+  const onlyView=sortUrgentPriority(rows.filter(r=>norm(r.tu_coso).toLowerCase()!==coso));
   const canMoveNew=canMove.filter(r=>["moi","dang_chuyen"].includes(norm(r.trang_thai).toLowerCase())).length;
   const onlyViewNew=onlyView.filter(r=>["moi","dang_chuyen"].includes(norm(r.trang_thai).toLowerCase())).length;
 
