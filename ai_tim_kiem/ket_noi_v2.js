@@ -1,5 +1,5 @@
-import {taoTimKiem,locUngVien} from "./tim_san_pham.js?v=smart10";
-import {docDieuKien} from "./dieu_kien_v2.js?v=smart10";
+import {taoTimKiem,locUngVien} from "./tim_san_pham.js?v=smart11";
+import {docDieuKien,docMoTaCoCauTruc} from "./dieu_kien_v2.js?v=smart11";
 let boMayAiV2=null;
 export async function timMoTaAiV2(raw,ctx){
   const {state,$,norm,validBranch,toast,invalidateLookup,thoatAiV2,laMoTaAi,applyPendingConfig,clearSourceForManualFilter,renderGroups,renderSizes,renderModes,clearResults,setLoading,baoAiV2,SIZE_LIST,supabase}=ctx;
@@ -13,16 +13,25 @@ export async function timMoTaAiV2(raw,ctx){
   state.group="";state.mainGroup="";state.size="";state.form="";state.color="";state.referencePrice=0;state.mode="similar";
   $("formSelect").value="";$("colorSelect").value="";$("refPrice").value="";
   renderGroups();renderSizes();renderModes();clearResults("Đang tìm bằng mô tả AI…");
-  ctx.aiDangTao=true;setLoading(true,false);baoAiV2("Đang nạp bộ tìm văn bản V3…");
+  ctx.aiDangTao=true;setLoading(true,false);baoAiV2("Đang phân tích mô tả sản phẩm…");
   try{
     if(!conHieuLuc())return;
-    if(!boMayAiV2)boMayAiV2=(ctx.taoTimKiem||taoTimKiem)(supabase);
-    const n=await boMayAiV2.timBangVanBan(q,{conHieuLuc,baoTienDo:msg=>{if(conHieuLuc())baoAiV2(msg);}});
+    const coCauTruc=docMoTaCoCauTruc(q,state.colors,state.groups);
+    let n;
+    if(coCauTruc){
+      // NULL la yeu cau tim toan bo danh muc trong cac nhom da nhan dien, KHONG phai mang rong.
+      n={candidates:null,nhomAi:coCauTruc.nhomAi,size:coCauTruc.size,loaiKey:'',coCauTruc:true};
+      baoAiV2("Tìm theo dữ liệu V2: đang kiểm tra toàn bộ nhóm hàng…");
+    }else{
+      baoAiV2("Đang nạp bộ tìm văn bản V3…");
+      if(!boMayAiV2)boMayAiV2=(ctx.taoTimKiem||taoTimKiem)(supabase);
+      n=await boMayAiV2.timBangVanBan(q,{conHieuLuc,baoTienDo:msg=>{if(conHieuLuc())baoAiV2(msg);}});
+    }
     if(!conHieuLuc())return;
-    if(!n.candidates.length){clearResults("Không có ứng viên AI cho mô tả này.");baoAiV2("AI không tìm được ứng viên; thử mô tả khác.");return;}
+    if(!n.coCauTruc&&!n.candidates.length){clearResults("Không có ứng viên AI cho mô tả này.");baoAiV2("AI không tìm được ứng viên; thử mô tả khác.");return;}
     // Taxonomy groups are a constraint only when V3 identified a type with a valid mapping.
     const active=new Set(state.groups.map(x=>norm(x.manhom)));
-    const dk=docDieuKien(q,state.colors);
+    const dk=coCauTruc||docDieuKien(q,state.colors);
     const nhomNhanDien=n.nhomAi?.length?n.nhomAi:dk.nhomAi;
     const nhomAi=nhomNhanDien.filter(x=>active.has(norm(x)));
     if(nhomNhanDien.length&&!nhomAi.length){clearResults("Nhóm AI chưa có ánh xạ hợp lệ trong cấu hình V2.");baoAiV2("Kiểm tra cấu hình nhóm hàng trước khi tìm lại.");return;}
@@ -51,7 +60,7 @@ export async function timTrangAiV2(reset=true,ctx){
   if(["cheaper","premium"].includes(state.mode)&&!(state.referencePrice>0)){clearResults("Nhập giá mốc để so sánh.");baoAiV2("AI: nhập giá mốc (giá mác như V2).");return;}
   const version=++ctx.requestVersion,off=reset?0:state.offset;
   if(reset)clearResults("Đang lọc ứng viên theo nghiệp vụ V2…");
-  setLoading(true,reset);baoAiV2("Đang kiểm tra tồn sau kiểm và bộ lọc…");
+  setLoading(true,reset);baoAiV2(n.coCauTruc?"Đang tìm toàn bộ hàng đúng nhóm, màu và size…":"Đang kiểm tra tồn sau kiểm và bộ lọc…");
   try{
     const raw=normalizeFastRows(await locUngVien(supabase,{candidates:n.candidates,cs:state.diadiem,size:state.size,nhom:state.group,nhomAi:allowed,form:state.form,mau:state.color,mode:state.mode,ref:state.referencePrice,offset:off,limit:40,configVersion:ctx.dynamicVersion,denNgay:businessDate()}));
     if(version!==ctx.requestVersion||ctx.aiPhien!==n)return;
@@ -63,10 +72,10 @@ export async function timTrangAiV2(reset=true,ctx){
     state.offset=off+raw.length;state.total=reset?total:(total||state.total);
     if(!raw.length)state.offset=state.total; // stop empty-page retries after live stock changes
     renderProducts({reset,rows});
-    if(reset&&!rows.length)clearResults("Không có ứng viên AI còn hàng theo điều kiện đã chọn.");
-    $("resultCount").textContent=`${state.products.length}/${state.total} · AI`;
+    if(reset&&!rows.length)clearResults(n.coCauTruc?"Không có hàng theo điều kiện đã chọn.":"Không có ứng viên AI còn hàng theo điều kiện đã chọn.");
+    $("resultCount").textContent=`${state.products.length}/${state.total} · ${n.coCauTruc?"V2":"AI"}`;
     $("btnMore").textContent="Tải thêm sản phẩm AI";$("btnMore").style.display=state.offset<state.total?"block":"none";$("btnMore").dataset.aiMore=state.offset<state.total?"1":"0";
-    baoAiV2(`AI V3 · ${state.size?'size '+state.size:'mọi size còn hàng'}${["cheaper","premium"].includes(state.mode)?' · giá mốc theo giá mác V2':''} · kết quả tương đồng, cần xem ảnh xác nhận đặc điểm.`);
+    baoAiV2(`${n.coCauTruc?"V2 · toàn bộ nhóm phù hợp":"AI V3"} · ${state.size?'size '+state.size:'mọi size còn hàng'}${["cheaper","premium"].includes(state.mode)?' · giá mốc theo giá mác V2':''}${n.coCauTruc?' · lọc theo dữ liệu hàng hóa':' · kết quả tương đồng, cần xem ảnh xác nhận đặc điểm'}.`);
   }catch(e){if(version===ctx.requestVersion){console.error(e);if(reset)clearResults("Không tải được ứng viên AI.");baoAiV2("Lỗi lọc AI: "+(e.message||e));toast("Lỗi lọc AI: "+(e.message||e),6000);}}
   finally{if(version===ctx.requestVersion){setLoading(false,reset);}}
 }

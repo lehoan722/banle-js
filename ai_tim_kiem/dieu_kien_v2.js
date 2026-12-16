@@ -20,3 +20,40 @@ export function docDieuKien(raw,colors=[]){
  }
  return {mau:mauHits.length===1?mauHits[0]:'',form:fs.length===1?fs[0]:'',size,gia,nhomAi};
 }
+
+// V1.1: chi bo qua vector khi TOAN BO mo ta duoc giai thich bang dieu kien V2.
+// Cum tu chua biet, phu dinh, hoa tiet, chat lieu... quay ve SigLIP V3.
+const nhomCoBan=[
+ ['ao phong co be','PB'],['ao phong co co','PB'],['ao thun co be','PB'],['ao thun co co','PB'],['ao polo','PB'],['polo','PB'],
+ ['ao phong co tron','PT'],['ao thun co tron','PT'],
+ ['ao phong','PT PB'],['ao thun','PT PB'],['t shirt','PT PB'],
+ ['quan bo','QB'],['quan jean','QB'],['quan jeans','QB'],['quan vai','QV'],['quan tho','QT'],['quan ni','QNI'],['quan ngo','NGO'],
+ ['ao so mi coc tay','SC'],['ao so mi dai tay','SD'],['ao so mi trang','ST'],['ao so mi','SC SD ST'],
+ ['ao phao','KP'],['ao khoac phao','KP'],['ao khoac da','DA'],['ao khoac thuong','K'],
+ ['giay da','GD'],['giay tay','GD'],['giay moi','GM'],['giay thoi trang','GT'],['dep','DE']
+].sort((a,b)=>b[0].length-a[0].length);
+export function docMoTaCoCauTruc(raw,colors=[],groups=[]){
+ let q=chuan(raw).trim().replace(/\s+/g,' ');
+ if(/\bdạ(?=\s|$)/iu.test(String(raw)))return null;
+ // Ao da / ao da (da wool coat) trung khi bo dau; chi chap nhan chu da co dau ro hoac "ao khoac da".
+ if(/^áo da(?:\s|$)/iu.test(String(raw)))q=q.replace(/^ao da(?= |$)/,'ao khoac da');
+ const entry=nhomCoBan.find(([x])=>q===x||q.startsWith(x+' '));if(!entry)return null;
+ let rest=q.slice(entry[0].length).trim();
+ const active=new Set(groups.map(x=>String(x.manhom||'').trim().toUpperCase()));
+ const nhomAi=entry[1].split(' ').filter(x=>active.has(x));if(!nhomAi.length)return null;
+ let mau='',form='',size='',gia=null;
+ const take=pattern=>{const m=rest.match(pattern);if(m)rest=rest.slice(m[0].length).trim();return m};
+ const words=colors.flatMap(x=>{const code=String(x.mamau||'').toUpperCase();return (colorWords[code]||[]).filter(w=>w!=='ke'&&w!=='ke soc').map(w=>[w,code]);}).sort((a,b)=>b[0].length-a[0].length);
+ while(rest){
+  let m;
+  if((m=take(/^(?:size|sz|sai|co)\s*[: -]?\s*(8xl|7xl|6xl|5xl|4xl|3xl|2xl|xl|l|m|s|[0-9]{2})(?= |$)/))){
+   if(size)return null;const a={s:38,m:39,l:40,xl:41,'2xl':42,'3xl':43,'4xl':44,'5xl':45,'6xl':46,'7xl':47,'8xl':48};let n=a[m[1]]||Number(m[1]);if(entry[0].startsWith('quan ')&&n>=28&&n<=37)n+=10;if(n<38||n>48)return null;size=String(n);continue;
+  }
+  if((m=take(/^(?:form|dang) (rong|vua|bo|om)(?= |$)/))){if(form)return null;form={rong:'RONG',vua:'VUA',bo:'BO',om:'BO'}[m[1]];continue;}
+  if((m=take(/^(duoi|toi da|khong qua|tren|tu) (\d+(?:[.,]\d+)?)\s*(k|nghin|ngan|trieu|tr|dong|d)(?= |$)/))){if(gia)return null;const v=Number(m[2].replace(',','.'))*({k:1000,nghin:1000,ngan:1000,trieu:1000000,tr:1000000,dong:1,d:1}[m[3]]);if(!Number.isSafeInteger(v)||v<=0||v>100000000)return null;gia={mode:/^(tren|tu)$/.test(m[1])?'premium':'cheaper',ref:v};continue;}
+  const colorRest=rest.replace(/^mau /,'');const hit=words.find(([w])=>colorRest===w||colorRest.startsWith(w+' '));
+  if(hit){if(mau)return null;mau=hit[1];rest=colorRest.slice(hit[0].length).trim();continue;}
+  return null;
+ }
+ return {nhomAi,mau,form,size,gia};
+}
