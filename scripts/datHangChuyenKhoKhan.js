@@ -10,7 +10,7 @@
 
 import { ganBenTrai, keoPopup, enterVongSize } from "./dat_hang_ncc_stockquick.js?v=415";
 import { calcSuggestionsFromPayload } from "./services/luatChuyenKho.js";
-import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters} from "./datHangKhanTabulator.js?v=20261126_v309";
+import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters,redrawUrgentTable} from "./datHangKhanTabulator.js?v=mobile_v20";
 
 let ctx = null;
 let realtimeChannel = null;
@@ -19,6 +19,8 @@ let audioCtx = null;
 let audioUnlocked = false;
 let repositionTimer = null;
 let panelMode = "collapsed"; // expanded | collapsed; "hidden" chỉ giữ tương thích dữ liệu cũ
+let activeSection = "canmove";
+let sectionIds = {canmove:new Set(),onlyview:new Set()};
 let selectedUrgentRowId = null; // dòng đặt khẩn đang được chọn để mở StockQuick
 let moduleInitialized = false; // chống init trùng khi trang cũ và StockQuick cùng nạp module
 
@@ -111,6 +113,32 @@ function ensureStyles() {
   style.id = "dhkhan-style";
   style.textContent = `
     #dhkhan-panel { font-family:Arial,sans-serif; }
+    #dhkhan-panel{display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain;}
+    #dhkhan-directions{display:grid;grid-template-columns:1fr 1fr;gap:5px;flex:none;}
+    #dhkhan-directions button,#dhkhan-footer button{min-height:44px;font:700 14px Arial;border:1px solid #aaa;border-radius:5px;background:white;color:#17456b;touch-action:manipulation;white-space:normal;padding:4px;}
+    #dhkhan-directions button[aria-pressed=true]{background:#096da8;color:white;}
+    #dhkhan-body{position:relative;flex:1;min-height:0;overflow:hidden;}
+    #dhkhan-panel .dhkhan-section{position:absolute;inset:0;overflow:auto;visibility:hidden;pointer-events:none;}
+    #dhkhan-panel .dhkhan-section.is-active{visibility:visible;pointer-events:auto;}
+    #dhkhan-panel .dhkhan-tbl-wrap{height:100%;margin:0;}
+    #dhkhan-footer{flex:none;padding-bottom:env(safe-area-inset-bottom,0px);}
+    #dhkhan-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+    #dhkhan-footer button:disabled{opacity:.45;}
+    #dhkhan-footer #dhkhan-close{grid-column:-2/-1;background:#a72a2a;color:white;}
+    #dhkhan-footer #dhkhan-create-ccn{background:#096da8;color:white;}
+    #dhkhan-count{font-size:12px;padding:3px 0;}
+    #dhkhan-panel .tabulator-cell.dhkhan-check-cell{padding:0!important;}
+    #dhkhan-panel .dhkhan-check-hit{display:flex;width:100%;height:100%;min-height:44px;align-items:center;justify-content:center;cursor:pointer;}
+    #dhkhan-panel .dhkhan-check-hit input,#dhkhan-panel td input[type=checkbox]{width:32px!important;height:32px!important;margin:0!important;accent-color:#096da8;}
+    #dhkhan-panel .dhkhan-check-hit:has(.dhkhan-delete-check:checked){background:#f9dddd;}
+    #dhkhan-panel .dhkhan-check-hit:has(.dhkhan-move:checked){background:#dceeff;}
+    #dhkhan-panel .dhkhan-delete-check{accent-color:#c83232!important;}
+    #dhkhan-panel .dhkhan-status-select{height:40px;font-size:16px!important;}
+    #dhkhan-panel .tabulator .tabulator-header-filter input{min-height:34px;font-size:16px;}
+    #dhkhan-panel .dhkhan-section table thead{position:sticky;top:0;z-index:2;background:#eaf1f8;}
+    #dhkhan-panel .dhkhan-section table td{height:46px;}
+    @media(max-width:800px){#dhkhan-actions{grid-template-columns:repeat(3,minmax(0,1fr));}#dhkhan-panel{border-radius:0!important;} }
+
     #dhkhan-panel .tabulator {font-size:12px;background:#fff;}
     #dhkhan-panel .tabulator .tabulator-header-filter input,#dhkhan-panel .tabulator .tabulator-header-filter select{width:100%;font-size:12px;padding:3px;box-sizing:border-box;}
     #dhkhan-panel .tabulator-row.tabulator-selected {outline:2px solid #d59500;}
@@ -284,9 +312,10 @@ function openStockQuick(masp) {
 
 async function fetchOrders() {
   if (!ctx?.supabase) return [];
-  const { data, error } = await ctx.supabase.from(TABLE).select("*").order("created_at",{ascending:false}).limit(HISTORY_LIMIT);
-  if(error){ console.error("[Đặt hàng khẩn] Lỗi tải dữ liệu:",error); return []; }
-  return (data||[]).sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime());
+  const results=await Promise.all(["cs1","cs2"].map(coso=>ctx.supabase.from(TABLE).select("*").eq("tu_coso",coso).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(HISTORY_LIMIT)));
+  const failed=results.find(r=>r.error);
+  if(failed){console.error("[Đặt hàng khẩn] Lỗi tải dữ liệu:",failed.error);return null;}
+  return results.flatMap(r=>r.data||[]).sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime());
 }
 
 async function checkDuplicates(items) {
@@ -395,18 +424,17 @@ function renderRows(rows,canMoveSection,isAdmin) {
     const statusDisabled = canExecute ? "" : "disabled title=\"Chỉ cơ sở thực hiện chuyển hàng mới được đổi trạng thái\"";
     const selectedClass = Number(r.id) === Number(selectedUrgentRowId) ? " dhkhan-selected-row" : "";
     return `<tr class="${selectedClass.trim()}" data-id="${Number(r.id)}" data-status="${esc(st)}">
-      <td style="text-align:center;"><input type="checkbox" class="dhkhan-delete-check" data-id="${Number(r.id)}" ${isAdmin?"":"disabled"} title="${isAdmin?"Chọn để admin xóa đặt hàng":"Chỉ admin được xóa"}"></td>
-      <td style="text-align:center;"><input type="checkbox" class="dhkhan-move" data-id="${Number(r.id)}" ${canSelectForFutureCcn?"":"disabled"} title="Chọn dòng để tạo hóa đơn CCN"></td>
+      <td style="text-align:center;"><input type="checkbox" class="dhkhan-delete-check" data-id="${Number(r.id)}" ${isAdmin?"":"disabled"} ${selectedDeleteIds.has(Number(r.id))?"checked":""} title="${isAdmin?"Chọn để admin xóa đặt hàng":"Chỉ admin được xóa"}"></td>
+      <td style="text-align:center;"><input type="checkbox" class="dhkhan-move" data-id="${Number(r.id)}" ${canSelectForFutureCcn?"":"disabled"} ${selectedMoveIds.has(Number(r.id))?"checked":""} title="Chọn dòng để tạo hóa đơn CCN"></td>
       <td class="dhkhan-masp-cell" data-id="${Number(r.id)}" data-masp="${esc(r.masp)}" title="Bấm vào ô này để mở StockQuick"><span class="dhkhan-masp-link">${esc(r.masp)}</span></td>
-      <td style="text-align:center;">${Number(r.soluong||1)}</td>
+      <td><select class="dhkhan-status-select" data-id="${Number(r.id)}" ${statusDisabled}>${statusOptions(st)}</select></td>
       <td style="text-align:center;">${esc(r.size)}</td>
-      <td style="font-weight:700;">${esc(r.huong_chuyen)}</td>
+      <td style="text-align:center;">${Number(r.soluong||1)}</td>
       <td>${esc(r.manv_dat||"")}</td>
       <td>${esc(fmtTime(r.created_at))}</td>
       <td>${esc(r.manv_thuc_hien||"")}</td>
       <td>${esc(fmtTime(r.thuc_hien_at))}</td>
       <td style="max-width:min(430px,42vw);white-space:normal;"><div class="dhkhan-note-history" title="Nhật ký trạng thái tự động, không sửa tay">${esc(r.ghichu_dat||"")}</div></td>
-      <td><select class="dhkhan-status-select" data-id="${Number(r.id)}" ${statusDisabled}>${statusOptions(st)}</select></td>
     </tr>`;
   }).join("");
 }
@@ -525,6 +553,8 @@ function ensureDhkhanFab() {
       e.stopPropagation();
       if (Date.now() < Number(fab.dataset.suppressClickUntil || 0)) return;
       panelMode = panelMode === "expanded" ? "collapsed" : "expanded";
+      if(panelMode==="expanded")activeSection="canmove";
+      const box=document.getElementById("dhkhan-panel");if(box&&panelMode==="expanded")showSection(box,activeSection);
       applyPanelMode();
     });
   } else {
@@ -545,20 +575,21 @@ function positionPanel() {
     return;
   }
 
-  box.style.display="block";
+  box.style.display="flex";
   box.style.left=mobile?"0":"6px";
   box.style.right="auto";
-  box.style.top="auto";
-  box.style.bottom=mobile?"0":"6px";
+  box.style.top=mobile?`${window.visualViewport?.offsetTop||0}px`:"auto";
+  box.style.bottom=mobile?"auto":"6px";
   box.style.width=mobile?"100vw":"calc(100vw - 20px)";
   box.style.minWidth="0";
-  box.style.maxWidth=mobile?"100vw":"calc(100vw - 20px)";
-  box.style.height=mobile?`${Math.max(320,vh-78)}px`:`${Math.max(420,vh-92)}px`;
+  box.style.maxWidth=box.style.width;
+  box.style.height=mobile?`${vh}px`:`${Math.max(320,vh-92)}px`;
   box.style.maxHeight=box.style.height;
-  box.style.padding="6px";
-  box.style.overflow="auto";
+  box.style.padding="4px";
+  box.style.overflow="hidden";
   box.style.borderRadius="7px";
   box.style.zIndex="9800";
+
 }
 
 function schedulePosition(){
@@ -573,39 +604,35 @@ function applyPanelMode(){
   if(panelMode==="hidden") panelMode="collapsed";
 
   const fab = ensureDhkhanFab();
-  fab.style.display = "flex";
+  fab.style.display = panelMode==="expanded"?"none":"flex";
 
-  const body=box.querySelector("#dhkhan-body");
-  const title=box.querySelector("#dhkhan-header-title");
-  const actions=box.querySelector("#dhkhan-header-actions");
-  const header=box.querySelector("#dhkhan-header");
-
-  box.classList.toggle("dhkhan-collapsed", panelMode === "collapsed");
-
-  if(panelMode==="collapsed"){
-    if(body) body.style.display="none";
-  }else{
-    if(body) body.style.display="block";
-    if(title) title.innerHTML=box.dataset.fullTitleHtml||"🚨 ĐẶT HÀNG KHẨN CẤP";
-    if(actions) actions.style.display="flex";
-    if(header){
-      header.style.position="sticky";
-      header.style.height="auto";
-      header.style.minHeight="26px";
-      header.style.padding="0";
-      header.style.justifyContent="space-between";
-      header.style.alignItems="center";
-      header.style.flexDirection="row";
-      header.style.gap="8px";
-      header.style.cursor="pointer";
-      header.style.background="#ffe5df";
-      header.style.whiteSpace="normal";
-      header.style.borderRadius="0";
-      header.title="Bấm dòng tiêu đề hoặc nút CK KHẨN để thu gọn";
-    }
-  }
-
+  box.classList.toggle("dhkhan-collapsed",panelMode==="collapsed");
   positionPanel();
+  if(panelMode==="expanded") requestAnimationFrame(()=>redrawUrgentTable(activeSection));
+}
+
+function selectedInSection(set,section=activeSection){return [...set].filter(id=>sectionIds[section].has(id));}
+function updateSelectionCount(box){
+  const el=box.querySelector('#dhkhan-count');
+  if(el) el.textContent=`Chọn chuyển: ${selectedInSection(selectedMoveIds).length} · Chọn xóa: ${selectedInSection(selectedDeleteIds).length}`;
+}
+function showSection(box,section){
+  activeSection=section;
+  box.querySelectorAll('[data-dhkhan-section]').forEach(el=>{
+    const active=el.dataset.dhkhanSection===section;
+    el.classList.toggle('is-active',active);el.inert=!active;el.setAttribute('aria-hidden',String(!active));
+  });
+  box.querySelectorAll('[data-dhkhan-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.dhkhanTab===section)));
+  for(const id of ['dhkhan-handoff-selected','dhkhan-create-ccn']){const btn=box.querySelector('#'+id);if(btn)btn.disabled=section!=='canmove'||(id==='dhkhan-handoff-selected'&&handoffAllBusy);}
+  updateSelectionCount(box);
+  requestAnimationFrame(()=>redrawUrgentTable(section));
+}
+function updateDirectionLabels(box,coso,canMoveNew,onlyViewNew){
+  for(const section of ['canmove','onlyview']){
+    const outgoing=section==='canmove'; const dir=(coso==='cs1')===outgoing?'1 → 2':'2 → 1';
+    const btn=box.querySelector(`[data-dhkhan-tab="${section}"]`);
+    if(btn)btn.textContent=`${dir} (${outgoing?canMoveNew:onlyViewNew})`;
+  }
 }
 
 async function handoffUrgentOrder(row,section,{skipConfirm=false,suppressRefresh=false}={}) {
@@ -676,6 +703,7 @@ async function updateStatus(id,nextStatus,selectEl,sectionOverride="") {
 // Giữ nguyên trang_thai='moi'; giao_ca_at là hiệu lực 5 phút dùng chung với Chấm công V3.
 let handoffAllBusy = false;
 async function handoffAllUrgentOrders(box) {
+  if(activeSection!=="canmove")return;
   if (handoffAllBusy) return;
   const coso = getCurrentCoso();
   const manv = getManv();
@@ -746,13 +774,14 @@ async function handoffAllUrgentOrders(box) {
   } finally {
     handoffAllBusy = false;
     const current = document.getElementById('dhkhan-handoff-selected');
-    if (current) {current.disabled = false;current.textContent = 'Giao ca';}
+    if (current) {current.disabled = activeSection!=="canmove";current.textContent = 'Giao ca';}
   }
 }
 
 async function deleteSelectedOrders(box) {
+  const section=activeSection;
   if (!(await isAdminUser())) return alert("⛔ Chỉ admin được xóa đặt hàng khẩn cấp.");
-  const ids=tabulatorAvailable?[...selectedDeleteIds]:[...box.querySelectorAll(".dhkhan-delete-check:checked")].map(x=>Number(x.dataset.id)).filter(Boolean);
+  const ids=selectedInSection(selectedDeleteIds,section);
   if(!ids.length) return alert("Bạn chưa chọn dòng nào để xóa.");
   if(!confirm(`Bạn chắc chắn muốn xóa vĩnh viễn ${ids.length} dòng đặt hàng khẩn cấp?`)) return;
   suppressRealtimeUntil=Date.now()+900;
@@ -763,12 +792,11 @@ async function deleteSelectedOrders(box) {
 }
 
 async function createUrgentCcnFromChecked(box) {
+  if(activeSection!=="canmove")return;
   const coso = getCurrentCoso();
   if (!coso) return alert("Không xác định được cơ sở hiện tại.");
 
-  const ids = tabulatorAvailable?[...selectedMoveIds]:[...box.querySelectorAll('tbody[data-section="canmove"] .dhkhan-move:checked')]
-    .map(x => Number(x.dataset.id))
-    .filter(Boolean);
+  const ids = selectedInSection(selectedMoveIds,"canmove");
 
   if (!ids.length) {
     alert("Bạn chưa tick dòng nào để tạo hóa đơn CCN.");
@@ -888,6 +916,12 @@ function bindPanelEvents(box) {
   box.querySelector("#dhkhan-create-ccn")?.addEventListener("click",()=>createUrgentCcnFromChecked(box));
   box.querySelector("#dhkhan-handoff-selected")?.addEventListener("click",()=>handoffAllUrgentOrders(box));
 
+  box.querySelectorAll('[data-dhkhan-tab]').forEach(btn=>btn.addEventListener('click',()=>showSection(box,btn.dataset.dhkhanTab)));
+  box.querySelector('#dhkhan-refresh')?.addEventListener('click',()=>refreshPanel({forceOpen:true}));
+  box.querySelectorAll('tbody input[type=checkbox]').forEach(ch=>{
+    ch.addEventListener('change',()=>{const set=ch.classList.contains('dhkhan-delete-check')?selectedDeleteIds:selectedMoveIds;const id=Number(ch.dataset.id);ch.checked?set.add(id):set.delete(id);updateSelectionCount(box);});
+    ch.closest('td')?.addEventListener('click',e=>{if(e.target!==ch&&!ch.disabled)ch.click();});
+  });
   box.querySelectorAll(".dhkhan-status-select").forEach(sel=>{
     sel.addEventListener("change",async()=>{ await updateStatus(Number(sel.dataset.id),norm(sel.value).toLowerCase(),sel); });
   });
@@ -926,16 +960,19 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
   const canMoveNew=canMove.filter(r=>["moi","dang_chuyen"].includes(norm(r.trang_thai).toLowerCase())).length;
   const onlyViewNew=onlyView.filter(r=>["moi","dang_chuyen"].includes(norm(r.trang_thai).toLowerCase())).length;
 
+  sectionIds={canmove:new Set(canMove.map(r=>Number(r.id))),onlyview:new Set(onlyView.map(r=>Number(r.id)))};
+  const eligibleMove=new Set(canMove.filter(r=>effectiveUrgentStatus(r)==='moi').map(r=>Number(r.id)));
+  for(const id of selectedMoveIds)if(!eligibleMove.has(id))selectedMoveIds.delete(id);
+  for(const id of selectedDeleteIds)if(!isAdmin||(!sectionIds.canmove.has(id)&&!sectionIds.onlyview.has(id)))selectedDeleteIds.delete(id);
   // Realtime / đổi trạng thái: GIỮ NGUYÊN panel và hai bảng đang thao tác.
   // Không tháo bảng ra khỏi DOM vì sẽ làm điện thoại nhảy lên đầu,
   // mất dropdown đang mở và mất các ô lọc.
   const existingPanel=document.getElementById('dhkhan-panel');
-  if(existingPanel && tabulatorAvailable && hasUrgentTables()) {
+  if(existingPanel && existingPanel.dataset.coso===coso && existingPanel.dataset.admin===String(isAdmin) && tabulatorAvailable && hasUrgentTables()) {
     const ok=await updateUrgentTables(canMove.map(enrichedRow),onlyView.map(enrichedRow));
     if(ok) {
-      existingPanel.dataset.fullTitleHtml=`🚨 ĐẶT HÀNG KHẨN CẤP | Cần chuyển: ${canMoveNew} | Theo dõi: ${onlyViewNew}`;
-      const title=existingPanel.querySelector('#dhkhan-header-title');
-      if(title) title.textContent=existingPanel.dataset.fullTitleHtml;
+      updateDirectionLabels(existingPanel,coso,canMoveNew,onlyViewNew);
+      updateSelectionCount(existingPanel);
       // Không nháy popup khi đồng bộ Realtime: tránh phân tâm trên điện thoại.
       if(forceOpen && panelMode!=='expanded'){panelMode='expanded';applyPanelMode();}
       return;
@@ -947,58 +984,50 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
 
   const box=document.createElement("div");
   box.id="dhkhan-panel";
+  if(existingPanel && existingPanel.dataset.coso!==coso)activeSection="canmove";
+  box.dataset.coso=coso;box.dataset.admin=String(isAdmin);
   box.style.cssText=`position:fixed;background:#ffe5df;border:2px solid #d00000;border-radius:7px;box-shadow:0 3px 14px rgba(0,0,0,.3);overflow:auto;padding:6px;box-sizing:border-box;`;
 
-  const fullTitleHtml = `🚨 ĐẶT HÀNG KHẨN CẤP | Cần chuyển: ${canMoveNew} | Theo dõi: ${onlyViewNew}`;
-  box.dataset.fullTitleHtml = fullTitleHtml;
-
+  const tableHtml=(section,items,canExecute)=>`<div class="dhkhan-section" data-dhkhan-section="${section}">${tabulatorAvailable?`<div id="dhkhan-grid-${section}" class="dhkhan-tbl-wrap"></div>`:`<table style="width:100%;border-collapse:collapse;background:white;"><thead><tr><th>Xóa</th><th>CK</th><th>Mã SP</th><th>Trạng thái</th><th>Size</th><th>SL</th><th>NV đặt</th><th>Giờ đặt</th><th>NV thực hiện</th><th>Giờ thực hiện</th><th>Nhật ký trạng thái</th></tr></thead><tbody data-section="${section}">${renderRows(items,canExecute,isAdmin)}</tbody></table>`}</div>`;
   box.innerHTML=`
-    <div id="dhkhan-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:5;background:#ffe5df;min-height:26px;font-weight:900;color:#9b0000;">
-      <span id="dhkhan-header-title">${fullTitleHtml}</span>
-      <div id="dhkhan-header-actions" style="display:flex;gap:5px;align-items:center;">
-        <button id="dhkhan-create" style="font-weight:800;color:#9b0000;">+ Đặt khẩn</button>
-        ${isAdmin ? `<button id="dhkhan-delete" style="font-weight:800;color:#9b0000;">Xóa đặt hàng</button>` : ""}
-        <button id="dhkhan-handoff-selected" style="font-weight:800;color:#865500;" title="Giao ca tất cả dòng Mới của cơ sở xuất, không cần tích chọn">Giao ca</button>
-        <button id="dhkhan-create-ccn" style="font-weight:800;color:#0b57d0;">Tạo hóa đơn CCN</button>
-        <button id="dhkhan-toggle" title="Thu gọn" style="border:0;background:transparent;font-size:18px;font-weight:900;">▼</button>
-        <button id="dhkhan-close" title="Thu gọn" style="border:0;background:transparent;font-size:20px;font-weight:900;color:#9b0000;">×</button>
-      </div>
+    <div id="dhkhan-directions">
+      <button type="button" data-dhkhan-tab="${coso==='cs1'?'canmove':'onlyview'}"></button>
+      <button type="button" data-dhkhan-tab="${coso==='cs1'?'onlyview':'canmove'}"></button>
     </div>
-    <div id="dhkhan-body" style="display:${panelMode==="collapsed"?"none":"block"};">
-      <div style="font-size:12px;color:#7a3630;margin:4px 0 5px;">Hiển thị ${rows.length} dòng mới nhất (tối đa ${HISTORY_LIMIT}), sắp xếp theo thời gian tạo mới nhất.</div>
-      ${tabulatorAvailable?`<div style="display:flex;justify-content:flex-end;gap:8px;margin:4px 0"><button id="dhkhan-copy">Copy dòng đang lọc</button><button id="dhkhan-reset-filter">Xóa bộ lọc</button></div><div id="dhkhan-grid-canmove" class="dhkhan-tbl-wrap"></div><div style="font-weight:800;margin:8px 0 4px;color:#555;">Theo dõi / yêu cầu từ cơ sở này</div><div id="dhkhan-grid-onlyview" class="dhkhan-tbl-wrap"></div>`:`
-      <table style="width:100%;border-collapse:collapse;background:#fff;">
-        <thead><tr style="background:#f7b3a9;"><th>Xóa</th><th>Chuyển</th><th>Mã SP</th><th>SL</th><th>Size</th><th>Hướng</th><th>NV đặt</th><th>Giờ đặt</th><th>NV thực hiện</th><th>Giờ thực hiện</th><th>Nhật ký trạng thái</th><th>Trạng thái</th></tr></thead>
-        <tbody data-section="canmove">${renderRows(canMove,true,isAdmin)}</tbody>
-      </table>
-      <div style="font-weight:800;margin:8px 0 4px;color:#555;">Theo dõi / yêu cầu từ cơ sở này</div>
-      <table style="width:100%;border-collapse:collapse;background:#fafafa;">
-        <thead><tr style="background:#ddd;"><th>Xóa</th><th>Chuyển</th><th>Mã SP</th><th>SL</th><th>Size</th><th>Hướng</th><th>NV đặt</th><th>Giờ đặt</th><th>NV thực hiện</th><th>Giờ thực hiện</th><th>Nhật ký trạng thái</th><th>Trạng thái</th></tr></thead>
-        <tbody data-section="onlyview">${renderRows(onlyView,false,isAdmin)}</tbody>
-      </table>`}
-    </div>`;
-
+    <div id="dhkhan-body">${tableHtml('canmove',canMove,true)}${tableHtml('onlyview',onlyView,false)}</div>
+    <div id="dhkhan-footer"><div id="dhkhan-count"></div><div id="dhkhan-actions">
+      <button id="dhkhan-create">+ Đặt khẩn</button>
+      ${isAdmin?'<button id="dhkhan-delete">Xóa đặt hàng</button>':''}
+      <button id="dhkhan-handoff-selected" title="Giao ca tất cả dòng Mới của cơ sở xuất">Giao ca</button>
+      <button id="dhkhan-create-ccn">Tạo HĐ CCN</button>
+      <button id="dhkhan-refresh">Làm mới</button>
+      ${tabulatorAvailable?'<button id="dhkhan-copy">Copy lọc</button><button id="dhkhan-reset-filter">Xóa bộ lọc</button>':''}
+      <button id="dhkhan-close">Đóng ×</button>
+    </div></div>`;
+  updateDirectionLabels(box,coso,canMoveNew,onlyViewNew);
   document.body.appendChild(box);
+  positionPanel();
   bindPanelEvents(box);
   if(tabulatorAvailable){
     const callbacks={isAdmin,currentCoso:coso,statusOptions,statusText,effectiveStatus:effectiveUrgentStatus,fmtTime,
       deleteIds:selectedDeleteIds,moveIds:selectedMoveIds,
-      onChecked:(type,id,checked)=>{const set=type==='delete'?selectedDeleteIds:selectedMoveIds;checked?set.add(id):set.delete(id);},
+      onChecked:(type,id,checked)=>{const set=type==='delete'?selectedDeleteIds:selectedMoveIds;checked?set.add(id):set.delete(id);updateSelectionCount(box);},
       onStatus:(row,status,select,section)=>updateStatus(row.id,status,select,section),
       onProduct:row=>{selectedUrgentRowId=Number(row.id);openStockQuick(row.masp);}
     };
     createUrgentTable(box.querySelector('#dhkhan-grid-canmove'),canMove.map(enrichedRow),'canmove',callbacks);
     createUrgentTable(box.querySelector('#dhkhan-grid-onlyview'),onlyView.map(enrichedRow),'onlyview',callbacks);
-    box.querySelector('#dhkhan-copy')?.addEventListener('click',()=>copyUrgentVisible('canmove'));
+    box.querySelector('#dhkhan-copy')?.addEventListener('click',()=>copyUrgentVisible(activeSection));
     box.querySelector('#dhkhan-reset-filter')?.addEventListener('click',()=>clearUrgentFilters());
   }
+  showSection(box,activeSection);
   applyPanelMode();
 
 }
 async function refreshPanel(options={}) {
   const refreshSeq=++urgentRefreshSeq;
   const rows=await fetchOrders();
-  if(refreshSeq!==urgentRefreshSeq)return;
+  if(refreshSeq!==urgentRefreshSeq || rows===null)return;
   await renderPanel(rows,{...options,refreshSeq});
 }
 

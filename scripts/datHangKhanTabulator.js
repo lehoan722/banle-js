@@ -35,37 +35,40 @@ export function createUrgentTable(element,rows,section,{isAdmin,currentCoso,stat
   const canMove=section==='canmove';
   const inputFilter={headerFilter:'input',headerFilterPlaceholder:'Tìm...',headerFilterFunc:'like'};
   const textColumn=(title,field,width=105,extra={})=>({title,field,width,headerSort:true,...inputFilter,...extra});
-  const checkboxCol=(title,type,ids)=>({title,field:`${type}_ui`,width:34,minWidth:32,hozAlign:'center',headerSort:false,
+  const checkboxCol=(title,type,ids)=>({title,field:`${type}_ui`,width:46,minWidth:44,cssClass:"dhkhan-check-cell",hozAlign:'center',headerSort:false,
     formatter:cell=>{ const r=cell.getRow().getData();const ch=document.createElement('input');ch.type='checkbox';
       ch.className=type==='delete'?'dhkhan-delete-check':'dhkhan-move';ch.dataset.id=r.id;ch.checked=ids.has(Number(r.id));
       ch.disabled=type==='delete'?!isAdmin:!(canMove&&effectiveStatus(r)==='moi');
       ch.addEventListener('click',e=>e.stopPropagation());
-      ch.addEventListener('change',()=>onChecked(type,Number(r.id),ch.checked));return ch;
+      ch.setAttribute('aria-label',title+' '+r.masp);
+      const label=document.createElement('label');label.className='dhkhan-check-hit';label.appendChild(ch);
+      ch.addEventListener('change',()=>onChecked(type,Number(r.id),ch.checked));return label;
     }});
   const columns=[
-    checkboxCol('Xóa','delete',deleteIds),checkboxCol('Chuyển','move',moveIds),
+    checkboxCol('Xóa','delete',deleteIds),checkboxCol('CK','move',moveIds),
     textColumn('Mã sản phẩm','masp',180,{formatter:cell=>`<span style="color:#9b1c1c;font-weight:800;text-decoration:underline;cursor:pointer">${escapeHtml(cell.getValue())}</span>`,cellClick:(e,cell)=>onProduct(cell.getRow().getData())}),
+    {title:'Trạng thái',field:'trang_thai_hienthi',width:150,minWidth:142,
+      headerFilter:'list',headerFilterParams:{values:{'':'Tất cả','moi':'Mới','giao_ca':'Giao ca','da_chuyen':'Đã chuyển','khong_thay':'Không thấy','het':'Hết'},clearable:true},
+      formatter:cell=>{const r=cell.getRow().getData();const select=document.createElement('select');select.className='dhkhan-status-select';select.dataset.id=r.id;
+        select.style.cssText='width:100%;min-width:0;font-size:16px;box-sizing:border-box;';select.disabled=!canMove;
+        const real=effectiveStatus(r);select.innerHTML=statusOptions(real);
+        select.addEventListener('click',e=>e.stopPropagation());
+        select.addEventListener('change',()=>onStatus(r,select.value,select,section));return select;
+      }},
+    textColumn('Size','size',58),
     {title:'SL',field:'soluong',width:52,hozAlign:'center',headerFilter:'input'},
-    textColumn('Size','size',58),textColumn('Hướng','huong_chuyen',64),
     textColumn('NV đặt','manv_dat',88),
     textColumn('Giờ đặt','gio_dat_hienthi',95),
     textColumn('NV thực hiện','manv_thuc_hien',104),
     textColumn('Giờ thực hiện','gio_thuc_hien_hienthi',95),
     {title:'Nhật ký trạng thái',field:'ghichu_dat',minWidth:160,widthGrow:3,maxWidth:460,headerFilter:'input',headerFilterPlaceholder:'Tìm...',formatter:cell=>`<div title="Nhật ký trạng thái tự động (chỉ đọc)" style="white-space:normal;overflow-wrap:anywhere;word-break:break-word;line-height:1.4;max-width:100%;padding:2px 0">${escapeHtml(cell.getValue()||'')}</div>`,variableHeight:true,editor:false},
-    {title:'Trạng thái',field:'trang_thai_hienthi',width:150,minWidth:142,
-      headerFilter:'list',headerFilterParams:{values:{'':'Tất cả','moi':'Mới','giao_ca':'Giao ca','da_chuyen':'Đã chuyển','khong_thay':'Không thấy','het':'Hết'},clearable:true},
-      formatter:cell=>{const r=cell.getRow().getData();const select=document.createElement('select');select.className='dhkhan-status-select';select.dataset.id=r.id;
-        select.style.cssText='width:100%;min-width:0;font-size:12px;box-sizing:border-box;';select.disabled=!canMove;
-        const real=effectiveStatus(r);select.innerHTML=statusOptions(real);
-        select.addEventListener('click',e=>e.stopPropagation());
-        select.addEventListener('change',()=>onStatus(r,select.value,select,section));return select;
-      }}
+
   ];
   const table=new window.Tabulator(element,{
-    index:'id',data:rows,layout:'fitColumns',height:'min(62vh,650px)',
+    index:'id',data:rows,layout:'fitDataStretch',height:'100%',
     headerFilterLiveFilterDelay:250,
-    columns,placeholder:'Không có dữ liệu',pagination:true,paginationSize:50,
-    movableColumns:true,resizableColumns:true,
+    columns,placeholder:'Không có dữ liệu',pagination:false,
+    movableColumns:false,resizableColumns:true,
     selectableRows:false,selectableRange:true,clipboard:"copy",clipboardCopyRowRange:'active',
     rowFormatter:row=>{let st=row.getData().trang_thai_hienthi;
       let bg=st==='giao_ca'?'#fff1bf':st==='da_chuyen'?'#e8f7ec':st==='khong_thay'?'#fff3e0':st==='het'?'#eee':st==='huy'?'#eee7ff':'#fff';
@@ -106,7 +109,7 @@ export async function updateUrgentTables(canMove,onlyView) {
     const active=document.activeElement;
     const activeFilter=active?.closest?.('.tabulator-header-filter');
     const activeField=activeFilter?.closest?.('.tabulator-col')?.getAttribute('tabulator-field')||null;
-    const caret=active?.selectionStart;
+    let caret=null;try{caret=active?.selectionStart;}catch(_){}
     try {
       if(sameIds) await table.updateData(incoming);
       else await table.replaceData(incoming);
@@ -134,3 +137,5 @@ export function clearUrgentFilters() {
     } catch(e) {console.warn('[DHKhan] Xóa bộ lọc lỗi:',e);}
   }
 }
+
+export function redrawUrgentTable(section){ const t=instances.get(section); if(t) { try{t.redraw();}catch(e){console.warn(e);} } }
