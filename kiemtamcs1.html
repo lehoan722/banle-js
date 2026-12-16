@@ -1,11 +1,13 @@
 <!DOCTYPE html>
+<!-- HOAN TUYET NHAP HANG V5 - ONE MASP ONE ROW -->
+<!-- HOAN TUYET NHAPTAM CS1 V3 - ISOLATED LEGACY MODEL -->
 
 <html lang="vi">
 
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <title>kiemtamcs1</title>
+    <title>KIEMtamCS1</title>
     <!-- Backup: các thư viện ngoài -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
@@ -364,6 +366,31 @@
     <!-- (ADD #2) Link CSS ghi đè cho mobile: đặt CUỐI <head> để nó override -->
     <link rel="stylesheet" href="banlemobilecs1.css">
 
+
+    <style id="employee-price-privacy-style">
+        /* Chỉ áp dụng riêng cho trang nhập tạm khi người đăng nhập là nhân viên.
+           Dữ liệu và logic lưu hóa đơn vẫn giữ nguyên, chỉ ẩn trên giao diện. */
+        body.employee-price-hidden #gia,
+        body.employee-price-hidden #khuyenmai,
+        body.employee-price-hidden #thanhtien,
+        body.employee-price-hidden .employee-sensitive-total,
+        body.employee-price-hidden #xemin,
+        body.employee-price-hidden #btnCopy,
+        body.employee-price-hidden #xuatexcel {
+            display: none !important;
+        }
+
+        /* Bảng kết quả: ẩn Đơn giá, Khuyến mại và Thành tiền. */
+        body.employee-price-hidden #bangketqua th:nth-child(6),
+        body.employee-price-hidden #bangketqua td:nth-child(6),
+        body.employee-price-hidden #bangketqua th:nth-child(7),
+        body.employee-price-hidden #bangketqua td:nth-child(7),
+        body.employee-price-hidden #bangketqua th:nth-child(8),
+        body.employee-price-hidden #bangketqua td:nth-child(8) {
+            display: none !important;
+        }
+    </style>
+
 </head>
 
 <body class="popupnhanh">
@@ -574,17 +601,17 @@
                     </div>
                 </div>
 
-                <div class="btn-big red" style="font-size: 20px; padding: 6px 10px;">
+                <div class="btn-big red employee-sensitive-total" style="font-size: 20px; padding: 6px 10px;">
                     Tổng phải trả
                     <input id="phaithanhtoan"
                         style="float:right; width:110px; text-align:right; font-size:20px; font-weight:bold; background:none; border:none; color:white; padding:0; margin:0;" />
                 </div>
-                <div class="btn-big gray" style="font-size: 20px; padding: 6px 10px;">
+                <div class="btn-big gray employee-sensitive-total" style="font-size: 20px; padding: 6px 10px;">
                     Khách thanh toán
                     <input id="khachtra"
                         style="float:right; width:110px; text-align:right; font-size:20px; font-weight:bold; background:none; border:none; color:#222; padding:0; margin:0;" />
                 </div>
-                <div class="btn-big gray" style="font-size: 20px; padding: 6px 10px;">
+                <div class="btn-big gray employee-sensitive-total" style="font-size: 20px; padding: 6px 10px;">
                     Còn lại
                     <input id="conlai"
                         style="float:right; width:110px; text-align:right; font-size:20px; font-weight:bold; background:none; border:none; color:#222; padding:0; margin:0;"
@@ -602,6 +629,7 @@
         <div class="footer-buttons">
             <button id="them">Thêm mới</button>
             <button id="btn-luu">💾 Lưu</button>
+            
 
             <button id="sua" class="btn edit" type="button">SỬA</button>
 
@@ -609,7 +637,7 @@
             <button id="tieptuc">Tiếp tục</button>
             <button id="xemin">Xem in</button>
             <button id="btnCopy">Copy</button>
-            <button id="xuatexcel">Xuất Excel</button>
+            <button id="xuatexcel">Xuất Excel</button>           
             <button id="btn-logout">THOAT PM</button>
             <div style="margin-bottom:6px;">
                 <button id="btnChuyenngang" class="btnChuyen">🔁 ngang</button>
@@ -620,7 +648,7 @@
 
             <!-- Popup tìm khách hàng
              
-             <button id="xuatexcel">Xuất Excel</button>
+             
              <button id="timkiem">Tìm kiếm</button>
              <button id="luu">Lưu</button>
             <button onclick="luuHoaDonQuaAPI()">Lưu API</button>
@@ -669,9 +697,33 @@
     <script type="module">
         import { khoiTaoDangNhapDungChung } from "./scripts/authModule.js";
 
+        // Phân quyền hiển thị giá chỉ trong riêng trang nhaptamcs1.html.
+        // Không thay đổi hoadon.js, main.js hoặc dữ liệu dùng để lưu hóa đơn.
+        function laTaiKhoanAdmin(nhanvien) {
+            const nv = nhanvien || {};
+            const trueValues = [true, 1, "1", "true", "yes", "admin", "quantri", "quản trị"];
+            const candidates = [
+                nv.is_admin, nv.isAdmin, nv.admin, nv.la_admin,
+                nv.role, nv.vai_tro, nv.vaitro, nv.quyen, nv.loai_tai_khoan
+            ];
+
+            return candidates.some(value => {
+                if (value === true || value === 1) return true;
+                const normalized = String(value ?? "").trim().toLowerCase();
+                return trueValues.some(v => String(v).toLowerCase() === normalized);
+            }) || String(nv.manv || "").trim().toLowerCase() === "admin";
+        }
+
+        function apDungAnGiaChoNhanVien(nhanvien) {
+            const isAdmin = laTaiKhoanAdmin(nhanvien);
+            document.body.classList.toggle("employee-price-hidden", !isAdmin);
+            // Chỉ lưu cờ để tiện kiểm tra giao diện; không can thiệp dữ liệu hóa đơn.
+            localStorage.setItem("is_admin", isAdmin ? "true" : "false");
+        }
+
         // Khởi tạo đăng nhập cho trang bán lẻ MT CS1
         khoiTaoDangNhapDungChung({
-            macDinhDiaDiem: "cs1",          // cố định cơ sở 1
+            macDinhDiaDiem: "CS1",          // cố định cơ sở 1
             tuDongKhoaCoSo: true,
             loginApiPath: "/api/login-cs1", // API backend mới
 
@@ -694,6 +746,9 @@
                 // 2. Cho các script khác trên trang dùng
                 window.diadiem = diadiem;
                 window.dangLuu = false;
+
+                // Chỉ ẩn thông tin giá trên riêng trang này đối với nhân viên.
+                apDungAnGiaChoNhanVien(nhanvien);
 
                 // 3. Cập nhật lên giao diện bán hàng
                 const manvInput = document.getElementById("manv");
@@ -718,7 +773,16 @@
                     if (typeof module.khoiTaoUngDung === "function") {
                         module.khoiTaoUngDung();
                     }
-                } catch (e) {
+
+                    // Trang nhập tạm dùng module dữ liệu RIÊNG, không dùng line-model bán hàng.
+                    const nhapHangModule = await import("./scripts/nhapHangGroupedModel.js?v=500");
+                    if (typeof nhapHangModule.khoiTaoNhapHangGrouped === "function") {
+                        nhapHangModule.khoiTaoNhapHangGrouped({
+                            coSo: "cs1",
+                            pageType: "nhaptam"
+                        });
+                    }
+} catch (e) {
                     console.error("Lỗi import ./scripts/main.js sau đăng nhập:", e);
                 }
 
@@ -919,7 +983,7 @@
 
     <script>
         // Lấy bối cảnh sẵn có từ trang bán lẻ
-        const cs = (localStorage.diadiem || "cs1");       // vd: "cs1" / "cs1"
+        const cs = (localStorage.diadiem || "CS1");       // vd: "CS1" / "CS1"
         const manv = (localStorage.manv || "");           // nếu cần lọc theo roles
 
         // Bạn đã cung cấp:
@@ -940,48 +1004,18 @@
 
         // goi phím F2
         //setTimeout(function () {
-        // window.LUU_HOADON_F2 = window.luuHoaDonccn1v2;
+        // window.LUU_HOADON_F2 = window.luuHoaDonccn1v2; 
         //}, 1000);
 
         // Giả lập phím F3 để dùng đúng nghiệp vụ cũ
         const dispatchTarget = document.body || document.documentElement;
 
         document.getElementById('sua')?.addEventListener('click', () => {
-            const ev = new KeyboardEvent('keydown', { key: 'F3', bubbles: true });
-            dispatchTarget.dispatchEvent(ev);
-        });
-        // Giả lập phím F2 để dùng đúng nghiệp vụ cũ
-        // ===== Pre-check nhà cung cấp trước khi lưu (F2) =====
-        function precheckNhaCungCapBeforeSave() {
-            const makhEl = document.getElementById('makh');
-            const tenEl = document.getElementById('khachhang');
-
-            const ten = (tenEl?.value || '').trim();
-
-            // ✅ BẮT BUỘC: phải có tên khách hàng thì mới cho lưu
-            if (!ten) {
-                alert('⚠️ Bạn chưa chọn/nhập khách hàng. Vui lòng chọn khách hàng trước khi lưu!');
-                // ưu tiên đưa con trỏ về mã khách để người dùng tìm/nhập
-                if (makhEl) { makhEl.focus(); makhEl.select?.(); }
-                return false;
+            if (typeof window.moPopupXacThucSua === "function") {
+                window.moPopupXacThucSua();
+            } else {
+                alert("❌ Chưa nạp được popup sửa mới.");
             }
-            return true;
-        }
-
-        // Chặn phím F2 (lưu) nếu chưa có nhà cung cấp và người dùng chọn "Không"
-        dispatchTarget.addEventListener('keydown', function (e) {
-            if (e.key === 'F2') {
-                const ok = precheckNhaCungCapBeforeSave();
-                if (!ok) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
-                }
-            }
-        }, true);
-        // Giả lập phím F2 để dùng đúng nghiệp vụ cũ
-        document.getElementById('btn-luu')?.addEventListener('click', () => {
-            const ev = new KeyboardEvent('keydown', { key: 'F2', bubbles: true });
-            dispatchTarget.dispatchEvent(ev);
         });
 
         // Giả lập phím F7 để dùng đúng nghiệp vụ cũ
@@ -1041,21 +1075,6 @@
                     }
                 });
             }
-        });
-    </script>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const btnLuu = document.getElementById('btn-luu');
-            if (btnLuu) {
-                btnLuu.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    // Tùy quy trình: nếu cần xác thực mỗi lần lưu thì bật popup ở đây
-                    //moPopupXacThucSua();
-                    // Sau khi xác nhận xong trong xacNhanSuaHoaDon(), bạn sẽ gọi hàm lưu thực sự.
-                });
-            }
-
         });
     </script>
 
@@ -1250,18 +1269,18 @@
                 });
             });
 
-            const payload = { source: "nhap-hd", cs: "cs1", items };
+            const payload = { source: "nhap-hd", cs: "CS1", items };
             const json = JSON.stringify(payload);
             let b64 = btoa(unescape(encodeURIComponent(json)))
                 .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-            const url = `${location.origin}/inmavachcs1.html#imp=${b64}`;
+            const url = `${location.origin}/inmavachCS1.html#imp=${b64}`;
             console.log("[NHAP] Mở trang in với dữ liệu:", items);
             window.open(url, "_blank");
         }
 
         // Gắn vào nút
-        // nhapmoimtcs1.html (hoặc module xử lý nút in mã vạch)
+        // nhapmoimtCS1.html (hoặc module xử lý nút in mã vạch)
 
         // ===== NÚT IN MÃ VẠCH TỪ TRANG NHẬP MỚI =====
         // ===== NÚT IN MÃ VẠCH TỪ TRANG NHẬP MỚI =====
@@ -1295,14 +1314,14 @@
 
             const payload = {
                 source: "nhapmoi",
-                cs: localStorage.getItem("diadiem") || "cs1",
+                cs: localStorage.getItem("diadiem") || "CS1",
                 items
             };
             console.log("📤 [In mã vạch] payload gửi đi:", payload);
 
             const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))))
                 .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-            const url = `${location.origin}/inmavachcs1.html#imp=${encoded}`;
+            const url = `${location.origin}/inmavachCS1.html#imp=${encoded}`;
             window.open(url, "_blank");
         });
 
@@ -1388,7 +1407,7 @@
 
         async function importFromGoogleSheet() {
             const sheetId = "1JI3BMl8jsc__bCTH_HA-6uNWtReBy0zpDMGkqsX1JpA";
-            const sheetName = "kiemkhocs1";
+            const sheetName = "kiemkhoCS1";
             const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${sheetName}`;
 
             try {
@@ -1499,6 +1518,114 @@
         document.getElementById("btnImportFromGS")?.addEventListener("click", importFromGoogleSheet);
     </script>
 
+    <script type="module">
+        import { autoSuggestAndOpenCcn } from "./scripts/chuyenkhoAutoEngine.js?v=2.0";
+
+        function layDanhSachMaspTuBangNhapTam() {
+            if (typeof window.capNhatBangKetQuaTuDOM === "function") {
+                window.capNhatBangKetQuaTuDOM();
+            }
+
+            const bang = window.bangKetQua || {};
+            const masps = Object.keys(bang)
+                .map(x => String(x || "").trim().toUpperCase())
+                .filter(Boolean);
+
+            if (masps.length) return [...new Set(masps)];
+
+            const rows = document.querySelectorAll("#bangketqua tbody tr");
+            const out = new Set();
+
+            rows.forEach(tr => {
+                const maspCell = tr.cells[0];
+                const masp = String(maspCell?.innerText || "").trim().toUpperCase();
+                if (masp) out.add(masp);
+            });
+
+            return Array.from(out);
+        }
+
+        async function goiYChuyenKhoTuNhapTamCS1() {
+            try {
+                const masps = layDanhSachMaspTuBangNhapTam();
+
+                if (!masps.length) {
+                    alert("Phiếu chưa có mã sản phẩm.");
+                    return;
+                }
+
+                const manv = String(localStorage.getItem("manv") || "").trim().toUpperCase();
+                const sohd = String(document.getElementById("sohd")?.value || "").trim();
+                const ghichu = String(document.getElementById("ghichu")?.value || "").trim();
+
+                const now = new Date();
+                const pad = n => String(n).padStart(2, "0");
+                const note =
+                    `Tạo tự động từ nhập tạm CS1 - ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}` +
+                    (manv ? ` - ${manv}` : "") +
+                    (sohd ? ` - ${sohd}` : "") +
+                    (ghichu ? ` - ${ghichu}` : "");
+
+                const rs = await autoSuggestAndOpenCcn({
+                    masps,
+                    pageKind: "CS1",
+                    note,
+                    source: "NHAPTAM"
+                });
+
+                if (!rs.ok) {
+                    alert(rs.message || "Không có mã nào cần chuyển kho.");
+                    return;
+                }
+
+                console.log("[NHAPTAM CS1] Đã mở phiếu chuyển kho:", rs);
+            } catch (e) {
+                console.error("[NHAPTAM CS1] Lỗi gợi ý chuyển kho:", e);
+                alert("Có lỗi khi tự động gợi ý chuyển kho.");
+            }
+        }
+
+        document.getElementById("btnGoiyChuyenKho")?.addEventListener("click", goiYChuyenKhoTuNhapTamCS1);
+    </script>
+
+    <script type="module">
+        import { saveBanLe111 } from "./scripts/services/banlemtcs111SaveEntry.js";
+
+        async function luuNhapTamCs1(source = "BTN-LUU-NHAPTAM-CS1") {
+            if (typeof window.capNhatBangKetQuaTuDOM === "function") {
+                window.capNhatBangKetQuaTuDOM();
+            }
+
+            return await saveBanLe111(source);
+        }
+
+        window.LUU_HOADON_F2 = async () => {
+            return await luuNhapTamCs1("F2-NHAPTAM-CS1");
+        };
+
+        document.getElementById("btn-luu")?.addEventListener("click", async function (e) {
+            e.preventDefault();
+
+            if (window.dangLuu) return;
+
+            window.dangLuu = true;
+            this.disabled = true;
+            this.innerText = "Đang lưu...";
+
+            try {
+                const result = await luuNhapTamCs1("BTN-LUU-NHAPTAM-CS1");
+                console.log("✅ Kết quả lưu nhập tạm CS1:", result);
+            } catch (err) {
+                console.error(err);
+                alert("❌ Lỗi lưu nhập tạm CS1: " + (err?.message || err));
+            } finally {
+                window.dangLuu = false;
+                this.disabled = false;
+                this.innerText = "💾 Lưu";
+            }
+        });
+    </script>
+
     <!-- Overlay quét -->
     <div id="popupScan" style="display:none;position:fixed;inset:0;background:#000;z-index:10000;">
         <video id="scanVideo" autoplay playsinline style="width:100%;height:100%;object-fit:cover;"></video>
@@ -1567,18 +1694,10 @@
             });
         });
     </script>
-
-    <!-- Adapter gom size theo mã cho trang CCN (chỉ chạy ở đây) -->
-    <script src="./scripts/ccnBangKetQuaAdapter.js"></script>
-    <script>
-        if (window.initCCNAdapter) {
-            window.initCCNAdapter();
-        }
-    </script>
-
-    <style>
-        /* Cột size của bảng kết quả CCN1V2:
-     đủ cho chuỗi kiểu "40/12", các token sẽ tự xuống dòng */
+    <!-- Nhập tạm V3: không dùng ccnBangKetQuaAdapter; nhaptam.js quản lý riêng. -->
+<style>
+        /* Cột size riêng cho nhập tạm:
+     hiển thị kiểu cũ "40/12" = size 40, số lượng 12 */
         #bangketqua th:nth-child(3),
         #bangketqua td:nth-child(3) {
             width: 40px;
@@ -1617,6 +1736,25 @@
 
             // fallback: kiểm tra định kỳ (rất nhẹ)
             setInterval(sync, 300);
+        });
+    </script>
+
+    <script type="module" src="./scripts/nhaptamAutoSync.js?v=500"></script>
+
+    <script type="module">
+        import { attachRequireImageBeforeSave } from "./scripts/guardAnhSanPham.js";
+
+        attachRequireImageBeforeSave({
+            saveButtonId: "btn-luu",
+            dispatchTarget: (document.body || document.documentElement)
+        });
+    </script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const diadiem = document.getElementById("diadiem");
+            if (diadiem) diadiem.value = "CS1";
+            localStorage.setItem("diadiem", "CS1");
         });
     </script>
 
