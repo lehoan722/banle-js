@@ -217,7 +217,19 @@
     #smartAiImageSlot{display:flex;min-width:0}#smartAiImageSlot .visual-search-entry{margin:0!important;min-height:44px;padding:5px 4px;font-size:clamp(12px,3.4vw,16px);line-height:1.2}
     #btnMore[data-ai-more="1"]{display:block!important;width:100%;padding:12px;border:1px solid #afc1d4;border-radius:9px;color:#075985;background:#e8f3ff;font-weight:800}
     .smart-ai-status{font-size:13px;line-height:1.4;color:#075985;margin-top:5px}.smart-ai-status[hidden]{display:none!important}
-  </style>
+  
+    /* V1.1: chi bao trang thai, khong chan thao tac/quét mã. Khong tai anh/GIF ngoai. */
+    #timKiemDangTai[hidden]{display:none!important}
+    #timKiemDangTai{position:fixed;z-index:19000;top:42%;left:50%;transform:translate(-50%,-50%);width:min(340px,90vw);padding:18px 16px;box-sizing:border-box;background:#fff;color:#0b4876;border:2px solid #b5d8ef;border-radius:19px;box-shadow:0 10px 40px #143d6466;pointer-events:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:9px}
+    .tk-tai-vong{width:50px;height:50px;border:5px solid #deedf8;border-top-color:#0878c9;border-right-color:#0878c9;border-radius:50%;animation:tk-tai-xoay .8s linear infinite;box-sizing:border-box}
+    #timKiemDangTaiTieuDe{font-size:21px;font-weight:900;line-height:1.3}
+    #timKiemDangTaiChiTiet{font-size:15px;color:#385a72;line-height:1.4;overflow-wrap:anywhere}
+    .tk-tai-cham{display:flex;gap:7px}.tk-tai-cham i{width:8px;height:8px;background:#0878c9;border-radius:50%;animation:tk-tai-nhip 1.2s ease-in-out infinite}.tk-tai-cham i:nth-child(2){animation-delay:.15s}.tk-tai-cham i:nth-child(3){animation-delay:.3s}
+    #timKiemDangTai.tai-them{top:auto;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(300px,88vw);padding:10px;flex-direction:row;gap:10px;text-align:left}
+    #timKiemDangTai.tai-them .tk-tai-vong{width:25px;height:25px;border-width:3px;flex-shrink:0}#timKiemDangTai.tai-them #timKiemDangTaiTieuDe{font-size:15px}#timKiemDangTai.tai-them #timKiemDangTaiChiTiet,#timKiemDangTai.tai-them .tk-tai-cham{display:none}
+    @keyframes tk-tai-xoay{to{transform:rotate(360deg)}}@keyframes tk-tai-nhip{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+    @media(prefers-reduced-motion:reduce){.tk-tai-vong,.tk-tai-cham i{animation:none!important}}
+</style>
 
 <style id="ht-search-price-km">
 #productList .price.ht-price-dual{display:flex;align-items:baseline;gap:5px;white-space:nowrap;min-width:0;line-height:1.25;}
@@ -320,8 +332,9 @@
 
   <script src="/scripts/stockQuickPopup.js?v=79"></script>
   <script src="/scripts/lichsumuahang.js?v=27"></script>
-  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261216-smart-ai10"></script>
+  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261216-smart-ai11"></script>
   <script type="module" src="/scripts/timKiemAnhModule.js?v=9-v2-zalo-cart-smartai10"></script>
   <script type="module" src="/scripts/gioHangSearchBridge.js?v=3101"></script>
+<div id="timKiemDangTai" role="status" aria-live="polite" aria-atomic="true" hidden><span class="tk-tai-vong" aria-hidden="true"></span><strong id="timKiemDangTaiTieuDe">Đang tải dữ liệu…</strong><span id="timKiemDangTaiChiTiet">Đang kiểm tra sản phẩm</span><span class="tk-tai-cham" aria-hidden="true"><i></i><i></i><i></i></span></div>
 </body>
 </html>
