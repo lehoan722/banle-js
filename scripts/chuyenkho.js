@@ -362,94 +362,89 @@ async function loadNhomHangOptions() {
   bindNhomHangPicker();
 }
 
+function syncNhomHangCheckboxes() {
+  const selected = new Set(getSelectedNhomHangs());
+  $("nhomhang-dropdown")?.querySelectorAll("input[data-manhom]").forEach(cb => {
+    cb.checked = selected.has(cb.dataset.manhom);
+    cb.closest("label")?.classList.toggle("is-selected", cb.checked);
+  });
+}
+
 function renderNhomHangDropdown(keyword = "") {
   const box = $("nhomhang-dropdown");
   if (!box) return;
-
   const kw = String(keyword || "").trim().toUpperCase();
-  const selected = new Set(getSelectedNhomHangs());
-
-  const list = NHOMHANG_OPTIONS
-    .filter(x => !selected.has(x.manhom))
-    .filter(x => !kw || x.manhom.includes(kw) || x.tennhom.toUpperCase().includes(kw))
-    .slice(0, 80);
-
+  const seen = new Set();
+  const list = NHOMHANG_OPTIONS.filter(x => {
+    if (seen.has(x.manhom)) return false;
+    seen.add(x.manhom);
+    return !kw || x.manhom.includes(kw) || x.tennhom.toUpperCase().includes(kw);
+  });
   box.innerHTML = list.length
     ? list.map(x => `
-        <div class="nhomhang-option" data-manhom="${escapeAttr(x.manhom)}">
-          <b>${escapeHtml(x.manhom)}</b>${x.tennhom ? " - " + escapeHtml(x.tennhom) : ""}
-        </div>
+        <label class="nhomhang-option">
+          <input type="checkbox" data-manhom="${escapeAttr(x.manhom)}">
+          <span><b>${escapeHtml(x.manhom)}</b>${x.tennhom ? " - " + escapeHtml(x.tennhom) : ""}</span>
+        </label>
       `).join("")
     : `<div class="nhomhang-option">Không có nhóm phù hợp</div>`;
-
+  syncNhomHangCheckboxes();
   box.style.display = "block";
+  box.scrollTop = 0;
 }
 
-function addNhomHangSelected(manhom) {
+function setNhomHangSelected(manhom, checked) {
   const el = $("input-nhomhang-selected");
-  const search = $("input-nhomhang-search");
   if (!el) return;
-
-  const current = getSelectedNhomHangs();
+  const current = new Set(getSelectedNhomHangs());
   const mh = String(manhom || "").trim().toUpperCase();
-
-  if (!mh || current.includes(mh)) return;
-
-  current.push(mh);
-  el.value = current.join(",");
-
-  if (search) search.value = "";
+  if (!mh) return;
+  if (checked) current.add(mh);
+  else current.delete(mh);
+  el.value = [...current].join(",");
+  syncNhomHangCheckboxes();
 }
 
 function bindNhomHangPicker() {
   const input = $("input-nhomhang-search");
   const box = $("nhomhang-dropdown");
   const selected = $("input-nhomhang-selected");
-
   if (!input || !box || input.dataset.bound === "1") return;
   input.dataset.bound = "1";
-
-  input.addEventListener("focus", () => renderNhomHangDropdown(input.value));
-  input.addEventListener("input", () => renderNhomHangDropdown(input.value));
-
-  input.addEventListener("keydown", (e) => {
+  const open = () => renderNhomHangDropdown(input.value);
+  const close = () => { box.style.display = "none"; };
+  input.addEventListener("focus", open);
+  input.addEventListener("click", () => { if (box.style.display !== "block") open(); });
+  input.addEventListener("input", open);
+  input.addEventListener("keydown", e => {
     if (e.key === "Enter") {
       e.preventDefault();
-      const first = box.querySelector(".nhomhang-option[data-manhom]");
-      if (first) {
-        addNhomHangSelected(first.dataset.manhom);
-        box.style.display = "none";
-      }
+      if (box.style.display !== "block") { open(); return; }
+      const first = box.querySelector("input[data-manhom]");
+      if (first) setNhomHangSelected(first.dataset.manhom, !first.checked);
     }
-
-    if (e.key === "Escape") {
-      box.style.display = "none";
-    }
-
+    if (e.key === "Escape") close();
     if (e.key === "Backspace" && !input.value && selected?.value) {
       const arr = getSelectedNhomHangs();
       arr.pop();
       selected.value = arr.join(",");
+      syncNhomHangCheckboxes();
     }
   });
-
-  box.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    const row = e.target.closest(".nhomhang-option[data-manhom]");
-    if (!row) return;
-
-    addNhomHangSelected(row.dataset.manhom);
-    box.style.display = "none";
+  box.addEventListener("change", e => {
+    const cb = e.target.closest("input[type=checkbox][data-manhom]");
+    if (cb) setNhomHangSelected(cb.dataset.manhom, cb.checked);
   });
-
+  box.addEventListener("keydown", e => {
+    if (e.key === "Escape") { input.focus(); close(); }
+  });
+  selected?.addEventListener("input", syncNhomHangCheckboxes);
   selected?.addEventListener("dblclick", () => {
     selected.value = "";
+    syncNhomHangCheckboxes();
   });
-
-  document.addEventListener("mousedown", (e) => {
-    if (!input.contains(e.target) && !box.contains(e.target)) {
-      box.style.display = "none";
-    }
+  document.addEventListener("pointerdown", e => {
+    if (!input.contains(e.target) && !box.contains(e.target)) close();
   });
 }
 
