@@ -120,8 +120,10 @@
       position: absolute;
       top: 36px;
       left: 0;
-      width: 150px;
-      max-height: 220px;
+      width: min(360px, 55vw);
+      max-height: min(480px, 55vh);
+      box-sizing: border-box;
+      overflow-x: hidden;
       overflow-y: auto;
       background: #fff;
       border: 1px solid #aaa;
@@ -130,9 +132,24 @@
     }
 
     .nhomhang-option {
+      display: flex;
+      align-items: center;
+      gap: 9px;
       padding: 7px 10px;
       cursor: pointer;
       border-bottom: 1px solid #eee;
+    }
+
+    .nhomhang-option input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .nhomhang-option.is-selected {
+      background: #e5f1fa;
     }
 
     .nhomhang-option:hover {
@@ -496,7 +513,7 @@
   </script>
 
   <script src="scripts/stockQuickPopup.js"></script>
-  <script type="module" src="./scripts/chuyenkho.js"></script>
+  <script type="module" src="./scripts/chuyenkho.js?v=multi-select-1.0"></script>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
