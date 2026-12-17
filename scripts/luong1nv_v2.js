@@ -1093,6 +1093,24 @@ async function tinhLuongThang() {
   }
 }
 
+// Không để hai lượt tính lương chồng nhau và ghi đè kết quả mới.
+let dangTinhLuongDongBo = false;
+async function tinhLuongThangDongBo() {
+  if (dangTinhLuongDongBo) return;
+  dangTinhLuongDongBo = true;
+  const ids = ["btn-tinh-luong", "btn-reload-doanhso", "btn-reload-bangcong",
+    "tu_ngay", "den_ngay", "manv", "luong_gio", "khoan_gio", "pct_thuong"];
+  const controls = ids.map(id => document.getElementById(id)).filter(Boolean);
+  const oldStates = controls.map(el => el.disabled);
+  try {
+    controls.forEach(el => { el.disabled = true; });
+    await tinhLuongThang();
+  } finally {
+    controls.forEach((el, i) => { el.disabled = oldStates[i]; });
+    dangTinhLuongDongBo = false;
+  }
+}
+
 // --- Khởi tạo khi load trang ---
 document.addEventListener("DOMContentLoaded", async () => {
   setDefaultDates();
@@ -1139,12 +1157,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   if (btnReloadDoanhSo) {
-    btnReloadDoanhSo.addEventListener("click", () => {
-      const tuNgay = document.getElementById("tu_ngay")?.value || "";
-      const denNgay = document.getElementById("den_ngay")?.value || "";
-      const manv = document.getElementById("manv")?.value?.trim() || "";
-      taiChiTietDoanhSo(tuNgay, denNgay, manv);
-    });
+    // Tải lại doanh thu phải đồng thời cập nhật KPI, thưởng, lương và chi tiết.
+    btnReloadDoanhSo.addEventListener("click", tinhLuongThangDongBo);
   }
 
   // Nếu thay đổi nhân viên/khoảng ngày, báo rằng bảng công cần tính/tải lại để tránh hiểu nhầm dữ liệu cũ.
@@ -1154,5 +1168,5 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (bangCongNhanVienCache) setBangCongNhanVienMessage("Thông tin đã thay đổi. Bấm Tính lương hoặc Tải lại bảng công để cập nhật.");
     }));
 
-  document.getElementById("btn-tinh-luong").addEventListener("click", tinhLuongThang);
+  document.getElementById("btn-tinh-luong").addEventListener("click", tinhLuongThangDongBo);
 });
