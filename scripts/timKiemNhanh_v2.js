@@ -6,7 +6,7 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3";
+window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3.1";
 console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
@@ -124,7 +124,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.3 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.3.1 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -234,7 +234,71 @@ function releasePageHeight(){
   const wrap=document.querySelector("main.wrap");
   if(wrap)wrap.style.minHeight="";
 }
-function clearResults(message=""){
+// SMART AI 1.3.1 - chi hien thi trang thai cua luot tim da thuc hien.
+let tomTatTimKiemDangCo=false, tomTatTimKiemRaf=0;
+function tenMauTomTat(code){
+  const raw=String(state.colors.find(x=>norm(x.mamau)===norm(code))?.tenmau||code||'').trim();
+  const nhan={DEN:'đen',DO:'đỏ',TRANG:'trắng',NAU:'nâu',VANG:'vàng',XANH:'xanh',KEM:'kem',KE:'kẻ'};
+  return nhan[norm(raw)]||raw;
+}
+function tomTatTimThuong(){
+  const ten=groupDisplayName(state.group);
+  const nhan={'QUAN VAI':'Quần vải','QUANVAI':'Quần vải','QUANVAI, QUAN AU':'Quần vải, quần âu'};
+  const parts=[nhan[norm(ten)]||ten];
+  if(state.size)parts.push('Size '+state.size);
+  if(state.color&&(state.mode!=='discount'||dynamicVersion!==null))parts.push('Màu '+tenMauTomTat(state.color));
+  if(state.form&&state.mode!=='discount')parts.push('Form '+formLabel(state.form));
+  if(state.mode==='discount')parts.push('Giảm giá');
+  if(['cheaper','premium'].includes(state.mode))parts.push((state.mode==='cheaper'?'Rẻ hơn':'Cao cấp hơn')+(state.referencePrice>0?' '+Number(state.referencePrice).toLocaleString('vi-VN')+'đ':''));
+  return parts.filter(Boolean).join(' / ');
+}
+function tomTatTimAi(n){
+  const parts=['AI',String(n.query||'').trim()];
+  const loc=[];
+  if(String(state.size||'')!==String(n.size||''))loc.push(state.size?'Size '+state.size:'Mọi size');
+  if(norm(state.color)!==norm(n.mau))loc.push(state.color?'Màu '+tenMauTomTat(state.color):'Mọi màu');
+  if(norm(state.form)!==norm(n.form))loc.push(state.form?'Form '+formLabel(state.form):'Mọi form');
+  if(state.group&&n.nhomAi?.length>1)loc.push(groupDisplayName(state.group));
+  const modeGoc=n.gia?.mode||'similar';
+  if(state.mode!==modeGoc||(['cheaper','premium'].includes(state.mode)&&Number(state.referencePrice||0)!==Number(n.gia?.ref||0))){
+    loc.push(state.mode==='discount'?'Giảm giá':state.mode==='similar'?'Phù hợp':(state.mode==='cheaper'?'Rẻ hơn':'Cao cấp hơn')+(state.referencePrice>0?' '+Number(state.referencePrice).toLocaleString('vi-VN')+'đ':''));
+  }
+  if(loc.length)parts.push('Lọc: '+loc.join(', '));
+  return parts.join(' / ');
+}
+function hienThiTomTatTimKiem(text=''){
+  const el=$('timKiemTomTat'),noi=$('timKiemTomTatNoiChu');
+  if(!el||!noi)return;
+  tomTatTimKiemDangCo=!!text;
+  el.textContent=text||'Tìm kiếm sản phẩm';noi.textContent=el.textContent;
+  if(!text)$('timKiemTomTatNoi').hidden=true;
+  henCapNhatTomTatNoi();
+}
+function capNhatTomTatNoi(){
+  tomTatTimKiemRaf=0;
+  const anchor=$('timKiemTieuDeKetQua'),bar=$('timKiemTomTatNoi'),section=$('resultsSection');
+  if(!anchor||!bar||!section)return;
+  if(!tomTatTimKiemDangCo||!anchor.getClientRects().length){bar.hidden=true;return;}
+  const top=parseFloat(getComputedStyle(bar).top)||0;
+  const a=anchor.getBoundingClientRect(),r=section.getBoundingClientRect();
+  bar.hidden=!(a.top<top&&r.bottom>top);
+}
+function henCapNhatTomTatNoi(){if(!tomTatTimKiemRaf)tomTatTimKiemRaf=requestAnimationFrame(capNhatTomTatNoi);}
+let tomTatTimKiemDaKhoiTao=false;
+function khoiTaoTomTatTimKiem(){
+  if(tomTatTimKiemDaKhoiTao)return;
+  const dem=$('resultCount'),noiDem=$('timKiemTomTatNoiDem');
+  if(!dem||!noiDem)return;
+  tomTatTimKiemDaKhoiTao=true;
+  const sync=()=>{noiDem.textContent=dem.textContent;henCapNhatTomTatNoi();};
+  new MutationObserver(sync).observe(dem,{childList:true,characterData:true,subtree:true});
+  window.addEventListener('scroll',henCapNhatTomTatNoi,{passive:true});
+  window.addEventListener('resize',henCapNhatTomTatNoi,{passive:true});
+  if(typeof ResizeObserver==='function')new ResizeObserver(henCapNhatTomTatNoi).observe($('resultsSection'));
+  sync();
+}
+function clearResults(message="",giuTomTat=false){
+  if(!giuTomTat)hienThiTomTatTimKiem();
   preservePageHeight();
   state.products=[];state.offset=0;state.total=0;
   $("resultCount").textContent="";
@@ -448,7 +512,7 @@ function baoAiV2(msg){const el=$("aiTrangThai");if(el){el.textContent=msg;el.hid
 function napAiV2(){if(!aiModulePromise)aiModulePromise=import("/ai_tim_kiem/ket_noi_v2.js?v=smart13").catch(e=>{aiModulePromise=null;throw e;});return aiModulePromise;}
 let aiAdapter=null;
 function cauNoiAiV2(){return {
-  state,$,norm,validBranch,toast,invalidateLookup,thoatAiV2,laMoTaAi,applyPendingConfig,checkDynamicConfig,clearSourceForManualFilter,renderGroups,renderSizes,renderModes,clearResults,setLoading,baoAiV2,SIZE_LIST,supabase,mainKeyForGroup,normalizeFastRows,businessDate,getXaHangSuggestions,attachXaHangSuggestions,renderProducts,
+  state,$,norm,validBranch,toast,invalidateLookup,thoatAiV2,laMoTaAi,applyPendingConfig,checkDynamicConfig,clearSourceForManualFilter,renderGroups,renderSizes,renderModes,clearResults:(message)=>clearResults(message,true),setLoading,baoAiV2,SIZE_LIST,supabase,mainKeyForGroup,normalizeFastRows,businessDate,getXaHangSuggestions,attachXaHangSuggestions,renderProducts,
   get requestVersion(){return requestVersion},set requestVersion(v){requestVersion=v},
   get aiPhien(){return aiPhien},set aiPhien(v){aiPhien=v},
   get aiDangTao(){return aiDangTao},set aiDangTao(v){aiDangTao=v},
@@ -456,13 +520,14 @@ function cauNoiAiV2(){return {
 };}
 async function timMoTaAiV2(raw){
   const v=requestVersion,q=String(raw??'').trim();
+  if(q&&q.length<=240&&validBranch())hienThiTomTatTimKiem("AI / "+q);
   setLoading(true,false,"Đang chuẩn bị tìm kiếm AI…");
   try{const mod=await napAiV2();if(v!==requestVersion||!laMoTaAi($("codeInput")?.value)||String($("codeInput").value).trim()!==q)return;
     aiAdapter=mod;return await mod.timMoTaAiV2(q,cauNoiAiV2());
   }catch(e){if(v===requestVersion){setLoading(false);baoAiV2("Không tải được module AI. Tìm mã vẫn hoạt động.");toast("Lỗi tải AI: "+(e.message||e),6000);}}
   finally{if(v===requestVersion)setLoading(false);}
 }
-function timTrangAiV2(reset=true){return aiAdapter?.timTrangAiV2(reset,cauNoiAiV2());}
+function timTrangAiV2(reset=true){if(reset&&aiPhien)hienThiTomTatTimKiem(tomTatTimAi(aiPhien));return aiAdapter?.timTrangAiV2(reset,cauNoiAiV2());}
 async function xuLyNhapSmart(raw){
   if(laMoTaAi(raw))return timMoTaAiV2(raw);
   return processCode(raw,{openStockQuick:true});
@@ -596,7 +661,7 @@ async function search(reset=true){
   if(reset)applyPendingConfig();
   const version=++requestVersion;
   const off=reset?0:state.offset;
-  if(reset)preservePageHeight();
+  if(reset){preservePageHeight();hienThiTomTatTimKiem(tomTatTimThuong());}
   setLoading(true,reset);
   if(reset)$("resultCount").textContent="Đang tìm…";
   try{
@@ -661,7 +726,7 @@ async function search(reset=true){
     $("btnMore").style.display="none";
   }catch(e){
     if(version===requestVersion){console.error(e);
-    if(reset)clearResults("Không tải được kết quả. Hãy chọn lại điều kiện tìm kiếm.");
+    if(reset)clearResults("Không tải được kết quả. Hãy chọn lại điều kiện tìm kiếm.",true);
     toast("Lỗi tìm sản phẩm V2: "+(e.message||e),5000);}
   }finally{
     if(version===requestVersion){setLoading(false,reset);
@@ -1421,6 +1486,7 @@ async function startApp(){
     await loadConfig();
     renderGroups();
     bind();
+    khoiTaoTomTatTimKiem();
     $("btnSettings").onclick=openDynamicSettings;
     window.addEventListener("focus",checkDynamicConfig);
     setInterval(()=>{if(!document.hidden)checkDynamicConfig();},60000);
