@@ -6,7 +6,7 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3.1";
+window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3.1-SIZEFIX1";
 console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
@@ -910,7 +910,9 @@ function addSelected(masp,size,{jump=true}={}){
   const sp=!jump&&norm(state.sourceProduct?.masp)===norm(masp)?state.sourceProduct:(state.products.find(x=>norm(x.masp)===norm(masp))||state.sourceProduct);if(!sp)return;
   if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size)&&!x.saleDone)){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
   state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
-  saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);if(jump)scrollSelectedIntoView();
+  renderSelected();
+  try{saveSelected();toast(`Đã chọn ${sp.masp} / ${size}`)}catch(e){console.warn("[TimKiemNhanh] Không lưu được Hàng đã chọn",e);toast("Đã chọn trong trang này, nhưng không lưu được phiên. Không tải lại trang trước khi sang bán.",6000)}
+  if(jump)scrollSelectedIntoView();
   const n=aiPhien,key=norm(sp.masp);if(n?.loaiKey&&!n.daGhi.has(key)&&n.candidates?.some(x=>norm(x.masp)===key&&(!n.hybrid||x.tang===0))){
     n.daGhi.add(key);void Promise.resolve().then(()=>supabase.rpc('timkiem_visual_anchor_hoc_v31',{p_loai_key:n.loaiKey,p_masp:key,p_event:'chon'})).then(({error})=>{if(error)console.warn('AI ghi tín hiệu:',error.message);}).catch(e=>console.warn('AI ghi tín hiệu:',e));
   }
@@ -1239,7 +1241,8 @@ async function processIncomingMaspFromUrl(maspRaw=""){
 
   await processCode(masp,{
     preselectedSize:validIncomingSize,
-    autoSearch:!!validIncomingSize
+    autoSearch:!!validIncomingSize,
+    addSourceSelection:!!validIncomingSize
   });
   return true;
 }
@@ -1288,6 +1291,14 @@ async function processCode(raw,options={}){
     renderSourceLocation();renderGroups();renderSizes();
 
     if(options.autoSearch&&state.size){
+      // StockQuick chọn size cũng phải thêm mã gốc như bảng size V2. Không áp dụng cho Tìm lại.
+      if(options.addSourceSelection)addSelected(state.sourceMasp,state.size,{jump:false});
+      if(options.addSourceSelection&&sourceQty(state.size)<=0){
+        clearResults("Chờ xác nhận kiểm kho hoặc chọn size khác.");
+        showMissingSizePrompt(state.size);
+        $("codeInput").blur();
+        return;
+      }
       hideSizeWarning();
       activeCode="";
       setLoading(false);
@@ -1331,7 +1342,8 @@ async function openFromStockQuick(maspRaw,sizeRaw=""){
 
   await processCode(masp,{
     preselectedSize:validSize,
-    autoSearch:!!validSize
+    autoSearch:!!validSize,
+    addSourceSelection:!!validSize
   });
   return true;
 }
