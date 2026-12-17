@@ -6,7 +6,7 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3.1-SIZEFIX1";
+window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.3.1-SIZEFIX2-NO-STOCK-PROMPT";
 console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
@@ -128,7 +128,6 @@ function refreshAuthState(){
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
-let pendingMissingSize="";
 const $=id=>document.getElementById(id);
 const norm=v=>String(v??"").trim().toUpperCase();
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -372,60 +371,10 @@ async function selectSizeFromUi(selected,fromGuide=false){
     addSelected(state.sourceMasp,state.size,{jump:false});
   }
 
-  if(state.sourceMasp&&state.sourceStockAfterCheck&&sourceQty(state.size)<=0){
-    clearResults("Chờ xác nhận kiểm kho hoặc chọn size khác.");
-    showMissingSizePrompt(state.size);
-    return;
-  }
+  // Size hết tồn vẫn là tiêu chí tìm kiếm; không ép nhân viên kiểm kho.
   hideSizeWarning();
   if(state.group)await search(true);
   else clearResults("Chọn nhóm hàng để bắt đầu tìm kiếm.");
-}
-
-function showMissingSizePrompt(size){
-  pendingMissingSize=String(size||"");
-  const qty=sourceQty(pendingMissingSize);
-  const text=$("stockCheckText");
-  if(text)text.textContent=`Mã ${state.sourceMasp} hiện không còn tồn size ${pendingMissingSize} tại ${state.diadiem.toUpperCase()} theo tồn sau kiểm (tồn ${qty}). Bạn có muốn kiểm kho cho sản phẩm này không?`;
-  const modal=$("stockCheckModal");
-  modal?.classList.add("show");
-  modal?.setAttribute("aria-hidden","false");
-}
-function closeMissingSizePrompt(){
-  const modal=$("stockCheckModal");
-  modal?.classList.remove("show");
-  modal?.setAttribute("aria-hidden","true");
-}
-function openStockCheckPage(maspRaw){
-  const masp=norm(maspRaw);
-  if(!masp||!validBranch())return;
-  const page=state.diadiem==="cs2"?"kiem_tonkho_cs2.html":"kiem_tonkho_cs1.html";
-  const child=window.open(`${location.origin}/${page}`,"_blank");
-  if(!child){toast("Trình duyệt đang chặn mở trang kiểm kho.",5000);return}
-  let attempts=0;
-  const timer=setInterval(()=>{
-    attempts++;
-    try{
-      if(child.closed){clearInterval(timer);return}
-      const doc=child.document;
-      const input=doc?.getElementById("masp");
-      if(input&&doc.readyState==="complete"){
-        clearInterval(timer);
-        setTimeout(()=>{
-          try{
-            input.value=masp;
-            input.dispatchEvent(new child.Event("input",{bubbles:true}));
-            input.dispatchEvent(new child.Event("change",{bubbles:true}));
-            input.focus();
-            input.dispatchEvent(new child.KeyboardEvent("keydown",{key:"Enter",code:"Enter",bubbles:true,cancelable:true}));
-          }catch(e){console.warn("[TimKiemNhanh] Không đẩy được mã sang kiểm kho",e)}
-        },500);
-      }
-    }catch(e){
-      // Cùng domain app.hoantuyet.vn thì sẽ truy cập được sau khi trang tải xong.
-    }
-    if(attempts>=60){clearInterval(timer);toast("Đã mở trang kiểm kho nhưng chưa tự điền được mã. Hãy nhập mã thủ công.",5000)}
-  },250);
 }
 
 function renderGroups(){
@@ -968,7 +917,6 @@ function resetToInitialState(){
   clearCodeAlignment();
   preservePageHeight();
   invalidateLookup();
-  closeMissingSizePrompt();
   try{state.scanner?.stopScan?.()}catch{}
   $("scanOverlay")?.classList.remove("show");
   $("suggestBox").style.display="none";
@@ -1293,12 +1241,6 @@ async function processCode(raw,options={}){
     if(options.autoSearch&&state.size){
       // StockQuick chọn size cũng phải thêm mã gốc như bảng size V2. Không áp dụng cho Tìm lại.
       if(options.addSourceSelection)addSelected(state.sourceMasp,state.size,{jump:false});
-      if(options.addSourceSelection&&sourceQty(state.size)<=0){
-        clearResults("Chờ xác nhận kiểm kho hoặc chọn size khác.");
-        showMissingSizePrompt(state.size);
-        $("codeInput").blur();
-        return;
-      }
       hideSizeWarning();
       activeCode="";
       setLoading(false);
@@ -1460,16 +1402,6 @@ function bind(){
   $("btnCloseScan").onclick=()=>{state.scanner.stopScan();$("scanOverlay").classList.remove("show")};
   $("flashBtn").onclick=()=>state.scanner.toggleTorch();
   $("pickImage").onchange=e=>state.scanner.decodeFromFile(e.target.files?.[0]);
-  $("btnStockCheckLater").onclick=async()=>{
-    closeMissingSizePrompt();
-    hideSizeWarning();
-    if(state.group&&state.size)await search(true);
-  };
-  $("btnStockCheckYes").onclick=()=>{
-    closeMissingSizePrompt();
-    openStockCheckPage(state.sourceMasp);
-  };
-  $("stockCheckModal").addEventListener("click",e=>{if(e.target===$("stockCheckModal"))closeMissingSizePrompt()});
   $("imageOverlay").onclick=closeImage;
   initAutoLoad();
   initPageJump();
