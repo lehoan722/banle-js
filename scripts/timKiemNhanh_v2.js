@@ -6,7 +6,7 @@ import { playSuccessBeep, setupBeepUnlockOnce } from "./soundBeep.js";
 import { initYeuCauBayMau } from "./yeuCauBayMau.js?v=3";
 import { getXaHangSuggestions, attachXaHangSuggestions } from "./xaHangRules.js?v=32";
 
-window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.1";
+window.TIM_KIEM_NHANH_BUILD = "V2-SMART-AI-1.2";
 console.log("[TimKiemNhanh V2] BUILD 2.7.1-SMART-CUSTOMER");
 
 const supabase = getSupabaseClient();
@@ -124,7 +124,7 @@ function refreshAuthState(){
   state.tennv=String(localStorage.getItem("tennv")||"").trim();
   state.diadiem=String(localStorage.getItem("diadiem")||"").trim().toLowerCase();
   const info=$("nvInfo");
-  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.1 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
+  if(info)info.textContent=`V2.8.3 FAST + SMART AI 1.2 · ${state.tennv||state.manv||"Chưa đăng nhập"} · ${validBranch()?state.diadiem.toUpperCase():"CHƯA CÓ CS"}`;
 }
 
 const AFTER_CHECK_CACHE=new Map(); // V2: giữ tương thích, luồng chính không dùng N+1
@@ -445,7 +445,7 @@ function thoatAiV2(){
   const status=$("aiTrangThai");if(status){status.textContent="";status.hidden=true;}
 }
 function baoAiV2(msg){const el=$("aiTrangThai");if(el){el.textContent=msg;el.hidden=!msg;}if(state.loading&&$("timKiemDangTaiChiTiet"))$("timKiemDangTaiChiTiet").textContent=msg||"Đang kiểm tra dữ liệu…";}
-function napAiV2(){if(!aiModulePromise)aiModulePromise=import("/ai_tim_kiem/ket_noi_v2.js?v=smart11").catch(e=>{aiModulePromise=null;throw e;});return aiModulePromise;}
+function napAiV2(){if(!aiModulePromise)aiModulePromise=import("/ai_tim_kiem/ket_noi_v2.js?v=smart12").catch(e=>{aiModulePromise=null;throw e;});return aiModulePromise;}
 let aiAdapter=null;
 function cauNoiAiV2(){return {
   state,$,norm,validBranch,toast,invalidateLookup,thoatAiV2,laMoTaAi,applyPendingConfig,clearSourceForManualFilter,renderGroups,renderSizes,renderModes,clearResults,setLoading,baoAiV2,SIZE_LIST,supabase,mainKeyForGroup,normalizeFastRows,businessDate,getXaHangSuggestions,attachXaHangSuggestions,renderProducts,
@@ -698,7 +698,9 @@ function productCardHtml(sp,orderNo=0,totalNo=0){
   const size0Tag=sp.__size0_fallback
     ? `<div class="size0-fallback-tag">Không quản lý size</div>`
     : "";
-  return `<article class="product${xaClass}${strongClass}" data-card="${esc(sp.masp)}"><div class="product-image-wrap"><img class="product-image" loading="lazy" decoding="async" src="${img}" alt="${esc(sp.masp)}" onerror="this.onerror=null;this.src='${IMAGE_BASE}NO-IMAGE.JPG'">${badge}</div><div class="pb"><button type="button" class="stock-link" data-stock="${esc(sp.masp)}">${esc(sp.masp)}</button><div class="product-info-line product-meta">${esc(form)}</div><div class="product-info-line product-kho">Kho: ${esc(kho||"-")}</div><div class="product-info-line product-mau">Mẫu: ${esc(mau||"-")}</div>${size0Tag}<div class="price-row"><div class="price" data-ht-gia-mac="${esc(sp.giale)}">${money(sp.giale)} đ</div><div class="product-order" ${xaTitle?`title="${xaTitle}"`:""}>${esc(orderXaText)}</div></div>${sizeButtons?`<div class="pick-size-hint">Chạm size để chọn ↓</div><div class="pick-sizes">${sizeButtons}</div>`:`<div class="pick-size-hint">Không có size còn tồn</div>`}</div></article>`;
+  const nhanAi=sp.__tang_ai===undefined?"":({0:"Nhóm chính · có vector",1:"Nhóm tương đương · có vector",2:"Nhóm chính · chưa có vector",3:"Nhóm tương đương · chưa có vector",4:"AI tìm thêm · ngoài nhóm"})[sp.__tang_ai];
+  const theAi=nhanAi?`<div class="smart-ai-tier" data-tier="${esc(sp.__tang_ai)}">${esc(nhanAi)}</div>`:"";
+  return `<article class="product${xaClass}${strongClass}" data-card="${esc(sp.masp)}"><div class="product-image-wrap"><img class="product-image" loading="lazy" decoding="async" src="${img}" alt="${esc(sp.masp)}" onerror="this.onerror=null;this.src='${IMAGE_BASE}NO-IMAGE.JPG'">${badge}</div><div class="pb"><button type="button" class="stock-link" data-stock="${esc(sp.masp)}">${esc(sp.masp)}</button><div class="product-info-line product-meta">${esc(form)}</div><div class="product-info-line product-kho">Kho: ${esc(kho||"-")}</div><div class="product-info-line product-mau">Mẫu: ${esc(mau||"-")}</div>${size0Tag}${theAi}<div class="price-row"><div class="price" data-ht-gia-mac="${esc(sp.giale)}">${money(sp.giale)} đ</div><div class="product-order" ${xaTitle?`title="${xaTitle}"`:""}>${esc(orderXaText)}</div></div>${sizeButtons?`<div class="pick-size-hint">Chạm size để chọn ↓</div><div class="pick-sizes">${sizeButtons}</div>`:`<div class="pick-size-hint">Không có size còn tồn</div>`}</div></article>`;
 }
 function bindProductCards(cards){
   void hienThiGiaKhuyenMai(supabase,cards);
@@ -844,7 +846,7 @@ function addSelected(masp,size,{jump=true}={}){
   if(state.selected.some(x=>norm(x.masp)===norm(masp)&&String(x.size)===String(size)&&!x.saleDone)){toast("Mã + size này đã có trong Sản phẩm đã chọn.");if(jump)scrollSelectedIntoView();return}
   state.selected=[...state.selected,{id:`${Date.now()}_${Math.random().toString(36).slice(2,7)}`,masp:sp.masp,size:String(size),soluong:1,giale:sp.giale,form:sp.form,mausac:sp.mausac,treomaucs1:sp.treomaucs1,treomaucs2:sp.treomaucs2,vitrikho1:sp.vitrikho1,vitrikho2:sp.vitrikho2,ton_sizes:sp.ton_sizes||{}}];
   saveSelected();renderSelected();toast(`Đã chọn ${sp.masp} / ${size}`);if(jump)scrollSelectedIntoView();
-  const n=aiPhien,key=norm(sp.masp);if(n?.loaiKey&&!n.daGhi.has(key)&&n.candidates?.some(x=>norm(x.masp)===key)){
+  const n=aiPhien,key=norm(sp.masp);if(n?.loaiKey&&!n.daGhi.has(key)&&n.candidates?.some(x=>norm(x.masp)===key&&(!n.hybrid||x.tang===0))){
     n.daGhi.add(key);void Promise.resolve().then(()=>supabase.rpc('timkiem_visual_anchor_hoc_v31',{p_loai_key:n.loaiKey,p_masp:key,p_event:'chon'})).then(({error})=>{if(error)console.warn('AI ghi tín hiệu:',error.message);}).catch(e=>console.warn('AI ghi tín hiệu:',e));
   }
 }
