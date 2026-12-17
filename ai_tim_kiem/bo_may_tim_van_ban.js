@@ -39,19 +39,32 @@ function extractSize(raw){let q=String(raw||'').trim(),size='';const letterMap={
 
 // API dung chung: khong doc/ghi giao dien, khong tu ghi hoc.
 let hangDoi=Promise.resolve();
-function timBangVanBan(raw,{conHieuLuc=()=>true,baoTienDo=()=>{}}={}){
+function timBangVanBan(raw,{conHieuLuc=()=>true,baoTienDo=()=>{},hybrid=false}={}){
  const run=async()=>{
   const check=()=>{if(!conHieuLuc())throw new Error('DA_HUY_TIM_AI');};
   check();
   const original=String(raw||'').trim(); if(!original)throw Error('Chưa nhập mô tả.');
   dict=[];typeConfigs=[];await Promise.all([loadDict(),loadTypeConfigs()]);check();
   const extracted=extractSize(original),typeCfg=detectType(extracted.query),p=parse(extracted.query),ens=variants(p,typeCfg),ps=prompts(ens);
-  const parts=[];
-  for(const x of ps){check();baoTienDo(`AI V3: đang tìm ngữ nghĩa ${parts.length+1}/${ps.length}…`);const v=await textVec(x.text);check();if(v.length!==768||v.some(z=>!Number.isFinite(z)))throw Error('Vector văn bản không tương thích 768 chiều.');const rows=await searchVector(v);check();parts.push({...x,rows});}
+  const parts=[],vectors=[];
+  // Dung lai vector cho cham diem trong nhom; khong chay model lan hai.
+  const selectedPrompts=hybrid?ps.slice(0,6):ps;
+  // Hybrid: 2 RPC dong thoi, inference tuan tu de tranh canh tranh model WASM.
+  const batchSize=hybrid?2:1;
+  for(let i=0;i<selectedPrompts.length;i+=batchSize){
+   const batch=[];
+   for(const x of selectedPrompts.slice(i,i+batchSize)){
+    check();baoTienDo(`AI V3: đang tạo vector ${i+batch.length+1}/${selectedPrompts.length}…`);
+    const v=await textVec(x.text);check();if(v.length!==768||v.some(z=>!Number.isFinite(z))||!v.some(z=>z!==0))throw Error('Vector văn bản không tương thích 768 chiều.');
+    if(hybrid)vectors.push(vec(v));batch.push({x,v});
+   }
+   check();baoTienDo(`AI V3: đang tìm ngữ nghĩa ${i+1}–${i+batch.length}/${selectedPrompts.length}…`);
+   const rows=await Promise.all(batch.map(async({x,v})=>({...x,rows:await searchVector(v)})));check();parts.push(...rows);
+  }
   const textRows=fuseText(parts);let visualRows=[];if(typeCfg)visualRows=await visualAnchorCandidates(typeCfg);check();
   const unionMasps=uniq([...textRows.map(x=>x.masp),...visualRows.map(x=>x.masp)]);const taxMap=typeCfg?await taxonomyMap(typeCfg,unionMasps):new Map();check();
   const candidates=hybridFuse(textRows,visualRows,taxMap,visualRows.length>0);
-  return {candidates,size:extracted.size,loaiKey:typeCfg?.loai_key||'',loaiLabel:typeCfg?.ten_hien_thi||'',nhomAi:(typeCfg?.nhom_boost||[]).map(x=>String(x).trim().toUpperCase()),prompts:ps.map(x=>x.text),unknown:p.unknown};
+  return {candidates,size:extracted.size,loaiKey:typeCfg?.loai_key||'',loaiLabel:typeCfg?.ten_hien_thi||'',nhomAi:(typeCfg?.nhom_boost||[]).map(x=>String(x).trim().toUpperCase()),prompts:parts.map(x=>x.text),vectors,unknown:p.unknown};
  };
  const job=hangDoi.then(run);hangDoi=job.catch(()=>{});return job;
 }

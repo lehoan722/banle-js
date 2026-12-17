@@ -29,6 +29,7 @@ const nhomCoBan=[
  ['ao phong','PT PB'],['ao thun','PT PB'],['t shirt','PT PB'],
  ['quan bo','QB'],['quan jean','QB'],['quan jeans','QB'],['quan vai','QV'],['quan tho','QT'],['quan ni','QNI'],['quan ngo','NGO'],
  ['ao so mi coc tay','SC'],['ao so mi dai tay','SD'],['ao so mi trang','ST'],['ao so mi','SC SD ST'],
+ ['ao len coc tay','LC'],['ao len ngan tay','LC'],['ao len tay ngan','LC'],['ao len coc','LC'],['len coc','LC'],['len ngan tay','LC'],['len tay ngan','LC'],['ao len tay coc','LC'],['len tay coc','LC'],['ao len be','LB'],['len be','LB'],['ao len tron','LT'],['len tron','LT'],['ao len','LC LB LT'],
  ['ao phao','KP'],['ao khoac phao','KP'],['ao khoac da','DA'],['ao khoac thuong','K'],
  ['giay da','GD'],['giay tay','GD'],['giay moi','GM'],['giay thoi trang','GT'],['dep','DE']
 ].sort((a,b)=>b[0].length-a[0].length);
@@ -36,8 +37,8 @@ export function docMoTaCoCauTruc(raw,colors=[],groups=[]){
  let q=chuan(raw).trim().replace(/\s+/g,' ');
  if(/\bdạ(?=\s|$)/iu.test(String(raw)))return null;
  // Ao da / ao da (da wool coat) trung khi bo dau; chi chap nhan chu da co dau ro hoac "ao khoac da".
- if(/^áo da(?:\s|$)/iu.test(String(raw)))q=q.replace(/^ao da(?= |$)/,'ao khoac da');
- const entry=nhomCoBan.find(([x])=>q===x||q.startsWith(x+' '));if(!entry)return null;
+ if(/^áo da(?:\s|$)/iu.test(String(raw)))q=q.replace(/^ao da(?= |$)/,'ao khoac da');else if(/^ao da(?: |$)/.test(q))return null;
+ const entry=[...nhomCoBan,...tenNhomDong(groups)].sort((a,b)=>b[0].length-a[0].length).find(([x])=>q===x||q.startsWith(x+' '));if(!entry)return null;
  let rest=q.slice(entry[0].length).trim();
  const active=new Set(groups.map(x=>String(x.manhom||'').trim().toUpperCase()));
  const nhomAi=entry[1].split(' ').filter(x=>active.has(x));if(!nhomAi.length)return null;
@@ -56,4 +57,29 @@ export function docMoTaCoCauTruc(raw,colors=[],groups=[]){
   return null;
  }
  return {nhomAi,mau,form,size,gia};
+}
+
+function tenNhomDong(groups){return groups.flatMap(g=>{const n=chuan(g.ten_hien_thi||'').trim().replace(/\s+/g,' '),code=String(g.manhom||'').trim().toUpperCase();return code&&n.length>=4&&n.includes(' ')?[[n,code],...(!n.startsWith('ao ')?[['ao '+n,code]]:[])]:[];});}
+// Nhom chinh lay tu ten nhom V2 dang hoat dong + cac cach goi thong dung.
+// Khong tu dong gan nhom cho phu dinh/nhieu lua chon hoac "ao da" khong dau.
+export function nhanDienNhomChinh(raw,groups=[]){
+ const q=chuan(raw).trim().replace(/\s+/g,' '),active=new Set(groups.map(x=>String(x.manhom||'').trim().toUpperCase()));
+ if(/\b(khong|hoac|ngoai tru|tru)\b/.test(q.replace(/\bkhong qua\b/g,''))||/^ao da(?: |$)/.test(q)&&!/^áo da(?:\s|$)/iu.test(String(raw)))return [];
+ const text=q.replace(/^áo /,'ao ').replace(/^ao da(?= |$)/,'ao khoac da');
+ const aliases=[...nhomCoBan,...tenNhomDong(groups)];
+ const matches=aliases.filter(([a,b])=>b.split(' ').some(x=>active.has(x))&&(text===a||text.startsWith(a+' '))).sort((a,b)=>b[0].length-a[0].length);
+ if(!matches.length)return [];
+ return [...new Set(matches.filter(x=>x[0].length===matches[0][0].length).flatMap(x=>x[1].split(' ')).filter(x=>active.has(x)))];
+}
+// Chuan hoa tu rut gon theo ngu canh, khong sua tu dien goc.
+export function chuanMoTaThiGiac(raw){
+ let q=String(raw||'').trim();
+ if(/^(?:len|ao len)(?: |$)/.test(chuan(q))) {
+  if(/^len(?: |$)/.test(chuan(q)))q='áo '+q;
+  q=q.replace(/\b(?:tay)\s+(?:cộc|coc)(?=\s|$)/giu,'cộc tay');
+  q=q.replace(/\b(?:cộc|coc)(?!\s+(?:tay))(?=\s|$)/giu,'cộc tay');
+ }
+ // 'kẻ' khong co huong = striped; khong tu suy dien ngang.
+ q=q.replace(/(?:^|\s)(?:kẻ|ke)(?=\s|$)(?!\s+(?:ngang|dọc|doc|sọc|soc|caro|ca ro))/giu,m=>m[0]===' '? ' kẻ sọc':m.replace(/(?:kẻ|ke)$/iu,'kẻ sọc'));
+ return q;
 }
