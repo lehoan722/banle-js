@@ -219,6 +219,7 @@
     #btnMore[data-ai-more="1"]{display:block!important;width:100%;padding:12px;border:1px solid #afc1d4;border-radius:9px;color:#075985;background:#e8f3ff;font-weight:800}
     .smart-ai-status{font-size:13px;line-height:1.4;color:#075985;margin-top:5px}.smart-ai-status[hidden]{display:none!important}
   
+    #sizeRow .size, #sizeRow .size-guide-col {touch-action:manipulation;}
     /* V1.1: chi bao trang thai, khong chan thao tac/quét mã. Khong tai anh/GIF ngoai. */
     #timKiemDangTai[hidden]{display:none!important}
     #timKiemDangTai{position:fixed;z-index:19000;top:42%;left:50%;transform:translate(-50%,-50%);width:min(340px,90vw);padding:18px 16px;box-sizing:border-box;background:#fff;color:#0b4876;border:2px solid #b5d8ef;border-radius:19px;box-shadow:0 10px 40px #143d6466;pointer-events:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:9px}
@@ -343,7 +344,7 @@
 
   <script src="/scripts/stockQuickPopup.js?v=79"></script>
   <script src="/scripts/lichsumuahang.js?v=27"></script>
-  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261217-smart-ai131"></script>
+  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261217-smart-ai131-sizefix1"></script>
   <script type="module" src="/scripts/timKiemAnhModule.js?v=9-v2-zalo-cart-smartai10"></script>
   <script type="module" src="/scripts/gioHangSearchBridge.js?v=3101"></script>
 <div id="timKiemDangTai" role="status" aria-live="polite" aria-atomic="true" hidden><span class="tk-tai-vong" aria-hidden="true"></span><strong id="timKiemDangTaiTieuDe">Đang tải dữ liệu…</strong><span id="timKiemDangTaiChiTiet">Đang kiểm tra sản phẩm</span><span class="tk-tai-cham" aria-hidden="true"><i></i><i></i><i></i></span></div>
