@@ -1,6 +1,5 @@
-// Loi V3.1: tu dien, RRF, taxonomy, visual anchor. Adapter DB/vector duoc truyen tu ngoai.
-const VECTOR_VERSION="python-fp32-v1";
-const PER_PROMPT_TOP=350,MAX_PROMPTS=10,MAX_CANDIDATES=1600;
+// V1.3: ke thua tu dien/prompt V3, chi tao vector. Khong goi tim vector toan kho.
+const MAX_PROMPTS=10;
 export function taoBoMayTimKiem({db,taoVector}){
 const supabase=db;
 let dict=[],typeConfigs=[];
@@ -30,44 +29,21 @@ function variants(p,typeCfg){const sorted=p.matches.slice().sort((a,b)=>a.start-
 }
 function prompts(ens){const out=[];for(const e of ens){out.push({kind:'RAW',text:e});out.push({kind:'PHOTO',text:'a photo of '+e})}return out.slice(0,MAX_PROMPTS)}
 async function textVec(t){return l2(await taoVector(t));}
-async function searchVector(v){const{data,error}=await supabase.rpc('tim_san_pham_tuong_tu_vector_v3',{p_vector:vec(v),p_so_luong:PER_PROMPT_TOP,p_phien_ban_vector:VECTOR_VERSION});if(error)throw error;return data||[]}
-function fuseText(parts){const K=60,m=new Map();for(const p of parts)p.rows.forEach((r,i)=>{const key=String(r.masp||'').trim().toUpperCase();if(!key)return;const x=m.get(key)||{masp:key,rrf:0,best:-999};x.rrf+=1/(K+i+1);const c=Number(r.diem_giong||0);if(c>x.best)x.best=c;m.set(key,x)});const rows=[...m.values()].sort((a,b)=>b.rrf-a.rrf||b.best-a.best).slice(0,MAX_CANDIDATES);return rows.map((x,i)=>({...x,textRank:i+1,textRankScore:1/(1+i/80)}))}
-async function visualAnchorCandidates(typeCfg){if(!typeCfg?.loai_key)return[];const{data,error}=await supabase.rpc('timkiem_visual_anchor_candidates_v31',{p_loai_key:typeCfg.loai_key,p_so_luong:800,p_phien_ban_vector:VECTOR_VERSION});if(error)throw error;return(data||[]).map((x,i)=>({masp:String(x.masp||'').trim().toUpperCase(),visual_score:Number(x.visual_score||0),visual_rrf:Number(x.visual_rrf||0),visualRank:i+1,visualRankScore:1/(1+i/80)})).filter(x=>x.masp)}
-async function taxonomyMap(typeCfg,masps){const out=new Map();if(!typeCfg?.loai_key||!masps.length)return out;for(let i=0;i<masps.length;i+=800){const chunk=masps.slice(i,i+800);const{data,error}=await supabase.rpc('timkiem_ai_taxonomy_boost_v31',{p_loai_key:typeCfg.loai_key,p_masps:chunk});if(error)throw error;for(const x of(data||[]))out.set(String(x.masp||'').trim().toUpperCase(),Number(x.taxonomy_boost||0))}return out}
-function hybridFuse(textRows,visualRows,taxMap,hasAnchors){const m=new Map();for(const x of textRows)m.set(x.masp,{masp:x.masp,text:x.textRankScore||0,visual:0,textRaw:x.best||0});for(const x of visualRows){const row=m.get(x.masp)||{masp:x.masp,text:0,visual:0,textRaw:0};row.visual=Math.max(row.visual,x.visualRankScore||0);row.visualRaw=Math.max(Number(row.visualRaw||0),Number(x.visual_score||0));m.set(x.masp,row)}for(const row of m.values()){const tax=Number(taxMap.get(row.masp)||0);row.tax=tax;row.score=hasAnchors?(0.55*row.text+0.30*row.visual+tax):(0.82*row.text+tax);if(!row.text&&row.visual)row.score*=0.92}return[...m.values()].sort((a,b)=>b.score-a.score||b.textRaw-a.textRaw).slice(0,MAX_CANDIDATES).map((x,i)=>({masp:x.masp,score:x.score,rank:i+1}))}
 function extractSize(raw){let q=String(raw||'').trim(),size='';const letterMap={S:'38',M:'39',L:'40',XL:'41','2XL':'42','3XL':'43','4XL':'44','5XL':'45','6XL':'46','7XL':'47','8XL':'48'};let m=q.match(/(?:\bsize\b|\bsz\b|\bsai\b|\bcỡ\b)\s*[:\-]?\s*(38|39|40|41|42|43|44|45|46|47|48)\b/i);if(m){size=m[1];q=(q.slice(0,m.index)+' '+q.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim();return{query:q,size}}m=q.match(/(?:\bsize\b|\bsz\b|\bcỡ\b)\s*[:\-]?\s*(8XL|7XL|6XL|5XL|4XL|3XL|2XL|XL|L|M|S)\b/i);if(m){size=letterMap[m[1].toUpperCase()]||'';q=(q.slice(0,m.index)+' '+q.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim()}return{query:q||String(raw||'').trim(),size}}
 
 // API dung chung: khong doc/ghi giao dien, khong tu ghi hoc.
 let hangDoi=Promise.resolve();
-function timBangVanBan(raw,{conHieuLuc=()=>true,baoTienDo=()=>{},hybrid=false}={}){
+function taoVectorTrongNhom(raw,{conHieuLuc=()=>true,baoTienDo=()=>{}}={}){
  const run=async()=>{
-  const check=()=>{if(!conHieuLuc())throw new Error('DA_HUY_TIM_AI');};
-  check();
-  const original=String(raw||'').trim(); if(!original)throw Error('Chưa nhập mô tả.');
+  const check=()=>{if(!conHieuLuc())throw Error('DA_HUY_TIM_AI');};check();
+  const original=String(raw||'').trim();if(!original)throw Error('Chưa nhập mô tả.');
   dict=[];typeConfigs=[];await Promise.all([loadDict(),loadTypeConfigs()]);check();
-  const extracted=extractSize(original),typeCfg=detectType(extracted.query),p=parse(extracted.query),ens=variants(p,typeCfg),ps=prompts(ens);
-  const parts=[],vectors=[];
-  // Dung lai vector cho cham diem trong nhom; khong chay model lan hai.
-  const selectedPrompts=hybrid?ps.slice(0,6):ps;
-  // Hybrid: 2 RPC dong thoi, inference tuan tu de tranh canh tranh model WASM.
-  const batchSize=hybrid?2:1;
-  for(let i=0;i<selectedPrompts.length;i+=batchSize){
-   const batch=[];
-   for(const x of selectedPrompts.slice(i,i+batchSize)){
-    check();baoTienDo(`AI V3: đang tạo vector ${i+batch.length+1}/${selectedPrompts.length}…`);
-    const v=await textVec(x.text);check();if(v.length!==768||v.some(z=>!Number.isFinite(z))||!v.some(z=>z!==0))throw Error('Vector văn bản không tương thích 768 chiều.');
-    if(hybrid)vectors.push(vec(v));batch.push({x,v});
-   }
-   check();baoTienDo(`AI V3: đang tìm ngữ nghĩa ${i+1}–${i+batch.length}/${selectedPrompts.length}…`);
-   const rows=await Promise.all(batch.map(async({x,v})=>({...x,rows:await searchVector(v)})));check();parts.push(...rows);
-  }
-  const textRows=fuseText(parts);let visualRows=[];if(typeCfg)visualRows=await visualAnchorCandidates(typeCfg);check();
-  const unionMasps=uniq([...textRows.map(x=>x.masp),...visualRows.map(x=>x.masp)]);const taxMap=typeCfg?await taxonomyMap(typeCfg,unionMasps):new Map();check();
-  const candidates=hybridFuse(textRows,visualRows,taxMap,visualRows.length>0);
-  return {candidates,size:extracted.size,loaiKey:typeCfg?.loai_key||'',loaiLabel:typeCfg?.ten_hien_thi||'',nhomAi:(typeCfg?.nhom_boost||[]).map(x=>String(x).trim().toUpperCase()),prompts:parts.map(x=>x.text),vectors,unknown:p.unknown};
- };
- const job=hangDoi.then(run);hangDoi=job.catch(()=>{});return job;
+  const typeCfg=detectType(original),p=parse(original),ens=variants(p,typeCfg),ps=prompts(ens).slice(0,6);
+  // Keep a raw query fallback if V3 dictionary has uncovered words. No global vector lookup.
+  if(p.unknown.length&&!ps.some(x=>x.text===original)){if(ps.length===6)ps.pop();ps.push({kind:'RAW_VI',text:original});}
+  const vectors=[];for(const x of ps){check();baoTienDo(`Đang tạo vector mô tả ${vectors.length+1}/${ps.length}…`);const v=await textVec(x.text);check();if(v.length!==768||v.some(z=>!Number.isFinite(z))||!v.some(z=>z!==0))throw Error('Vector văn bản không tương thích 768 chiều.');vectors.push(vec(v));}
+  return {vectors,prompts:ps.map(x=>x.text),loaiKey:typeCfg?.loai_key||'',nhomTax:typeCfg?.nhom_boost||[],unknown:p.unknown};
+ };const job=hangDoi.then(run);hangDoi=job.catch(()=>{});return job;
 }
-
-return {timBangVanBan};
+return {taoVectorTrongNhom};
 }
