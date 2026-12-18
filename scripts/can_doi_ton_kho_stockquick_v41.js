@@ -1,7 +1,13 @@
 (function(){'use strict';
+// V4.2: chi mo rong sua dong ban le TU STOCKQUICK, admin chon thu cong.
+// Khong sua engine V3, adapter dung chung, hay RPC can doi hang loat.
+const NGUON_SIZE0='stockquick_size0_v42';
+const isManualSize0=req=>req?.loai==='ban'&&req.nguon_thu_cong===NGUON_SIZE0&&req.xac_nhan_size0===true&&req.sl===1;
+const yeuCauRpc=(req,sizes)=>isManualSize0(req)&&sizes.includes('0')?'rpc_xu_ly_yeu_cau_can_doi_size0_v42':'rpc_xu_ly_yeu_cau_can_doi_v352';
+const thucHienRpc=req=>isManualSize0(req)?'rpc_thuc_hien_can_doi_size0_v42':req.nguon_truc_tiep==='stockquick_v412'?'rpc_can_doi_truc_tiep_v412':'rpc_thuc_hien_can_doi_v34';
 async function xuLyYeuCau(req,oldRaw,notice){
  const sizes=[...new Set([req.size_cu,req.size_moi].filter(x=>x!=null).map(String))];
- const call=async(token=null)=>{const {data,error}=await window.supabase.rpc('rpc_xu_ly_yeu_cau_can_doi_v352',{p_masp:req.masp,p_sizes:sizes,p_xac_nhan:token});if(error)throw Error(error.message);if(data?.ok!==true)throw Error('Không xác nhận được yêu cầu kiểm kho');return data;};
+ const call=async(token=null)=>{const {data,error}=await window.supabase.rpc(yeuCauRpc(req,sizes),{p_masp:req.masp,p_sizes:sizes,p_xac_nhan:token});if(error)throw Error(error.message);if(data?.ok!==true)throw Error('Không xác nhận được yêu cầu kiểm kho');return data;};
  const canon=x=>Array.isArray(x)?x.map(canon):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])])):x;
  const snapshot=x=>{const {dau_vet,thoi_diem,yeu_cau_chuyen,...rest}=x;return JSON.stringify(canon(Object.fromEntries(Object.entries(rest).map(([k,v])=>[k,Array.isArray(v)?v.map(canon).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):v]))));};
  const found=await call(), rows=found.yeu_cau;if(!Array.isArray(rows))throw Error('Kết quả yêu cầu không hợp lệ');if(!rows.length)return oldRaw;
@@ -9,13 +15,13 @@ async function xuLyYeuCau(req,oldRaw,notice){
  if(rows.some(r=>r.co_the_huy!==true))throw Error('Có yêu cầu đang hoạt động hoặc chưa đủ điều kiện hủy. Không thay đổi yêu cầu nào. '+lines);
  if(!confirm(`Mã ${req.masp}: ${rows.length} yêu cầu kiểm kho tự động cũ liên quan.\n${lines}\n\nChỉ xác nhận nếu đã kiểm tra và các yêu cầu này không còn cần thiết. Hủy yêu cầu, KHÔNG chuyển hàng hoặc sửa hóa đơn. Tiếp tục?`))return null;
  const before=await window.CanDoiTonKhoPopupV3.tai(req.masp);
- if(snapshot(oldRaw)!==snapshot(before.raw)||before.p.blocked||before.p.boQuaSize0||before.p.tong<0)throw Error('Dữ liệu nghiệp vụ đã thay đổi; đóng và mở lại Cân đối ngay. Chưa hủy yêu cầu.');
+ if(snapshot(oldRaw)!==snapshot(before.raw)||before.p.blocked||(!isManualSize0(req)&&before.p.boQuaSize0)||before.p.tong<0)throw Error('Dữ liệu nghiệp vụ đã thay đổi; đóng và mở lại Cân đối ngay. Chưa hủy yêu cầu.');
  const result=await call(rows);if(result.so_huy!==rows.length)throw Error('Chưa xác nhận đủ số yêu cầu đã hủy; tải lại dữ liệu');
  notice.textContent=`Đã hủy ${result.so_huy} yêu cầu kiểm kho cũ. Đang phân tích lại…`;
  const fresh=await window.CanDoiTonKhoPopupV3.tai(req.masp);
  document.dispatchEvent(new CustomEvent('cdv34-updated',{detail:{...fresh,focus:'Đã hủy yêu cầu kiểm kho cũ'}}));
  // Không dùng phương án cũ nếu có bất kỳ thay đổi nguồn nào ngoài danh sách yêu cầu.
- if(snapshot(oldRaw)!==snapshot(fresh.raw)||fresh.p.blocked||fresh.p.boQuaSize0||fresh.p.tong<0){notice.textContent+= ' Dữ liệu nghiệp vụ đã thay đổi.';throw Error('Đã hủy yêu cầu, nhưng cần đóng và mở lại Cân đối ngay để chọn phương án mới. Chưa ghi chứng từ.');}
+ if(snapshot(oldRaw)!==snapshot(fresh.raw)||fresh.p.blocked||(!isManualSize0(req)&&fresh.p.boQuaSize0)||fresh.p.tong<0){notice.textContent+= ' Dữ liệu nghiệp vụ đã thay đổi.';throw Error('Đã hủy yêu cầu, nhưng cần đóng và mở lại Cân đối ngay để chọn phương án mới. Chưa ghi chứng từ.');}
  notice.textContent=`Đã hủy ${result.so_huy} yêu cầu cũ và phân tích lại. Kiểm tra máy chủ theo dữ liệu mới; chưa ghi chứng từ.`;
  return fresh.raw;
 }
@@ -41,7 +47,47 @@ function canhBaoThieuChuyen(raw,cs,size){
  if(noSale)warnings.push('Không có giao dịch bán ở nơi nhận. Đặc biệt cần loại trừ xuất chuyển thừa; chỉ bổ sung nếu thực sự có lần chuyển chưa lập phiếu.');
  return {warnings,docs,noSale};
 }
+// Chi goi khi ton size 0 co mat o mot trong hai co so, hoac dang chon o size 0.
+// Giu nguyen moi quy tac an toan: 1 chiec, nguon am theo chung tu,
+// dich duong tai cung CS, hoa don ban le chinh thuc, chua can doi.
+function optionsSize0(p,raw,cs,size){
+ if(!['cs1','cs2'].includes(cs)||!(p.boQuaSize0||size==='0')||p.blocked||p.tong<0||!raw.dau_vet||p.rows.reduce((a,r)=>a+Math.max(0,-N(r.ton_ct)),0)>=N(raw.cai_dat_v34?.nguong_am_lon??10))return [];
+ const src=p.rows.find(r=>r.coso===cs&&String(r.size)===size);
+ if(!src||N(src.ton_ct)>=0)return [];
+ const lich=raw.lich_su||[],logged=new Set((raw.log_can_doi||[]).map(l=>l.sohd));
+ const docs=new Map();
+ for(let i=0;i<lich.length;i++){
+  const x=lich[i];
+  if(x.coso===cs&&String(x.size)===size&&x.loaihd==='ban'+cs&&new RegExp('^ban'+cs+'_[0-9]+$').test(x.sohd||'')&&N(x.sl)===1&&N(x.bien_dong)===-1&&/^[1-9][0-9]*$/.test(String(x.id??''))&&!logged.has(x.sohd))docs.set(i,x);
+ }
+ if(!docs.size)return [];
+ const targets=p.rows.filter(r=>r.coso===cs&&String(r.size)!==size&&/^[0-9A-Za-z]+$/.test(String(r.size))&&N(r.ton_ct)>=1);
+ const dist=t=>/^\d+$/.test(t)&&/^\d+$/.test(size)?Math.abs(Number(t)-Number(size)):999;
+ targets.sort((a,b)=>dist(String(a.size))-dist(String(b.size))||String(a.size).localeCompare(String(b.size),'vi',{numeric:true}));
+ const opts=[];
+ for(const dest of targets){
+  const t=String(dest.size),isTarget=x=>x.coso===cs&&String(x.size)===t;
+  // Cung dieu kien lich su voi RPC V3.4: size dich phai co hang truoc luc ban,
+  // va khong duoc tao/tang am lich su tai cac moc sau. Server van kiem tra lai.
+  let lastBad=-1,ton=0;
+  for(let i=0;i<lich.length;i++)if(isTarget(lich[i])&&(!Number.isFinite(Number(lich[i].ton_luy_ke))||N(lich[i].ton_luy_ke)<1))lastBad=i;
+  const candidates=[];
+  for(let i=0;i<lich.length;i++){
+   if(docs.has(i)&&i>lastBad&&ton>=1)candidates.push(docs.get(i));
+   if(isTarget(lich[i]))ton+=N(lich[i].bien_dong);
+  }
+  if(!candidates.length)continue;
+  candidates.sort((a,b)=>Number(N(a.ton_luy_ke)>=0)-Number(N(b.ton_luy_ke)>=0)||String(b.ngay).localeCompare(String(a.ngay)));
+  const g={ma:'L03',muc:'C',noi_dung:`${cs.toUpperCase()}: nghi bán nhầm ${size} → ${t} × 1`,preview:[
+   {coso:cs,size,truoc:N(src.ton_ct),sau:N(src.ton_ct)+1},
+   {coso:cs,size:t,truoc:N(dest.ton_ct),sau:N(dest.ton_ct)-1}
+  ],chungtu:candidates,ly_do:'Chỉ xử lý sau khi đối chiếu hàng thực tế và đúng dòng hóa đơn.'};
+  opts.push({g,i:opts.length,k:{loai:'ban',masp:p.masp,coso:cs,size_cu:size,size_moi:t,sl:1,docs:candidates},partial:false,direct:false,manualSize0:true});
+ }
+ return opts;
+}
 function options(p,raw,cs,size,api,engine){
+ if(p.boQuaSize0||size==='0')return optionsSize0(p,raw,cs,size);
  return (p.goiY||[]).flatMap((g,i)=>{
   const hit=(g.preview||[]).find(r=>r.coso===cs&&String(r.size)===size&&N(r.truoc)<0&&N(r.sau)>N(r.truoc));if(!hit)return [];
   let k=api.lenhTuGoiY(g,p.masp),partial=false;
@@ -70,9 +116,9 @@ function options(p,raw,cs,size,api,engine){
   return [{g,i,k,partial,direct,warning}];
  });
 }
-async function call(req,write){const {data,error}=await window.supabase.rpc(req.nguon_truc_tiep==='stockquick_v412'?'rpc_can_doi_truc_tiep_v412':'rpc_thuc_hien_can_doi_v34',{p_lenh:req,p_thuc_hien:write});if(error)throw Error(error.message);if(data?.ok!==true)throw Error('Máy chủ chưa xác nhận');return data;}
+async function call(req,write){const {data,error}=await window.supabase.rpc(thucHienRpc(req),{p_lenh:req,p_thuc_hien:write});if(error)throw Error(error.message);if(data?.ok!==true)throw Error('Máy chủ chưa xác nhận');return data;}
 async function mo(popup,masp,cs,size){
- if(busy||window.CanDoiV40Busy||!['cs1','cs2'].includes(cs)||!size)return;
+ if(busy||window.CanDoiV40Busy||!['cs1','cs2'].includes(cs)||size==null||String(size).trim()==='')return;
  masp=String(masp).trim().toUpperCase();size=String(size).trim();
  let host=popup.querySelector('.sq-can-doi-v41');if(!host){host=E('section');host.className='sq-can-doi-v41';host.style.cssText='border:1px solid #a9b9cd;border-radius:5px;padding:8px;margin:6px 0;background:#fff;color:#172438;font:14px Arial;max-width:100%;box-sizing:border-box';const layout=popup.querySelector('.sq-stock-layout');if(layout)layout.after(host);else popup.append(host);}
  const token=Symbol();host._token=token;host.replaceChildren();const head=E('strong',`Cân đối ${cs.toUpperCase()} · size ${size}`),msg=E('div','Đang đọc tồn kho…'),list=E('div');msg.style.margin='6px 0';host.append(head,B('Đóng',()=>{if(!busy)host.remove();}),msg,list);
@@ -82,12 +128,13 @@ async function mo(popup,masp,cs,size){
  await import('/scripts/can_doi_ton_kho_v3.js?v=343');await import('/scripts/can_doi_ton_kho_popup_v3.js?v=343');await import('/scripts/can_doi_ton_kho_thuc_hien_v352.js?v=352');
  const P=window.CanDoiTonKhoPopupV3,api=window.CanDoiTonKhoThucHienV352,engine=window.CanDoiTonKhoV3;
  let {raw,p}=await P.tai(masp);if(!alive())return;
- if(p.boQuaSize0||size==='0'){msg.textContent='Bỏ qua mã còn tồn size 0.';return;}
  if(p.lechCache?.length){const {error}=await window.supabase.rpc('rpc_dong_bo_cache_can_doi_v342',{p_masp:masp,p_dau_vet:raw.dau_vet});({raw,p}=await P.tai(masp));if(!alive())return;if(error&&p.lechCache?.length)throw Error(error.message);}
  if(p.blocked||p.tong<0||p.rows.reduce((a,r)=>a+Math.max(0,-N(r.ton_ct)),0)>=N(raw.cai_dat_v34?.nguong_am_lon??10)||!raw.dau_vet){msg.textContent='Dữ liệu chưa nhất quán, tổng âm hoặc âm lớn: chưa cho phép ghi.';return;}
  const row=p.rows.find(r=>r.coso===cs&&String(r.size)===size);if(!row||N(row.ton_ct)>=0){msg.textContent='Ô này không còn âm theo chứng từ. Mở lại popup để xem tồn mới.';return;}
+ const manualSize0=p.boQuaSize0||size==='0';
  const opts=options(p,raw,cs,size,api,engine);msg.textContent=`Tồn chứng từ ${row.ton_ct}. Chọn đúng phương án đã kiểm hàng thực tế.`;
- if(!opts.length){msg.textContent+=' Chưa có phương án phù hợp.';return;}
+ if(manualSize0)msg.textContent+=' Có size 0: chỉ cân đối bán nhầm thủ công, mỗi lần 1 chiếc.';
+ if(!opts.length){msg.textContent+=manualSize0?' Chưa có dòng bán SL=1 và size đích đủ điều kiện tồn hiện tại/lịch sử.':' Chưa có phương án phù hợp.';return;}
  const form=E('div');let pending=null;opts.forEach((o,i)=>{const b=B(`PA${i+1}. ${o.g.noi_dung}${o.partial?' · xử lý 1 chiếc trước':''}${o.direct?' · cần đối chiếu':''}`,()=>choose(o));b.style.cssText='display:block;text-align:left;width:100%;white-space:normal;margin:3px 0;padding:5px';if(!o.k){b.disabled=true;b.textContent+=' · chỉ xem/kiểm tra';b.title=o.g.ly_do||'';}list.append(b);if(o.warning?.warnings.length){const w=E('div',o.warning.warnings.join(' '));w.style.cssText='font-size:12px;color:#9b4b00;padding:2px 5px';list.append(w);}});host.append(form);
  function choose(o){if(busy||pending)return;form.replaceChildren();const {docs,...base}=o.k;const title=E('b',o.g.noi_dung+(o.partial?' (ghi 1 chiếc)':''));form.append(title);let sel,gia,km,review;
  if(o.direct){
@@ -97,10 +144,16 @@ async function mo(popup,masp,cs,size){
   review=E('input');review.type='checkbox';const lb=E('label');lb.append(review,document.createTextNode(' Đã kiểm hàng, đối chiếu phiếu gốc (nếu có), xác nhận hàng đã chuyển thực tế nhưng thiếu phiếu, không phải chuyển thừa/nhầm hoặc trả NCC sai.'));box.append(lb);form.append(box);
  }
 
- if(docs){sel=E('select');sel.style.maxWidth='100%';const blank=E('option','Chọn đúng dòng hóa đơn');blank.value='';sel.append(blank);for(const d of docs){const opt=E('option',`${d.sohd} · ${d.ngay} · ID ${d.id}`);opt.value=String(d.id);sel.append(opt);}if(docs.length===1)sel.value=String(docs[0].id);form.append(E('div','Chứng từ bán:'),sel);}
+ if(docs){sel=E('select');sel.style.maxWidth='100%';const blank=E('option','Chọn đúng dòng hóa đơn');blank.value='';sel.append(blank);for(const d of docs){const opt=E('option',`${d.sohd} · ${d.ngay} · ID ${d.id}`);opt.value=String(d.id);sel.append(opt);}if(docs.length===1&&!o.manualSize0)sel.value=String(docs[0].id);form.append(E('div','Chứng từ bán:'),sel);}
+ if(o.manualSize0){
+  review=E('input');review.type='checkbox';
+  const lb=E('label');lb.style.cssText='display:block;background:#fff5db;color:#754000;padding:6px;margin:5px 0';
+  lb.append(review,document.createTextNode(' Đã kiểm hàng thực tế và đối chiếu đúng dòng bán lẻ bị nhầm size. Chỉ sửa 1 chiếc, không thay đổi doanh thu.'));
+  form.append(lb);
+ }
  if(base.loai==='thieu_chuyen'){gia=E('input');km=E('input');for(const x of [gia,km]){x.type='number';x.min='0';x.style.width='100px';}gia.value=raw.gia_chuyen_tham_khao?.gia??'';km.value=raw.gia_chuyen_tham_khao?.khuyenmai_danh_muc??'0';km.placeholder='Bỏ trống = 0';form.append(E('div','Giá chuyển / KM mỗi SP (không bắt buộc)'),gia,km,E('div','Chỉ bổ sung phiếu cho hàng đã chuyển thực tế.'));}
  const reason=E('input');reason.placeholder='Ghi chú (không bắt buộc)';reason.maxLength=500;reason.style.cssText='width:95%;margin:6px 0';form.append(reason);const out=E('div');const run=B('Thực hiện phương án',async()=>{
- if(busy||window.CanDoiV40Busy||!alive())return;let req={...base,dau_vet:raw.dau_vet};if(!pending){if(o.direct){if(!review.checked){out.textContent='Cần xác nhận đã đối chiếu trước khi thực hiện.';return;}req.nguon_truc_tiep='stockquick_v412';req.xac_nhan_doi_chieu=true;}if(sel){if(!sel.value){out.textContent='Chọn dòng hóa đơn đúng.';return;}req.ct_id=Number(sel.value);}if(gia){const kmValue=kmLuu(km.value);if(!/^\d{1,12}(\.\d{1,2})?$/.test(gia.value)||!/^\d{1,12}(\.\d{1,2})?$/.test(kmValue)||N(kmValue)>N(gia.value)){out.textContent='Giá/KM không hợp lệ.';return;}req.gia=gia.value;req.km=kmValue;}}
+ if(busy||window.CanDoiV40Busy||!alive())return;let req={...base,dau_vet:raw.dau_vet};if(!pending){if(o.direct){if(!review.checked){out.textContent='Cần xác nhận đã đối chiếu trước khi thực hiện.';return;}req.nguon_truc_tiep='stockquick_v412';req.xac_nhan_doi_chieu=true;}if(sel){if(!sel.value){out.textContent='Chọn dòng hóa đơn đúng.';return;}req.ct_id=o.manualSize0?sel.value:Number(sel.value);}if(o.manualSize0){if(!review.checked){out.textContent='Xác nhận đã kiểm hàng và đúng dòng hóa đơn trước khi thực hiện.';return;}req.nguon_thu_cong=NGUON_SIZE0;req.xac_nhan_size0=true;}if(gia){const kmValue=kmLuu(km.value);if(!/^\d{1,12}(\.\d{1,2})?$/.test(gia.value)||!/^\d{1,12}(\.\d{1,2})?$/.test(kmValue)||N(kmValue)>N(gia.value)){out.textContent='Giá/KM không hợp lệ.';return;}req.gia=gia.value;req.km=kmValue;}}
  busy=true;run.disabled=true;let committed=false;try{
  if(!pending){const fresh=await xuLyYeuCau(req,raw,out);if(!fresh||!alive())return;raw=fresh;req.dau_vet=raw.dau_vet;const preview=await call(req,false);if(!alive())return;if(!preview.duoc_bat){out.textContent='Quyền ghi nghiệp vụ đang tắt.';return;}const lines=preview.preview.map(r=>`${r.coso} size ${r.size}: ${r.truoc} → ${r.sau}`).join('\n');if(!confirm(`Ghi thật ${masp}\n${title.textContent}\n${lines}\n${(preview.sohd||[]).join(' / ')}\n${preview.kiem_ton_can_danh_dau_loi_thoi?.length||0} dòng kiểm tồn cũ sẽ đánh dấu lỗi thời.\nXác nhận đúng nghiệp vụ thực tế?`))return;
  pending={...req,ma_yeu_cau:crypto.randomUUID(),ly_do:lyDoLuu(reason.value),xac_nhan:true};unresolved.set(masp,pending.ma_yeu_cau);for(const x of [sel,gia,km,reason,review])if(x)x.disabled=true;}
@@ -109,5 +162,5 @@ async function mo(popup,masp,cs,size){
  });form.append(run,out);}
  }catch(e){if(alive())msg.textContent='Không thể phân tích: '+e.message;}
 }
-window.CanDoiStockQuickV41={mo,options,lyDoLuu,kmLuu,canhBaoThieuChuyen};
+window.CanDoiStockQuickV41={mo,options,optionsSize0,lyDoLuu,kmLuu,canhBaoThieuChuyen,yeuCauRpc,thucHienRpc};
 })();
