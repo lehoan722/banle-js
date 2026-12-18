@@ -247,7 +247,7 @@ function ensureStyle() {
     .ps90-detail-header{display:flex;align-items:start;justify-content:space-between;gap:6px;margin-bottom:7px}
     .ps90-detail-close{border:0;background:#f1f5f9;border-radius:7px;padding:3px 8px;cursor:pointer;font-size:18px}
     .ps90-detail-row{padding:9px 0;border-top:1px solid #e2e8f0}
-    .ps90-detail-open{margin-top:5px;border:1px solid #a5cbee;border-radius:6px;
+    .ps90-detail-open{display:inline-block;text-decoration:none;margin-top:5px;border:1px solid #a5cbee;border-radius:6px;
       color:#0b65ac;background:#eff6ff;padding:5px 9px;cursor:pointer;font-weight:700}
     .ps90-detail-small{font-size:12px;color:#475569;overflow-wrap:anywhere}
     .ps90-detail-note{margin:5px 0 2px;padding:5px 7px;background:#f1f7fd;border-radius:5px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:#334155}
@@ -444,7 +444,7 @@ async function fetchSaleInvoices(masp, ngay, direction) {
       if (!saleTypes.has(type)) continue;
       const item = groups.get(h.sohd);
       if (!item) continue;
-      rows.push({ ...item, manv: h.manv, created_at: h.created_at, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
+      rows.push({ ...item, manv: h.manv, created_at: h.created_at, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, loaihd: h.loaihd, diadiem: h.diadiem, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
     }
   }
   return rows.sort((a,b) => a.sohd.localeCompare(b.sohd, "vi", {numeric:true}));
@@ -457,7 +457,7 @@ async function boSungThongTinHoaDon(rows) {
   for (let i = 0; i < ids.length; i += 100) {
     try {
       const { data, error } = await supabase.from("hoadon_banle")
-        .select("sohd,created_at,kiem_nhapkho").in("sohd", ids.slice(i, i + 100));
+        .select("sohd,created_at,kiem_nhapkho,loaihd,diadiem").in("sohd", ids.slice(i, i + 100));
       if (error) throw error;
       for (const h of data || []) headers.set(h.sohd, h);
     } catch (err) {
@@ -466,15 +466,64 @@ async function boSungThongTinHoaDon(rows) {
   }
   return rows.map(r => {
     const h = headers.get(r.sohd);
-    return { ...r, created_at: h?.created_at, kiem_nhapkho: h?.kiem_nhapkho, thongtin_hd_ok: !!h };
+    return { ...r, created_at: h?.created_at, kiem_nhapkho: h?.kiem_nhapkho, loaihd: h?.loaihd || r.loaihd, diadiem: h?.diadiem || r.diadiem, thongtin_hd_ok: !!h };
   });
 }
 
-function openTransferInvoice(sohd) {
-  const url = `${window.location.origin}/xemhoadon111.html?sohd=${encodeURIComponent(sohd)}`;
-  // "noopener" có thể trả về null dù tab mới đã mở thành công.
-  // Không fallback sang location.href: phải giữ nguyên trang đang làm việc.
-  window.open(url, "_blank", "noopener");
+// Mở chứng từ gốc theo số HĐ đã lưu, không qua danh sách xem hóa đơn.
+// Các trang nghiệp vụ dùng main.js đã có luồng tự nạp ?sohd= sau đăng nhập.
+const PS90_TRANG_CHUNG_TU = new Map([
+  ["bancs1", "/banlemtcs1.html"], ["bancs2", "/banlemtcs2.html"],
+  ["bancs1t", "/banlemtcs1.html"], ["bancs2t", "/banlemtcs2.html"],
+  ["bannvcs1", "/bannvcs1.html"], ["bannvcs2", "/bannvcs2.html"],
+  ["nmcs1", "/nhapmoimtcs1.html"], ["nmcs2", "/nhapmoimtcs2.html"],
+  ["xcncs1", "/ccn1v2cs1.html"], ["xcncs2", "/ccn2v1cs2.html"],
+  ["ncncs1", "/ccn1v2cs1.html"], ["ncncs2", "/ccn2v1cs2.html"],
+  ["nhapkiemcs1", "/nhapkiemcs1.html"], ["nhapkiemcs2", "/nhapkiemcs2.html"],
+  ["nkcs1", "/nhapkiemcs1.html"], ["nkcs2", "/nhapkiemcs2.html"],
+  ["xuatkiemcs1", "/xuatkiemcs1.html"], ["xuatkiemcs2", "/xuatkiemcs2.html"],
+  ["xkcs1", "/xuatkiemcs1.html"], ["xkcs2", "/xuatkiemcs2.html"],
+  ["nhaptamcs1", "/nhaptamcs1.html"], ["nhaptamcs2", "/nhaptamcs2.html"],
+  ["ntcs1", "/nhaptamcs1.html"], ["ntcs2", "/nhaptamcs2.html"],
+  ["nhapdoics1", "/nhapdoimtcs1.html"], ["nhapdoics2", "/nhapdoimtcs2.html"],
+  ["ndoics1", "/nhapdoimtcs1.html"], ["ndoics2", "/nhapdoimtcs2.html"],
+  ["xuathuycs1", "/xuathuycs1.html"], ["xuathuycs2", "/xuathuycs2.html"],
+  ["xhcs1", "/xuathuycs1.html"], ["xhcs2", "/xuathuycs2.html"],
+  ["tralaincccs1", "/tralaincccs1.html"], ["tralaincccs2", "/tralaincccs2.html"]
+]);
+
+function buildInvoiceUrl(row) {
+  const sohd = String(row?.sohd ?? "").trim();
+  if (!sohd) return null;
+  const prefix = sohd.split("_")[0].toLowerCase();
+  const headerType = String(row.loaihd ?? "").trim().toLowerCase();
+  const branchValue = String(row.diadiem || row.coso || "").trim().toLowerCase();
+  const branchHint = ["cs1", "cs2"].includes(branchValue) ? branchValue : "";
+  // Prefix đúng của chứng từ được ưu tiên; header chỉ bổ sung cho số HĐ cũ.
+  const known = type => PS90_TRANG_CHUNG_TU.has(type) || type === "blt250608";
+  const type = known(prefix) ? prefix : headerType;
+  const branch = type.match(/cs([12])t?$/)?.[1];
+  const diadiem = branch ? `cs${branch}` : branchHint;
+  let path = PS90_TRANG_CHUNG_TU.get(type);
+  // Loại bán lịch sử không có cơ sở trong prefix: lấy cơ sở của chính hóa đơn.
+  if (!path && type === "blt250608" && diadiem) {
+    path = `/banlemt${diadiem}.html`;
+  }
+  const direct = Boolean(path);
+  // Loại lạ chưa có trang nghiệp vụ: giữ đường xem theo số HĐ thay vì đoán sai.
+  const url = new URL(path || "/xemhoadon111.html", window.location.origin);
+  url.searchParams.set("sohd", sohd); // GIỮ NGUYÊN số HĐ, kể cả chứng từ lịch sử.
+  if (direct) {
+    if (diadiem) url.searchParams.set("diadiem", diadiem);
+    if (/^(xcn|ncn)cs[12]$/.test(type)) url.searchParams.set("loaihd", type);
+  }
+  return { href: url.href, direct };
+}
+
+function invoiceOpenLink(row) {
+  const target = buildInvoiceUrl(row);
+  if (!target) return "";
+  return `<a class="ps90-detail-open" href="${esc(target.href)}" target="_blank" rel="noopener noreferrer">${target.direct ? "Xem hóa đơn" : "Xem hóa đơn qua danh sách"}</a>`;
 }
 
 function setupDragHead(card, head, onMoveStart) {
@@ -602,8 +651,7 @@ async function open(maspRaw) {
           rows.map(r => `<div class="ps90-detail-row"><strong>${esc(r.sohd)}</strong>` +
             `<div class="ps90-detail-small">${esc(vnDate(r.ngay))} · ${esc(gioHoaDon(r.created_at))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}${isSale && r.sizeText ? ` · Size: ${esc(r.sizeText)}` : ""}</div>` +
             `<div class="ps90-detail-note"><strong>Ghi chú:</strong> ${esc(r.thongtin_hd_ok ? (String(r.kiem_nhapkho ?? "").trim() || "Không có") : "Không đọc được thông tin bổ sung")}</div>` +
-            `<button class="ps90-detail-open" data-sohd="${esc(r.sohd)}" type="button">Xem hóa đơn</button></div>`).join("");
-        content.querySelectorAll(".ps90-detail-open").forEach(btn => btn.addEventListener("click", () => openTransferInvoice(btn.dataset.sohd)));
+            invoiceOpenLink(r) + "</div>").join("");
       }
       move();
     } catch(err) {

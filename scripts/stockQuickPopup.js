@@ -62,7 +62,7 @@
     stockQuickDhkhanLoadPromise = (async () => {
       try {
         // datHangChuyenKhoKhan.js là ES module nên dùng dynamic import từ file StockQuick dạng script thường.
-        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=415");
+        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=20261218-khan1");
 
         // Có thể một trang cũ đã init module trong lúc dynamic import đang chạy.
         if (window.DatHangChuyenKhoKhan?.openFromStockQuick) return true;
@@ -1234,7 +1234,7 @@ data-color-masp="${targetMasp}"
     try {
       if (!window.PhatSinh90NgayPopup?.open) {
         if (!phatSinh90NgayLoadPromise) {
-          phatSinh90NgayLoadPromise = import("/scripts/phatSinh90NgayPopup.js?v=20261206_ban2")
+          phatSinh90NgayLoadPromise = import("/scripts/phatSinh90NgayPopup.js?v=20261218-mohoadon1")
             .catch((err) => {
               phatSinh90NgayLoadPromise = null;
               throw err;

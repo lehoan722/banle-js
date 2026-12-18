@@ -375,15 +375,16 @@ function buildSuggestedPresetMaps(items) {
     const dir = norm(x.huong_chuyen).toLowerCase();
     if (!SIZE_OPTIONS.includes(size)) return;
 
-    const qty = Math.max(1, Number(x.soluong || 1));
-    qtyMap.set(size, Number(qtyMap.get(size) || 0) + qty);
+    // Đặt KHẨN: mỗi size được gợi ý chỉ điền 1; không lấy SL từ luật cân đối kho.
+    // Người dùng vẫn sửa trực tiếp ô SL trước khi lưu. Không cộng dồn gợi ý trùng size.
+    qtyMap.set(size, 1);
 
     // Gợi ý của StockQuick là theo TỪNG SIZE. Không được gom mất hướng.
     // Nếu cùng một size bất thường xuất hiện cả 2 hướng thì để trống để người dùng
     // quyết định bằng hướng mặc định, tránh tự gán sai.
     if (["1v2", "2v1"].includes(dir)) {
       const oldDir = dirMap.get(size);
-      dirMap.set(size, !oldDir || oldDir === dir ? dir : "");
+      dirMap.set(size, !dirMap.has(size) || oldDir === dir ? dir : "");
     }
   });
 
@@ -403,7 +404,7 @@ async function openFromStockQuick(popup,payload) {
   }
 
   // Khẩn cấp KHÔNG phụ thuộc luật gợi ý.
-  // Nếu có gợi ý thì dùng để điền sẵn SL và, khi toàn bộ gợi ý cùng một hướng,
+  // Nếu có gợi ý thì điền SL mặc định 1 cho mỗi size và, khi toàn bộ gợi ý cùng một hướng,
   // dùng luôn hướng đó làm hướng mặc định. Nếu gợi ý lẫn 2 hướng thì dùng hướng
   // mặc định "cơ sở khác -> cơ sở đang đặt" để người dùng tự quyết định.
   const suggestedDirs = [...new Set(
