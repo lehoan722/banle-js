@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Hoàn Tuyết | Thử nghiệm AI Search Hub V1.1</title>
+<style>
+:root{color-scheme:light;--ink:#202629;--muted:#65716e;--line:#dfe4df;--accent:#145c4c;--bg:#f5f6f2;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:15px}button,input,select{font:inherit}button,a{touch-action:manipulation}
+header{background:#142e28;color:white;padding:18px max(20px,calc((100vw - 1380px)/2));display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.brand{font-size:19px;letter-spacing:.12em;font-weight:800}.subtitle{font-size:12px;color:#b9d2c9;margin-top:3px}.preview{border:1px solid #8eb9a9;border-radius:6px;padding:7px 10px;color:#e4f6eb;font-size:12px}
+main{max-width:1380px;margin:auto;padding:22px}.auth{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:13px 16px;background:white;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}.auth p{margin:0}.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px}h1{font-size:25px;margin:0 0 7px;letter-spacing:-.03em}h2{font-size:19px;margin:0 0 10px}p{line-height:1.5}.muted{color:var(--muted);font-size:13px}.search-row{display:grid;grid-template-columns:minmax(0,1fr) 145px 130px;gap:12px;align-items:end;margin-top:18px}label{display:block;font-size:13px;font-weight:650;margin-bottom:6px}input,select{width:100%;padding:12px;border:1px solid #bac7c0;border-radius:7px;background:white;color:var(--ink);min-height:46px}input:focus,select:focus,button:focus-visible,a:focus-visible{outline:3px solid #9dc9b9;outline-offset:2px}button,.btn{border:1px solid var(--line);border-radius:7px;padding:11px 14px;font-weight:650;background:white;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;justify-content:center;align-items:center;gap:6px}.primary{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.52;cursor:not-allowed}.samples{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.samples button{padding:6px 10px;font-size:13px;font-weight:500}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}.status{padding:11px 13px;border-radius:7px;background:#eff6f2;color:#245745;white-space:pre-wrap}.status:empty{display:none}.status.error{background:#fff0ee;color:#8e291f}.results{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.results.compare{grid-template-columns:repeat(2,minmax(0,1fr))}.resultpanel{min-width:0}.resulthead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.resulthead h2{margin:0}.metric-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.metric{background:#f0f3ee;padding:9px 11px;border-radius:7px;min-width:94px}.metric strong{display:block;font-size:16px}.metric span{font-size:12px;color:var(--muted)}.info{font-size:13px;color:#45534c;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}.compare .grid{grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}.product{border:1px solid var(--line);border-radius:9px;overflow:hidden;background:white;min-width:0}.imagebox{position:relative;background:#eef1ee;aspect-ratio:4/5;overflow:hidden}.imagebox img{height:100%;width:100%;object-fit:contain}.rank{position:absolute;top:8px;left:8px;background:#17382e;color:white;border-radius:5px;padding:4px 7px;font-size:12px}.pbody{padding:10px;overflow-wrap:anywhere}.pcode{font-weight:750;font-size:14px}.pname{font-size:13px;color:var(--muted);margin:4px 0 8px}.price{font-weight:800;color:var(--accent);font-size:16px}.oldprice{text-decoration:line-through;color:#818884;font-size:12px;margin-right:6px}.sizes{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.size{padding:3px 6px;border-radius:4px;background:#eef1ed;font-size:12px}.size.wanted{background:#145c4c;color:white}.note{font-size:12px;line-height:1.4;color:#8a5623;margin-top:7px}.score{font-size:12px;color:var(--muted);margin-top:8px}.shared{font-size:12px;color:var(--accent);margin-top:5px}details{margin-top:14px}summary{cursor:pointer;font-size:13px;color:var(--accent)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f5f6f2;padding:10px;border-radius:7px;max-height:360px;overflow:auto}footer{color:var(--muted);font-size:12px;padding:0 22px 24px;max-width:1380px;margin:auto}[hidden]{display:none!important}
+@media(max-width:850px){.results.compare{grid-template-columns:1fr}.search-row{grid-template-columns:1fr 1fr}.search-row>div:first-child{grid-column:1/-1}main{padding:14px}.panel{padding:14px}}
+@media(max-width:420px){.grid,.compare .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.search-row{gap:8px}.metric{min-width:82px}}
+</style>
+</head>
+<body>
+<header><div><div class="brand">HOÀN TUYẾT</div><div class="subtitle">AI Search Hub · V1.1</div></div><span class="preview">PREVIEW · ai-search-hub-v101</span></header>
+<main>
+<section class="auth" aria-label="Trạng thái đăng nhập"><p id="authStatus" role="status">Đang kiểm tra phiên quản trị…</p><div class="actions" style="margin:0"><a id="login" class="btn" href="/login.html?redirect=%2Ftim_kiem_ai_hub_thu_nghiem.html" hidden>Đăng nhập quản trị</a><button id="logout" type="button" hidden>Đổi tài khoản</button><button id="check" type="button">Kiểm tra lại</button></div></section>
+<section class="panel">
+<h1>Tìm hàng bằng mô tả</h1>
+<p class="muted">Tìm sản phẩm còn hàng theo cơ sở, sử dụng bộ lọc V2 và AI xếp hạng trên máy chủ. Chỉ đọc dữ liệu, không tạo hóa đơn hay sửa tồn kho.</p>
+<form id="searchForm">
+<div class="search-row">
+<div><label for="query">Mô tả sản phẩm</label><input id="query" maxlength="240" required placeholder="Ví dụ: quần bò size 42" autocomplete="off" disabled></div>
+<div><label for="branch">Cơ sở</label><select id="branch" disabled><option value="cs1">Cơ sở 1</option><option value="cs2">Cơ sở 2</option></select></div>
+<button class="primary" id="search" type="submit" disabled>Tìm hàng</button>
+</div>
+<div class="samples" aria-label="Mô tả mẫu"><button type="button" data-query="quần bò size 42" disabled>Quần bò size 42</button><button type="button" data-query="áo phông bẻ kẻ" disabled>Áo phông bẻ kẻ</button><button type="button" data-query="áo len cộc kẻ ngang" disabled>Áo len cộc kẻ ngang</button></div>
+<div class="actions"><button id="compare" type="button" disabled>So sánh với V2</button><a class="btn" href="/timkiemnhanh_v2.html" target="_blank" rel="noopener">Mở Tìm nhanh V2</a><span class="muted">V2 có thể tải mô hình trên máy lần đầu, chỉ chạy khi bấm so sánh.</span></div>
+</form>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</section>
+<div id="comparison" class="status" hidden role="status"></div>
+<div id="results" class="results">
+<section id="hubPanel" class="panel resultpanel" aria-label="Kết quả Hub"><div class="resulthead"><h2>AI Search Hub — máy chủ</h2><button id="more" hidden>Tải thêm 10 mẫu</button></div><div id="hubMetrics" class="metric-row"></div><div id="hubInfo" class="info">Chưa tìm sản phẩm.</div><div id="hubGrid" class="grid"></div><details id="hubDetail" hidden><summary>Thông tin kỹ thuật và thời gian xử lý</summary><pre id="hubRaw"></pre></details></section>
+<section id="v2Panel" class="panel resultpanel" hidden aria-label="Kết quả V2"><h2>V2 — AI trình duyệt</h2><div id="v2Metrics" class="metric-row"></div><div id="v2Info" class="info"></div><div id="v2Grid" class="grid"></div><details id="v2Detail" hidden><summary>Thông tin kỹ thuật</summary><pre id="v2Raw"></pre></details></section>
+</div>
+</main>
+<footer>Phiên bản thử nghiệm độc lập, không thay đổi Tìm nhanh V2/V3 hoặc giỏ hàng Online CRM. Điểm tương đồng AI không phải tỷ lệ chính xác.</footer>
+<script type="module" src="/scripts/ai_search_hub_thu_nghiem.js?v=11"></script>
+</body>
+</html>
