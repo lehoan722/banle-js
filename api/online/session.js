@@ -7,7 +7,7 @@ import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online
 import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini, pickIntent } from '../../lib/online_ai_helpers.js';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
-import {originHubCRM,goiYHubCRM} from '../../lib/ai_search_hub/online_crm_v12.js';
+import {originHubCRM,goiYHubCRM,thongBaoOriginHubCRM} from '../../lib/ai_search_hub/online_crm_v12.js';
 const URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const COOKIE = 'ht_online_sso';
@@ -357,7 +357,7 @@ async function sendMetaReply(client,u,args){
 export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-    if (!assertOrigin(req)) return res.status(403).json({ error: 'Origin khong hop le' });
+    if (!assertOrigin(req)) return res.status(403).json(thongBaoOriginHubCRM(req)||{ error: 'Origin khong hop le' });
     const action = String(req.body?.action || '');
     // Only staff V2 endpoints; opt-in header, no changes to guest or other API behavior.
     const audit=req.headers['x-ht-online-audit']==='1'&&(HANH_DONG_ONLINE_V2.has(action)||['dang_nhap_online_v2','khoi_phuc_online_v2','online_v11_staff_choices'].includes(action));
