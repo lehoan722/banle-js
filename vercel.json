@@ -1,11 +1,12 @@
 {
   "functions": {
+    "api/ai_tim_kiem.js": {
+      "maxDuration": 60
+    },
     "api/online/session.js": {
-      "memory": 128,
       "maxDuration": 60
     },
     "api/**/*.js": {
-      "memory": 128,
       "maxDuration": 10
     }
   },
