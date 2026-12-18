@@ -7,6 +7,7 @@ import {searchOnlineProducts, answerWithVerifiedProducts} from '../../lib/online
 import { cleanText, redactPII, summarizeProducts, makeTemplate, askGemini, pickIntent } from '../../lib/online_ai_helpers.js';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
+import {originHubCRM,goiYHubCRM} from '../../lib/ai_search_hub/online_crm_v12.js';
 const URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const COOKIE = 'ht_online_sso';
@@ -33,6 +34,7 @@ const text = (v, max = 1000) => String(v ?? '').trim().slice(0, max);
 function uuid(v) { return typeof v === 'string' && uidRe.test(v) ? v : null }
 
 function assertOrigin(req) {
+    if(originHubCRM(req))return true;
     const origin = String(req.headers.origin || "").trim();
 
     // Chỉ cho phép các tên miền chính thức của Hoàn Tuyết.
@@ -370,7 +372,10 @@ export default async function handler(req, res) {
             return docTem(req, res, client);
         }
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{})});
-        if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
+        if (action === 'dang_nhap_online_v2') {
+            if(originHubCRM(req)&&req.body?.args?.trusted===true)throw err('Preview: vui lòng bỏ chọn Tin cậy thiết bị.',400);
+            return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
+        }
         if (action === 'khoi_phuc_online_v2') return res.status(200).json({data:await khoiPhucPhienOnlineV2(req,client)});
         if (action === 'dang_xuat_online_v2') return res.status(200).json({data:await xoaPhienOnlineV2(req,res,client)});
         // Cac API rieng cua V2 bat buoc phien moi, khong fallback ve cookie Warehouse/CRM.
@@ -398,7 +403,14 @@ export default async function handler(req, res) {
                 const seen=new Map();for(const result of results)for(const x of result.data||[])if(x.masp&&!seen.has(x.masp))seen.set(x.masp,{masp:x.masp,tensp:x.tensp});
                 data=[...seen.values()].slice(0,20);break;
             }
-            case 'tuong_tac_nhan_vien_v211': data=await xuLyTuongTacNhanVien(client,u,req.body.args||{});break;
+            case 'tuong_tac_nhan_vien_v211': {
+                const args=req.body.args||{};
+                if(args.op==='hub_crm_v12'){
+                    if(!v2)throw err('Can phien Online V2',403);
+                    data=await goiYHubCRM({req,db:client,u,args,docPhong:xuLyTuongTacNhanVien,docGio:cartDetailV2});
+                }else data=await xuLyTuongTacNhanVien(client,u,args);
+                break;
+            }
             case 'identity': data = { id: u.uid, manv: u.manv, name: u.name, admin: u.admin }; break;
             case 'online_v11_admin_ok': data = u.admin; break;
             case 'online_v1_staff_ok': data = true; break;
