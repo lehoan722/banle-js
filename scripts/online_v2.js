@@ -431,7 +431,7 @@ async function start(verified){
   const roleNote=$('online-role-note');roleNote.hidden=!(user.admin_dmnv&&!user.admin)&&user.kind!=='nv_admin'&&!(user.trusted&&user.admin);
   roleNote.textContent=roleNote.hidden?'':user.trusted&&user.admin?'Đã khôi phục phiên thiết bị; xóa vĩnh viễn cần đăng xuất và đăng nhập email Admin.':user.kind==='nv_admin'?'Đã xác minh Admin Auth; sử dụng đúng chủ sở hữu giỏ lịch sử. Xóa vĩnh viễn chỉ qua đăng nhập email Admin.':'Tài khoản có cờ Admin trong danh mục nhân viên nhưng chưa có quyền Admin Online riêng.';
   $('online-account-bar').hidden=false;
-  $('onlineSettings').hidden=!user.admin; $('onlineSettings').onclick=async()=>{try{const {moCaiDatOnline}=await import('./online_cai_dat.js?v=34b2');if(user?.admin)await moCaiDatOnline({api:onlineAPI});}catch(e){say(e.message,true);}};
+  $('onlineSettings').hidden=!user.admin; $('onlineSettings').onclick=async()=>{try{const {moCaiDatOnline}=await import('./online_cai_dat.js?v=hub16');if(user?.admin)await moCaiDatOnline({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('branch').value=user.cs;
   $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();endReady();auditPaint('ui.login.paint_after_ready');
   const params=new URLSearchParams(location.search),target=params.get('gio');
