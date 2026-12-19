@@ -255,6 +255,21 @@
 }
 </style>
 <link rel="stylesheet" href="/scripts/tim_kiem_nhanh_khach_hang_v2.css?v=27">
+<style>
+    /* Năm chế độ chung một hàng, chia chiều rộng theo độ dài nhãn. */
+    .modes{display:grid;grid-template-columns:17fr 19fr 15fr 26fr 23fr;gap:clamp(2px,.7vw,6px);overflow:visible}
+    .modes .mode{min-width:0;padding:7px 0;min-height:42px;font-size:clamp(10px,3.15vw,16px);color:#18354e;line-height:1.2;border-radius:10px;letter-spacing:-.02em;touch-action:manipulation}
+    .modes .mode.on{color:white}
+    .modes .mode[data-mode=range].on,#locKhoangGia{background:#086bb9;border-color:#086bb9;color:white}
+    #khoangGiaV2:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:end;margin:10px 0 0}
+    #khoangGiaV2 label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700;color:#27455f}
+    #khoangGiaV2 input,#locKhoangGia{width:100%;min-width:0;height:42px;padding:0 8px;border:1px solid #b5c9db;border-radius:8px;font-size:16px}
+    #khoangGiaV2 input:focus{outline:2px solid #0878d1;outline-offset:-1px}
+    #locKhoangGia{width:auto;font-weight:800;padding:0 clamp(12px,4vw,30px)}
+    #nhacKhoangGia{grid-column:1/-1;font-size:13px;color:#476079;line-height:1.35}
+    #nhacKhoangGia.loi{color:#b42318;font-weight:700}
+    @media(max-width:520px){.card.the-che-do{padding:6px 3px}.modes .mode{font-family:Arial,sans-serif;-webkit-text-size-adjust:100%}}
+</style>
 </head>
 <body>
   <div id="login-container"></div>
@@ -288,13 +303,20 @@
       <div id="subGroups" class="subgroups"></div>
     </section>
 
-    <section class="card">
-      <div class="modes">
+    <section class="card the-che-do">
+      <div class="modes" role="group" aria-label="Chế độ tìm kiếm">
         <button class="mode on" data-mode="similar">Phù hợp</button>
         <button class="mode" data-mode="discount">Giảm giá</button>
         <button class="mode" data-mode="cheaper">Rẻ hơn</button>
         <button class="mode" data-mode="premium">Cao cấp hơn</button>
+        <button type="button" class="mode" data-mode="range" aria-controls="khoangGiaV2">Khoảng giá</button>
       </div>
+      <form id="khoangGiaV2" hidden autocomplete="off">
+        <label>Từ giá (đ)<input id="tuGia" type="text" inputmode="numeric" placeholder="500.000" enterkeyhint="next" aria-describedby="nhacKhoangGia"></label>
+        <label>Đến giá (đ)<input id="denGia" type="text" inputmode="numeric" placeholder="700.000" enterkeyhint="search" aria-describedby="nhacKhoangGia"></label>
+        <button id="locKhoangGia" type="submit">Lọc</button>
+        <div id="nhacKhoangGia" role="status">Giá sau KM cơ bản, gồm cả hai mốc.</div>
+      </form>
       <div id="refPriceBox" class="refprice"><b>Giá mốc</b><input id="refPrice" type="number" inputmode="numeric" min="0" step="1000" placeholder="VD 320000"></div>
     </section>
 
@@ -333,7 +355,7 @@
 
   <script src="/scripts/stockQuickPopup.js?v=79"></script>
   <script src="/scripts/lichsumuahang.js?v=27"></script>
-  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261217-smart-ai131-sizefix2-noprompt"></script>
+  <script type="module" src="/scripts/timKiemNhanh_v2.js?v=20261219-khoanggia1"></script>
   <script type="module" src="/scripts/timKiemAnhModule.js?v=9-v2-zalo-cart-smartai10"></script>
   <script type="module" src="/scripts/gioHangSearchBridge.js?v=3101"></script>
 <div id="timKiemDangTai" role="status" aria-live="polite" aria-atomic="true" hidden><span class="tk-tai-vong" aria-hidden="true"></span><strong id="timKiemDangTaiTieuDe">Đang tải dữ liệu…</strong><span id="timKiemDangTaiChiTiet">Đang kiểm tra sản phẩm</span><span class="tk-tai-cham" aria-hidden="true"><i></i><i></i><i></i></span></div>
