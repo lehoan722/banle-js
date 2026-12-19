@@ -14,6 +14,10 @@ export function taoLichSu(){
 export function nhomTheSanPham(root){
  const nodes=[...root.children];let group=[];
  function flush(){if(group.length>1){const box=document.createElement('div');box.className='ht313b-nhom';box.dataset.mid=group[0].dataset.mid;const label=document.createElement('div');label.className='ht313b-nhom-label';label.textContent=group.length+' mẫu gợi ý · Vuốt ngang';const strip=document.createElement('div');strip.className='ht313b-vuot';strip.tabIndex=0;strip.setAttribute('aria-label','Danh sách mẫu gợi ý');group[0].before(box);box.append(label,strip);for(const n of group)strip.append(n);}group=[];}
- for(const n of nodes){if(n.dataset.aiCard==='1'){if(group.length&&(group.length>=3||Math.abs(Number(n.dataset.time)-Number(group[0].dataset.time))>1500))flush();group.push(n);}else flush();}flush();
+ for(const n of nodes){if(n.dataset.aiCard==='1'){if(group.length&&(group.length>=10||Math.abs(Number(n.dataset.time)-Number(group[0].dataset.time))>1500))flush();group.push(n);}else flush();}flush();
 }
 export const canNhanVien=r=>!!r.is_open&&['can_nhan_vien','het_han_muc'].includes(r.ai_trang_thai);
+
+// Unknown source on older messages must not be guessed.
+const nhanNguonAI=Object.freeze({hub_siglip:'Search Hub AI · SigLIP',hub_v2:'Search Hub AI · V2',hub:'Search Hub AI',gemini:'Gemini + AI Hoàn Tuyết',gemini_hub:'Gemini + Search Hub AI',chinh_sach:'AI Chính sách Hoàn Tuyết',ai_shop:'AI Hoàn Tuyết'});
+export const tenNguonAI=m=>Object.hasOwn(nhanNguonAI,m?.nguon_ai)?nhanNguonAI[m.nguon_ai]:'AI Hoàn Tuyết (chưa lưu nguồn)';
