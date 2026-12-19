@@ -56,6 +56,10 @@ export async function timTrangAiV2(reset=true,ctx){
   if(ctx.dynamicVersion===null){clearResults("AI cần cấu hình nhóm động V2. Tìm mã vẫn hoạt động.");return;}
   if(state.mode==="discount"&&!state.size){clearResults("Chọn size để xem hàng giảm giá theo nghiệp vụ V2.");baoAiV2("AI: chọn size để tìm giảm giá.");return;}
   if(["cheaper","premium"].includes(state.mode)&&!(state.referencePrice>0)){clearResults("Nhập giá mốc để so sánh.");baoAiV2("AI: nhập giá mốc (giá mác như V2).");return;}
+  if(state.mode==="range")return ctx.timKhoangGia(reset,async offset=>normalizeFastRows(await locNhom(supabase,{
+    vectors:n.vectors,cs:state.diadiem,size:state.size,nhom:state.group,nhomAi:allowed,form:state.form,
+    mau:state.color,mode:"similar",ref:0,offset,limit:40,configVersion:ctx.dynamicVersion,denNgay:businessDate()
+  })));
   const version=++ctx.requestVersion,off=reset?0:state.offset;
   if(reset)clearResults("Đang lọc ứng viên theo nghiệp vụ V2…");
   setLoading(true,reset);baoAiV2(n.coCauTruc?"Đang tìm toàn bộ hàng đúng nhóm, màu và size…":"Đang lọc tồn kho V2 và chấm điểm hình ảnh trong nhóm…");
