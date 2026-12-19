@@ -384,6 +384,11 @@ export default async function handler(req, res) {
             case 'ai_chinh_sach_thu_v34b1': {if(!u.admin)throw err('Chỉ quản lý',403);const {xuLyChinhSach}=await import('../../lib/ai_chinh_sach_quan_tri.js');data=await xuLyChinhSach(client,u,action,req.body.args||{});break;}
             case 'ai_ngan_hang_doc_v34b':
             case 'ai_ngan_hang_luu_v34b': {if(!u.admin)throw err('Chỉ quản lý',403);const {xuLyNganHang}=await import('../../lib/ai_ngan_hang_quan_tri.js');data=await xuLyNganHang(client,u,action,req.body.args||{});break;}
+            case 'hoc_tu_v16': {
+                if(!u.admin)throw err('Chỉ quản lý',403);
+                const {quanLyTu}=await import('../../lib/ai_search_hub/hoc_v16.js');
+                data=await quanLyTu(client,u,req.body.args||{});break;
+            }
             case 'cai_dat_ai_doc_v33': {if(!u.admin)throw err('Chỉ quản lý',403);const [d,g]=await Promise.all([docTuDien(client),client.rpc('online_tkn_v2_get_config_v331',{})]);data={...d,nhom_v2:g.error?[]:nhomDangHoatDong(g.data)};break;}
             case 'cai_dat_ai_luu_v33': data=await luuTuDien(client,u,req.body.args||{});break;
             case 'cai_dat_size_doc_v32': if(!u.admin)throw err('Chỉ quản lý được mở cài đặt',403);data=await docCauHinhSize(client);break;
