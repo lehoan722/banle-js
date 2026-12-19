@@ -8,7 +8,7 @@ export function taoGoiYHubCRM({api,getContext,themBanNhap,openStockQuick}){
  const panel=el('details',null,'ht313-tuy-chon ht-hub-crm-v12');panel.hidden=true;
  panel.append(el('summary','AI Search Hub – tìm mẫu cho khách'));
  const body=el('div',null,'ht-hub-crm-body');
- const note=el('p','Nhân viên duyệt và gửi mẫu. Có thể nhập câu khách yêu cầu, ví dụ: gửi anh mẫu quần bò rách size 42. Không nhập thông tin cá nhân.','ht211-status');
+ const note=el('p','Nhân viên duyệt và gửi mẫu. Có thể nhập cách nói tự nhiên của khách, ví dụ: gửi anh mẫu bò rách size 32. Không nhập thông tin cá nhân.','ht211-status');
  const query=el('textarea');query.rows=2;query.maxLength=240;query.placeholder='Ví dụ: áo len cộc kẻ ngang';query.setAttribute('aria-label','Mô tả sản phẩm');
  const copy=btn('Lấy tin nhắn mới nhất',()=>{const c=getContext();if(!c)return;const m=[...(c.messages||[])].reverse().find(x=>x.sender==='customer'&&typeof x.body==='string'&&x.body.trim());if(!m){status.textContent='Chưa có tin nhắn khách.';return;}query.value=m.body.trim().replace(/\s+/g,' ').slice(0,240);clearResults();status.textContent='Kiểm tra mô tả, bỏ tên, SĐT và thông tin riêng tư trước khi tìm.';query.focus();});
  const find=btn('Tìm mẫu AI',()=>void search(false));
@@ -58,7 +58,7 @@ export function taoGoiYHubCRM({api,getContext,themBanNhap,openStockQuick}){
    if(d?.room!==c.room||d?.gio_id!==c.gio_id||d?.co_so!==c.co_so)throw Error('Kết quả không khớp phòng/giỏ.');
    activeQuery=q;next=Number.isInteger(d.vi_tri_tiep)&&d.vi_tri_tiep>offset?d.vi_tri_tiep:null;
    for(const p of d.san_pham||[])card(p,d.size);
-   status.textContent=d.trang_thai==='CHUA_XAC_DINH_NHOM'?'Chưa xác định nhóm. Hãy bắt đầu mô tả bằng tên nhóm hàng.':(d.san_pham||[]).length?'Đã tìm '+(d.san_pham||[]).length+' mẫu · '+(d.tong_v2??0)+' ứng viên · '+c.co_so.toUpperCase()+' · kiểm tra ảnh và size trước khi chọn.':'Không có mẫu đã xác minh trong trang này.'+(next!==null?' Có thể tải thêm.':'');
+   status.textContent=d.trang_thai==='CHUA_XAC_DINH_NHOM'?'Chưa xác định nhóm. Hãy nêu rõ nhóm hàng hoặc tên thường gọi.':(d.san_pham||[]).length?'Đã tìm '+(d.san_pham||[]).length+' mẫu · '+(d.tong_v2??0)+' ứng viên · '+c.co_so.toUpperCase()+' · kiểm tra ảnh và size trước khi chọn.':'Không có mẫu đã xác minh trong trang này.'+(next!==null?' Có thể tải thêm.':'');
   }catch(e){if(token===seq&&key(getContext())===k)status.textContent=e.name==='AbortError'?'Đã hết thời gian chờ. Hãy thử lại.':'Không tìm được: '+e.message;}
   finally{clearTimeout(timer);if(token===seq){controller=null;busy=false;update();}}
  }
