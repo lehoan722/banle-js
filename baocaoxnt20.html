@@ -9,7 +9,7 @@
     <script type="module" src="scripts/supabaseClient.js"></script>
     <script src="scripts/stockQuickPopup.js?v=20261017-v6"></script>
 
-    <script type="module" src="./scripts/baocaoxnt20.js?v=20261017-v6"></script>
+    <script type="module" src="./scripts/baocaoxnt20.js?v=20261220-v6-lop-popup1"></script>
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/handsontable/14.3.0/handsontable.full.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/handsontable@14.3.0/dist/handsontable.full.min.js"></script>
@@ -960,15 +960,8 @@
             font-weight: 600 !important;
         }
 
-        /* StockQuickPopup goc da z-index 9999; V6 ep cao nhat de loai tru hoan toan kha nang bi che. */
-        #sq-stock-host {
-            position: relative !important;
-            z-index: 2147483646 !important;
-        }
-        #sq-stock-host .sq-stock-popup {
-            z-index: 2147483647 !important;
-            pointer-events: auto !important;
-        }
+        /* StockQuick dung lop chung (9999). Khong tao stacking context rieng
+           tren #sq-stock-host, de anh phong to va cac popup con nam tren. */
 
 
         /* =========================================================
@@ -1006,7 +999,8 @@
         }
 
         #popupSearch {
-            z-index: 2147483100 !important;
+            /* Tren bo loc (5000) va bang, duoi StockQuick (9999). */
+            z-index: 9000 !important;
         }
 
 </style>
