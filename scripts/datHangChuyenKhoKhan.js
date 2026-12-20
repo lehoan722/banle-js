@@ -1,4 +1,5 @@
 // /scripts/datHangChuyenKhoKhan.js
+// V3.10 - 20/12/2026: Giao ca chi danh cho admin (ca nut tong va tung dong).
 // BƯỚC 1 - Đặt hàng chuyển kho KHẨN CẤP
 // - Panel 3 trạng thái: ẩn / thu gọn / mở gần full-height
 // - Lưu lịch sử, luôn sắp xếp created_at mới nhất trước
@@ -81,6 +82,14 @@ async function isAdminUser() {
   } catch (_) {}
   return false;
 }
+// Giao ca là quyền riêng: chỉ tin kết quả RPC theo phiên Supabase hiện tại.
+async function isHandoffAdmin() {
+  if (!ctx?.supabase || typeof ctx.supabase.rpc !== "function") return false;
+  try {
+    const {data,error} = await ctx.supabase.rpc("is_admin");
+    return !error && data === true;
+  } catch (_) { return false; }
+}
 function otherCoso(coso) { return coso === "cs1" ? "cs2" : "cs1"; }
 function esc(v) {
   return String(v ?? "")
@@ -104,13 +113,14 @@ function statusText(v) {
   if (s === "dang_chuyen") return "Mới"; // tương thích dữ liệu cũ trước migration
   return s || "-";
 }
-function statusOptions(currentRaw) {
+function statusOptions(currentRaw, handoffAdmin = false) {
   let current = norm(currentRaw).toLowerCase();
   if (current === "dang_chuyen") current = "moi";
   const options = [...VALID_STATUSES.slice(0,1),"giao_ca",...VALID_STATUSES.slice(1)];
   // Huy cu van hien thi de tranh hieu nham du lieu lich su; khong cho chon Huy moi.
-  if (current === "huy") return `<option value="huy" selected disabled>Hủy (lịch sử)</option>` + options.map(v => `<option value="${v}">${statusText(v)}</option>`).join("");
-  return options.map(v => `<option value="${v}" ${v === current ? "selected" : ""}>${statusText(v)}</option>`).join("");
+  const optionHtml = v => `<option value="${v}"${v === current ? " selected" : ""}${v === "giao_ca" && !handoffAdmin ? ' disabled title="Chỉ admin được giao ca"' : ""}>${statusText(v)}</option>`;
+  if (current === "huy") return `<option value="huy" selected disabled>Hủy (lịch sử)</option>` + options.map(optionHtml).join("");
+  return options.map(optionHtml).join("");
 }
 function buildKey(x) { return [normMasp(x.masp), normSize(x.size), norm(x.huong_chuyen).toLowerCase()].join("|"); }
 
@@ -130,7 +140,7 @@ function ensureStyles() {
     #dhkhan-panel .dhkhan-tbl-wrap{height:100%;margin:0;}
     #dhkhan-footer{flex:none;padding-bottom:env(safe-area-inset-bottom,0px);}
     #dhkhan-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
-    #dhkhan-footer button:disabled{opacity:.45;}
+    #dhkhan-footer button:disabled{opacity:.45;cursor:not-allowed;}
     #dhkhan-footer #dhkhan-close{grid-column:-2/-1;background:#a72a2a;color:white;}
     #dhkhan-footer #dhkhan-create-ccn{background:#096da8;color:white;}
     #dhkhan-count{font-size:12px;padding:3px 0;}
@@ -424,7 +434,7 @@ async function openFromStockQuick(popup,payload) {
   });
 }
 
-function renderRows(rows,canMoveSection,isAdmin) {
+function renderRows(rows,canMoveSection,isAdmin,handoffAdmin) {
   return rows.map(r=>{
     let st=effectiveUrgentStatus(r);
     const canExecute = canMoveSection;
@@ -435,7 +445,7 @@ function renderRows(rows,canMoveSection,isAdmin) {
       <td style="text-align:center;"><input type="checkbox" class="dhkhan-delete-check" data-id="${Number(r.id)}" ${isAdmin?"":"disabled"} ${selectedDeleteIds.has(Number(r.id))?"checked":""} title="${isAdmin?"Chọn để admin xóa đặt hàng":"Chỉ admin được xóa"}"></td>
       <td style="text-align:center;"><input type="checkbox" class="dhkhan-move" data-id="${Number(r.id)}" ${canSelectForFutureCcn?"":"disabled"} ${selectedMoveIds.has(Number(r.id))?"checked":""} title="Chọn dòng để tạo hóa đơn CCN"></td>
       <td class="dhkhan-masp-cell" data-id="${Number(r.id)}" data-masp="${esc(r.masp)}" title="Bấm vào ô này để mở StockQuick"><span class="dhkhan-masp-link">${esc(r.masp)}</span></td>
-      <td><select class="dhkhan-status-select" data-id="${Number(r.id)}" ${statusDisabled}>${statusOptions(st)}</select></td>
+      <td><select class="dhkhan-status-select" data-id="${Number(r.id)}" ${statusDisabled}>${statusOptions(st,handoffAdmin)}</select></td>
       <td style="text-align:center;">${esc(r.size)}</td>
       <td style="text-align:center;">${Number(r.soluong||1)}</td>
       <td>${esc(r.manv_dat||"")}</td>
@@ -564,6 +574,11 @@ function ensureDhkhanFab() {
       if(panelMode==="expanded")activeSection="canmove";
       const box=document.getElementById("dhkhan-panel");if(box&&panelMode==="expanded")showSection(box,activeSection);
       applyPanelMode();
+      if(panelMode==="expanded") {
+        if(box){box.dataset.handoffChecking="true";syncHandoffButton(box);}
+        // Đọc lại quyền khi mở bảng, tránh kế thừa quyền admin của phiên trước.
+        refreshPanel();
+      }
     });
   } else {
     bindDhkhanFabDrag(fab);
@@ -624,6 +639,14 @@ function updateSelectionCount(box){
   const el=box.querySelector('#dhkhan-count');
   if(el) el.textContent=`Chọn chuyển: ${selectedInSection(selectedMoveIds).length} · Chọn xóa: ${selectedInSection(selectedDeleteIds).length}`;
 }
+function syncHandoffButton(box) {
+  const btn=box?.querySelector('#dhkhan-handoff-selected');
+  if(!btn)return;
+  const allowed=box.dataset.handoffAdmin==="true" && box.dataset.handoffDenied!=="true";
+  const checking=box.dataset.handoffChecking==="true";
+  btn.disabled=!allowed||checking||activeSection!=="canmove"||handoffAllBusy;
+  btn.title=checking?"Đang kiểm tra quyền admin":!allowed?"Chỉ admin được giao ca":activeSection!=="canmove"?"Chỉ cơ sở xuất được giao ca":"Giao ca tất cả dòng Mới của cơ sở xuất";
+}
 function showSection(box,section){
   activeSection=section;
   box.querySelectorAll('[data-dhkhan-section]').forEach(el=>{
@@ -631,7 +654,8 @@ function showSection(box,section){
     el.classList.toggle('is-active',active);el.inert=!active;el.setAttribute('aria-hidden',String(!active));
   });
   box.querySelectorAll('[data-dhkhan-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.dhkhanTab===section)));
-  for(const id of ['dhkhan-handoff-selected','dhkhan-create-ccn']){const btn=box.querySelector('#'+id);if(btn)btn.disabled=section!=='canmove'||(id==='dhkhan-handoff-selected'&&handoffAllBusy);}
+  syncHandoffButton(box);
+  const ccn=box.querySelector('#dhkhan-create-ccn');if(ccn)ccn.disabled=section!=='canmove';
   updateSelectionCount(box);
   requestAnimationFrame(()=>redrawUrgentTable(section));
 }
@@ -652,6 +676,12 @@ async function handoffUrgentOrder(row,section,{skipConfirm=false,suppressRefresh
   }
   const manv=getManv();if(!manv){alert("Chưa xác định được nhân viên giao ca.");return;}
   if(!skipConfirm && !confirm(`Giao ca yêu cầu ${row.masp} size ${row.size} cho ca sau?`))return;
+  // Kiểm tra lại ngay trước khi ghi, kể cả phiên đã đổi trong lúc xác nhận.
+  if(!(await isHandoffAdmin())) {
+    alert("Chỉ admin được giao ca hoặc chưa xác minh được quyền.");
+    if(!suppressRefresh)await refreshPanel({forceOpen:true});
+    return false;
+  }
   const now=new Date().toISOString();
   // V3.09: Nhật ký Giao ca được trigger Supabase nối thêm an toàn.
   suppressRealtimeUntil=Date.now()+900;
@@ -667,6 +697,11 @@ async function handoffUrgentOrder(row,section,{skipConfirm=false,suppressRefresh
 
 async function updateStatus(id,nextStatus,selectEl,sectionOverride="") {
   if(nextStatus==="giao_ca") {
+    if(!(await isHandoffAdmin())) {
+      alert("Chỉ admin được giao ca hoặc chưa xác minh được quyền.");
+      await refreshPanel({forceOpen:true});
+      return;
+    }
     const sourceRow = await ctx.supabase.from(TABLE).select("*").eq("id",Number(id)).maybeSingle();
     if(sourceRow.error || !sourceRow.data) {alert("Không tìm thấy yêu cầu giao ca.");return;}
     await handoffUrgentOrder(sourceRow.data,sectionOverride||selectEl?.closest("tbody")?.dataset.section||"");return;
@@ -723,6 +758,12 @@ async function handoffAllUrgentOrders(box) {
   handoffAllBusy = true;
   if (btn) {btn.disabled = true; btn.textContent = 'Đang kiểm tra…';}
   try {
+    if(!(await isHandoffAdmin())) {
+      const currentBox=document.getElementById("dhkhan-panel")||box;
+      if(currentBox)currentBox.dataset.handoffDenied="true";
+      alert("Chỉ admin được giao ca hoặc chưa xác minh được quyền.");
+      return;
+    }
     const pageSize = 200;
     const maxPages = 30; // Không giao ca thiếu khi vượt giới hạn kiểm tra.
     const candidates = [];
@@ -747,6 +788,12 @@ async function handoffAllUrgentOrders(box) {
       return;
     }
     if (!confirm(`Giao ca toàn bộ ${ids.length} dòng MỚI thuộc ${coso.toUpperCase()}?\nCác dòng sẽ trở lại MỚI sau 5 phút nếu chưa xử lý.`)) return;
+    if(!(await isHandoffAdmin())) {
+      const currentBox=document.getElementById("dhkhan-panel")||box;
+      if(currentBox)currentBox.dataset.handoffDenied="true";
+      alert("Chỉ admin được giao ca hoặc chưa xác minh được quyền.");
+      return;
+    }
     if (btn) btn.textContent = 'Đang giao ca…';
 
     // Chia nhóm cập nhật, không động vào ghi chú cũ hoặc số lượng/hướng chuyển.
@@ -782,7 +829,7 @@ async function handoffAllUrgentOrders(box) {
   } finally {
     handoffAllBusy = false;
     const current = document.getElementById('dhkhan-handoff-selected');
-    if (current) {current.disabled = activeSection!=="canmove";current.textContent = 'Giao ca';}
+    if (current) {current.textContent = 'Giao ca';syncHandoffButton(document.getElementById('dhkhan-panel'));}
   }
 }
 
@@ -962,6 +1009,7 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
   if(panelMode==="hidden") panelMode = forceOpen ? "expanded" : "collapsed";
 
   const isAdmin = await isAdminUser();
+  const handoffAdmin = isAdmin && await isHandoffAdmin();
   if(refreshSeq!==null && refreshSeq!==urgentRefreshSeq)return;
   const canMove=sortUrgentPriority(rows.filter(r=>norm(r.tu_coso).toLowerCase()===coso));
   const onlyView=sortUrgentPriority(rows.filter(r=>norm(r.tu_coso).toLowerCase()!==coso));
@@ -976,9 +1024,12 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
   // Không tháo bảng ra khỏi DOM vì sẽ làm điện thoại nhảy lên đầu,
   // mất dropdown đang mở và mất các ô lọc.
   const existingPanel=document.getElementById('dhkhan-panel');
-  if(existingPanel && existingPanel.dataset.coso===coso && existingPanel.dataset.admin===String(isAdmin) && tabulatorAvailable && hasUrgentTables()) {
+  if(existingPanel && existingPanel.dataset.coso===coso && existingPanel.dataset.admin===String(isAdmin) && existingPanel.dataset.handoffAdmin===String(handoffAdmin) && tabulatorAvailable && hasUrgentTables()) {
     const ok=await updateUrgentTables(canMove.map(enrichedRow),onlyView.map(enrichedRow));
     if(ok) {
+      delete existingPanel.dataset.handoffChecking;
+      delete existingPanel.dataset.handoffDenied;
+      syncHandoffButton(existingPanel);
       updateDirectionLabels(existingPanel,coso,canMoveNew,onlyViewNew);
       updateSelectionCount(existingPanel);
       // Không nháy popup khi đồng bộ Realtime: tránh phân tâm trên điện thoại.
@@ -993,10 +1044,10 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
   const box=document.createElement("div");
   box.id="dhkhan-panel";
   if(existingPanel && existingPanel.dataset.coso!==coso)activeSection="canmove";
-  box.dataset.coso=coso;box.dataset.admin=String(isAdmin);
+  box.dataset.coso=coso;box.dataset.admin=String(isAdmin);box.dataset.handoffAdmin=String(handoffAdmin);
   box.style.cssText=`position:fixed;background:#ffe5df;border:2px solid #d00000;border-radius:7px;box-shadow:0 3px 14px rgba(0,0,0,.3);overflow:auto;padding:6px;box-sizing:border-box;`;
 
-  const tableHtml=(section,items,canExecute)=>`<div class="dhkhan-section" data-dhkhan-section="${section}">${tabulatorAvailable?`<div id="dhkhan-grid-${section}" class="dhkhan-tbl-wrap"></div>`:`<table style="width:100%;border-collapse:collapse;background:white;"><thead><tr><th>Xóa</th><th>CK</th><th>Mã SP</th><th>Trạng thái</th><th>Size</th><th>SL</th><th>NV đặt</th><th>Giờ đặt</th><th>NV thực hiện</th><th>Giờ thực hiện</th><th>Nhật ký trạng thái</th></tr></thead><tbody data-section="${section}">${renderRows(items,canExecute,isAdmin)}</tbody></table>`}</div>`;
+  const tableHtml=(section,items,canExecute)=>`<div class="dhkhan-section" data-dhkhan-section="${section}">${tabulatorAvailable?`<div id="dhkhan-grid-${section}" class="dhkhan-tbl-wrap"></div>`:`<table style="width:100%;border-collapse:collapse;background:white;"><thead><tr><th>Xóa</th><th>CK</th><th>Mã SP</th><th>Trạng thái</th><th>Size</th><th>SL</th><th>NV đặt</th><th>Giờ đặt</th><th>NV thực hiện</th><th>Giờ thực hiện</th><th>Nhật ký trạng thái</th></tr></thead><tbody data-section="${section}">${renderRows(items,canExecute,isAdmin,handoffAdmin)}</tbody></table>`}</div>`;
   box.innerHTML=`
     <div id="dhkhan-directions">
       <button type="button" data-dhkhan-tab="${coso==='cs1'?'canmove':'onlyview'}"></button>
@@ -1006,7 +1057,7 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
     <div id="dhkhan-footer"><div id="dhkhan-count"></div><div id="dhkhan-actions">
       <button id="dhkhan-create">+ Đặt khẩn</button>
       ${isAdmin?'<button id="dhkhan-delete">Xóa đặt hàng</button>':''}
-      <button id="dhkhan-handoff-selected" title="Giao ca tất cả dòng Mới của cơ sở xuất">Giao ca</button>
+      <button id="dhkhan-handoff-selected" disabled title="Chỉ admin được giao ca">Giao ca</button>
       <button id="dhkhan-create-ccn">Tạo HĐ CCN</button>
       <button id="dhkhan-refresh">Làm mới</button>
       ${tabulatorAvailable?'<button id="dhkhan-copy">Copy lọc</button><button id="dhkhan-reset-filter">Xóa bộ lọc</button>':''}
@@ -1017,7 +1068,7 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
   positionPanel();
   bindPanelEvents(box);
   if(tabulatorAvailable){
-    const callbacks={isAdmin,currentCoso:coso,statusOptions,statusText,effectiveStatus:effectiveUrgentStatus,fmtTime,
+    const callbacks={isAdmin,currentCoso:coso,statusOptions:st=>statusOptions(st,handoffAdmin),statusText,effectiveStatus:effectiveUrgentStatus,fmtTime,
       deleteIds:selectedDeleteIds,moveIds:selectedMoveIds,
       onChecked:(type,id,checked)=>{const set=type==='delete'?selectedDeleteIds:selectedMoveIds;checked?set.add(id):set.delete(id);updateSelectionCount(box);},
       onStatus:(row,status,select,section)=>updateStatus(row.id,status,select,section),

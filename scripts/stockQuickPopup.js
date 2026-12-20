@@ -62,7 +62,7 @@
     stockQuickDhkhanLoadPromise = (async () => {
       try {
         // datHangChuyenKhoKhan.js là ES module nên dùng dynamic import từ file StockQuick dạng script thường.
-        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=20261218-khan1");
+        const mod = await import("/scripts/datHangChuyenKhoKhan.js?v=20261220-giaoca-admin1");
 
         // Có thể một trang cũ đã init module trong lúc dynamic import đang chạy.
         if (window.DatHangChuyenKhoKhan?.openFromStockQuick) return true;
