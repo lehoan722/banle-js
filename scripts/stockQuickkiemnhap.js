@@ -1,4 +1,4 @@
-/* HOÀN TUYẾT · StockQuick X/N · V1.03 · 26/11/2026
+/* HOÀN TUYẾT · StockQuick X/N · V1.04 · 20/12/2026
  * Bấm 1 lần X/N: xem thẻ thông tin; bấm đúp/chạm đôi: mở hóa đơn.
  * Giữ nguyên RPC tổng hợp X/N và cơ chế DK hiện có. RPC chi tiết chỉ đọc, tải khi mở thẻ.
  */
@@ -57,14 +57,24 @@
     cache.set(key, { rows, at: Date.now() });
     return rows;
   }
+  // Mo dung chung tu XCN goc, giong luong Phat sinh toan bo.
+  // Ca X va N cung tham chieu so phieu XCN do RPC tra ve; khong doi sang NCN.
   function invoiceUrl(sohd) {
-    const url = new URL("/xemhoadon111.html", window.location.origin);
-    url.searchParams.set("sohd", sohd);
+    const id = String(sohd ?? "").trim();
+    const match = /^xcn(cs[12])_[a-z0-9_-]+$/i.exec(id);
+    if (!match) return null;
+    const branch = match[1].toLowerCase();
+    const path = branch === "cs1" ? "/ccn1v2cs1.html" : "/ccn2v1cs2.html";
+    const url = new URL(path, window.location.origin);
+    url.searchParams.set("sohd", id);
+    url.searchParams.set("diadiem", branch);
+    url.searchParams.set("loaihd", "xcn" + branch);
     return url.toString();
   }
   function openInvoice(sohd) {
-    if (!/^xcncs[12]_[a-z0-9_-]+$/i.test(sohd)) return;
-    window.open(invoiceUrl(sohd), "_blank", "noopener,noreferrer");
+    const href = invoiceUrl(sohd);
+    if (!href) return;
+    window.open(href, "_blank", "noopener,noreferrer");
   }
   function closeCard() {
     if (activeCard) { activeCard.remove(); activeCard = null; }
