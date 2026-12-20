@@ -3812,7 +3812,7 @@ ${thongTinKiem ? ` / Kiểm: ${thongTinKiem}` : ""}
     popup.dataset.form = String(payload.form || "").trim().toUpperCase();
 
     // X/N: nạp độc lập sau khi popup hiển thị; không chặn tốc độ hiển thị tồn.
-    void import("/scripts/stockQuickkiemnhap.js?v=20261220-xn4-mohoadon")
+    void import("/scripts/stockQuickkiemnhap.js?v=20261220-xn5-giohoadon")
       .then(() => window.StockQuickKiemNhap?.attach?.(popup, masp))
       .catch(err => console.warn("[StockQuickPopup] Module kiểm nhập X/N không tải được:", err));
 

@@ -1,4 +1,4 @@
-/* HOÀN TUYẾT · StockQuick X/N · V1.04 · 20/12/2026
+/* HOÀN TUYẾT · StockQuick X/N · V1.05 · 20/12/2026
  * Bấm 1 lần X/N: xem thẻ thông tin; bấm đúp/chạm đôi: mở hóa đơn.
  * Giữ nguyên RPC tổng hợp X/N và cơ chế DK hiện có. RPC chi tiết chỉ đọc, tải khi mở thẻ.
  */
@@ -10,6 +10,7 @@
   const DOUBLE_MS = 360;
   const cache = new Map();
   const detailCache = new Map();
+  const invoiceTimeCache = new Map();
   let stylesAdded = false;
   let activeCard = null;
   let outsideHandler = null;
@@ -154,6 +155,58 @@
     detailCache.set(key, { rows, at: Date.now() });
     return rows;
   }
+  // Cung nguon va cach hien thi gio voi Phat sinh toan bo: dau HD.created_at.
+  // Chi bo sung khi mo the chi tiet X/N, khong truy van them khi nap bang ton.
+  let timeFormat;
+  function gioHoaDon(value) {
+    if (!value || (typeof value === "string" && !/\d{1,2}:\d{2}/.test(value))) return "—";
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return "—";
+    if (!timeFormat) timeFormat = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    });
+    return timeFormat.format(d);
+  }
+  function ngayHoaDon(value) {
+    const s = String(value || "").trim();
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[ T])/);
+    if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+    const vn = s.match(/^(\d{2}\/\d{2}\/\d{4})(?:$|[ T])/);
+    return (vn ? vn[1] : s) || "Chưa rõ ngày";
+  }
+  async function fetchInvoiceTimes(ids) {
+    const times = new Map(), missing = [];
+    for (const id of invoiceIds(ids)) {
+      const old = invoiceTimeCache.get(id);
+      if (old && Date.now() - old.at < CACHE_MS) times.set(id, old.time);
+      else missing.push(id);
+    }
+    const client = window.supabase;
+    if (!client || typeof client.from !== "function") return times;
+    const requestedAt = Date.now();
+    for (let i = 0; i < missing.length; i += 100) {
+      const batch = missing.slice(i, i + 100);
+      const expected = new Set(batch);
+      try {
+        const { data, error } = await client.from("hoadon_banle")
+          .select("sohd,created_at").in("sohd", batch);
+        if (error) throw error;
+        for (const h of Array.isArray(data) ? data : []) {
+          const id = String(h.sohd || "");
+          if (!expected.has(id)) continue;
+          const time = gioHoaDon(h.created_at);
+          if (time === "—") continue; // Khong suy doan gio neu thieu timestamp.
+          times.set(id, time);
+          const previous = invoiceTimeCache.get(id);
+          if (!previous || previous.at <= requestedAt) invoiceTimeCache.set(id, { time, at: requestedAt });
+        }
+      } catch (err) {
+        // RLS/loi mang chi anh huong gio; khong chan xem phieu hoac thong tin RPC.
+        console.warn("[stockQuickkiemnhap] Không tải được giờ hóa đơn:", err);
+      }
+    }
+    return times;
+  }
   function showInfo(badge, ctx) {
     closeCard();
     addStyle();
@@ -174,7 +227,7 @@
     for (const id of ids) {
       const item = document.createElement("div"); item.className = "sq-kn-info-item";
       makeText(item, "strong", id);
-      const fields = makeText(item, "div", "Đang tải ngày, nhân viên…", "sq-kn-info-small");
+      const fields = makeText(item, "div", "Đang tải ngày, giờ, nhân viên…", "sq-kn-info-small");
       const open = makeText(item, "button", "Xem hóa đơn", "sq-kn-info-open");
       open.type = "button";
       open.addEventListener("click", e => { e.stopPropagation(); openInvoice(id); });
@@ -196,22 +249,42 @@
     document.addEventListener("keydown", escapeHandler);
     window.addEventListener("resize", scrollHandler);
     if (!ids.length) return;
-    void fetchDetail(ctx.masp, ctx.size, ctx.from, ctx.to, ids).then(rows => {
-      if (activeCard !== card) return;
-      const details = new Map(rows.map(r => [String(r.sohd), r]));
+    // Hai truy van doc doc lap/chay song song. Ngay/NV/SL hien ngay khi RPC ve,
+    // gio cap nhat sau neu can; nut Xem hoa don luon san sang.
+    let details = null, times = null, detailFailed = false;
+    function updateFields() {
+      if (activeCard !== card) return; // Khong ghi de the cua size/ma khac.
       for (const item of body.children) {
-        const r = details.get(item.dataset.invoice);
-        if (!r) { item._sqFields.textContent = "Chưa lấy được thông tin chi tiết"; continue; }
-        let dateText = String(r.ngay || "").trim();
-        // Đưa ISO YYYY-MM-DD về DD/MM/YYYY, giữ phần giờ nếu có.
-        dateText = dateText.replace(/^(\d{4})-(\d{2})-(\d{2})(.*)$/, (_, y, m, d, tail) => `${d}/${m}/${y}${tail}`);
-        item._sqFields.textContent = `${Number(r.qty || 0)} SP · ${dateText || "Chưa rõ ngày"} · NV: ${String(r.manv || "—")}`;
+        const id = item.dataset.invoice;
+        const time = times === null ? "Đang tải giờ…" : (times.get(id) || "—");
+        const r = details?.get(id);
+        if (r) {
+          item._sqFields.textContent = `${Number(r.qty || 0)} SP · ${ngayHoaDon(r.ngay)} · ${time} · NV: ${String(r.manv || "—")}`;
+        } else if (details !== null) {
+          const note = detailFailed ? "Chưa tải được ngày/NV; vẫn có thể xem phiếu" : "Chưa lấy được thông tin chi tiết";
+          item._sqFields.textContent = `Giờ: ${time} · ${note}`;
+        } else {
+          item._sqFields.textContent = times === null ? "Đang tải ngày, giờ, nhân viên…" : `Giờ: ${time} · Đang tải ngày, nhân viên…`;
+        }
       }
       placeCard(card, badge);
+    }
+    void fetchDetail(ctx.masp, ctx.size, ctx.from, ctx.to, ids).then(rows => {
+      details = new Map(rows.map(r => [String(r.sohd), r]));
+      updateFields();
     }).catch(err => {
-      if (activeCard !== card) return;
-      for (const item of body.children) item._sqFields.textContent = "Chưa tải được ngày/NV; vẫn có thể xem phiếu";
+      detailFailed = true;
+      details = new Map();
+      updateFields();
       console.warn("[stockQuickkiemnhap] Không tải được chi tiết hóa đơn:", err);
+    });
+    void fetchInvoiceTimes(ids).then(result => {
+      times = result;
+      updateFields();
+    }).catch(err => {
+      times = new Map();
+      updateFields();
+      console.warn("[stockQuickkiemnhap] Không tải được giờ hóa đơn:", err);
     });
   }
   function render(popup, rows, masp) {
@@ -283,5 +356,5 @@
       console.warn("[stockQuickkiemnhap] Không thể tải ký hiệu X/N:", err);
     }
   }
-  window.StockQuickKiemNhap = { attach, clearCache: () => { cache.clear(); detailCache.clear(); closeCard(); } };
+  window.StockQuickKiemNhap = { attach, clearCache: () => { cache.clear(); detailCache.clear(); invoiceTimeCache.clear(); closeCard(); } };
 })();
