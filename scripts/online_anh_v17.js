@@ -1,67 +1,32 @@
-function el(t,text='',css=''){const x=document.createElement(t);x.textContent=text;x.style.cssText=css;return x;}
-function btn(text,fn,secondary=false){
- const b=el('button',text,'border:0;border-radius:10px;padding:11px 14px;font:600 15px system-ui;cursor:pointer;background:'+(secondary?'#e8eff7;color:#18364e':'#116750;color:white'));
- b.type='button';b.onclick=fn;return b;
+const el=(t,text='',cls='')=>{const x=document.createElement(t);x.textContent=text;x.className=cls;return x;};
+function btn(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;}
+export async function nenAnh18(file){
+ if(!file||file.size>18*1024*1024||!/^image\/(?:jpeg|png|webp|heic|heif)$/i.test(file.type))throw Error('Chọn ảnh JPG, PNG, WebP hoặc HEIC tối đa 18 MB.');
+ const url=URL.createObjectURL(file);
+ try{
+  const im=new Image();im.src=url;await im.decode();
+  if(Math.min(im.naturalWidth,im.naturalHeight)<60||im.naturalWidth*im.naturalHeight>50000000)throw Error('Kích thước ảnh không phù hợp.');
+  const landscape=im.naturalWidth>=im.naturalHeight,w=landscape?1280:960,h=landscape?960:1280;
+  const c=el('canvas');c.width=w;c.height=h;const cx=c.getContext('2d');
+  const r=Math.min(w/im.naturalWidth,h/im.naturalHeight);cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.drawImage(im,(w-im.naturalWidth*r)/2,(h-im.naturalHeight*r)/2,im.naturalWidth*r,im.naturalHeight*r);
+  for(const q of [.82,.7,.58]){const src=c.toDataURL('image/jpeg',q);if(src.length<850000)return src;}
+  throw Error('Ảnh quá lớn.');
+ }finally{URL.revokeObjectURL(url);}
 }
-export function moAnh({request,hoi}){
- if(document.getElementById('ht-anh16'))return;
- const d=el('dialog','','width:min(600px,94vw);max-height:89dvh;overflow:auto;padding:16px;box-sizing:border-box;border:0;border-radius:18px;color:#173752;font:16px/1.5 system-ui');d.id='ht-anh16';
- const title=el('div','','display:flex;align-items:center;justify-content:space-between;gap:8px');
- title.append(el('strong','Gửi ảnh vào tin nhắn','font-size:21px'),btn('Đóng',()=>{if(!busy)d.close()},true));
- const note=el('p','Chọn đúng một ảnh rõ của quần áo, giày dép hoặc phụ kiện. Cắt bỏ mặt người, giấy tờ và thông tin riêng. Lần đầu, SigLIP cần tải mô hình lớn về máy. Nên dùng Wi-Fi.','font-size:14px');
- const line=el('div','','display:flex;flex-wrap:wrap;gap:8px'),preview=el('img','','display:block;max-width:100%;max-height:190px;margin:10px auto;border-radius:12px');
- const notice=el('p','','font-size:15px;color:#205e70');notice.setAttribute('role','status');
- const grid=el('div','','display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px');
- const agree=el('input');agree.type='checkbox';agree.style.cssText='height:18px;width:18px;vertical-align:middle';
- const label=el('label','','display:block;font-size:14px;margin:12px 0');label.append(agree,' Tôi đồng ý gửi bản ảnh thu nhỏ đã qua lọc sơ bộ cho shop và Gemini (Google) để kiểm tra và tìm mẫu. Ảnh hợp lệ được lưu riêng cho cuộc trò chuyện, xem trong 7 ngày và dọn khi có lượt gửi tiếp theo sau hạn. Phòng có quyền AI có thể tự động tư vấn.');
- const go=btn('Gửi ảnh cho shop',search);
- let current=null,worker=null,timer,busy=false,seq=0;
- function update(){go.disabled=busy||!current||!agree.checked;go.style.opacity=go.disabled?'.5':'1';for(const b of line.querySelectorAll('button'))b.disabled=busy;agree.disabled=busy;}
- function clear(){seq++;current=null;preview.removeAttribute('src');preview.style.display='none';grid.replaceChildren();agree.checked=false;notice.textContent='';update();}
- const pick=camera=>{
-  const f=el('input');f.type='file';f.accept='image/jpeg,image/png,image/webp';if(camera)f.setAttribute('capture','environment');f.hidden=true;
-  f.onchange=async()=>{
-   const file=f.files[0];f.value='';if(!file||busy)return;
-   clear();const ticket=seq;
-   if(file.size>12*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type)){notice.textContent='Chọn ảnh JPG, PNG hoặc WebP tối đa 12 MB.';return;}
-   const url=URL.createObjectURL(file);
-   try{
-    const im=new Image();im.src=url;await im.decode();if(ticket!==seq)return;
-    const scale=Math.min(1,720/Math.max(im.width,im.height)),c=el('canvas');
-    c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);
-    if(Math.min(c.width,c.height)<60||im.width*im.height>50000000)throw Error();
-    const cx=c.getContext('2d');cx.fillStyle='white';cx.fillRect(0,0,c.width,c.height);cx.drawImage(im,0,0,c.width,c.height);
-    const thumb=c.toDataURL('image/jpeg',.81);if(thumb.length>850000)throw Error();
-    preview.src=thumb;preview.alt='Ảnh tham khảo đang chọn';preview.style.display='block';
-    current={c,id:crypto.randomUUID(),jpeg:thumb.split(',')[1]};update();
-   }catch{if(ticket===seq)notice.textContent='Ảnh không đọc được hoặc kích thước không phù hợp. Hãy chọn ảnh khác.';}finally{URL.revokeObjectURL(url);}
-  };
-  line.append(f,btn(camera?'Chụp ảnh':'Chọn từ máy',()=>f.click(),true));
- };
- pick(true);pick(false);line.append(btn('Bỏ ảnh',clear,true));agree.onchange=update;
- function scan(c){
-  return new Promise((resolve,reject)=>{
-   const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data,rgb=new Uint8ClampedArray(c.width*c.height*3);
-   for(let i=0,j=0;i<data.length;i+=4){rgb[j++]=data[i];rgb[j++]=data[i+1];rgb[j++]=data[i+2];}
-   worker=new Worker(new URL('./online_siglip_v16.js?v=16',import.meta.url),{type:'module'});
-   timer=setTimeout(()=>reject(Error()),180000);
-   worker.onerror=()=>reject(Error());
-   worker.onmessage=({data:x})=>{if(x.progress)notice.textContent=x.progress;else if(x.failed)reject(Error());else resolve(x.vector);};
-   worker.postMessage({rgb,w:c.width,h:c.height},[rgb.buffer]);
-  });
+export function moAnh({request}){
+ if(document.getElementById('ht-anh18'))return;
+ const d=el('dialog','','ht18-photo');d.id='ht-anh18';
+ const head=el('div','','ht18-photo-head'),title=el('strong','Gửi ảnh cho shop'),close=btn('×',()=>d.close(),'secondary');close.setAttribute('aria-label','Đóng');head.append(title,close);
+ const note=el('p','Chọn một ảnh thời trang. Ảnh lưu riêng trong hội thoại 7 ngày. Nếu đã cho phép AI, ảnh có thể được phân tích bởi AI Hoàn Tuyết và Gemini.','ht18-photo-note');
+ const choices=el('div','','ht18-photo-choices'),preview=el('img');preview.alt='Ảnh đang chọn';preview.hidden=true;
+ const actions=el('div','','ht18-photo-actions'),notice=el('p','','ht18-photo-note');notice.setAttribute('role','status');
+ let current=null,seq=0,busy=false;
+ const reset=()=>{seq++;current=null;preview.hidden=true;preview.removeAttribute('src');choices.hidden=false;actions.hidden=true;title.textContent='Gửi ảnh cho shop';notice.textContent='';};
+ for(const [camera,label] of [[true,'📷  Chụp ảnh'],[false,'▧  Thư viện ảnh']]){
+  const f=el('input');f.type='file';f.accept='image/jpeg,image/png,image/webp,image/heic,image/heif';f.hidden=true;if(camera)f.setAttribute('capture','environment');
+  f.onchange=async()=>{const file=f.files?.[0];f.value='';if(!file)return;const id=++seq;notice.textContent='Đang chuẩn bị ảnh…';try{const src=await nenAnh18(file);if(id!==seq||!d.open)return;current={id:crypto.randomUUID(),src};preview.src=src;preview.hidden=false;choices.hidden=true;actions.hidden=false;title.textContent='Xem trước ảnh';notice.textContent='';}catch(e){if(id===seq)notice.textContent=e.message||'Không đọc được ảnh. Thử JPG hoặc PNG.';}};
+  choices.append(f,btn(label,()=>f.click(),'secondary'));
  }
- function end(){worker?.terminate();worker=null;clearTimeout(timer);}
- async function search(){
-  if(go.disabled)return;busy=true;update();grid.replaceChildren();let sent=false;
-  try{
-   notice.textContent='Đang kiểm tra trên thiết bị bằng SigLIP. Vui lòng giữ trang mở…';
-   const vector=await scan(current.c);end();if(!d.open)return;
-   if(!vector){notice.textContent='Chưa nhận ra món thời trang phù hợp. Ảnh chưa được gửi. Vui lòng chụp riêng sản phẩm.';return;}
-   notice.textContent='Gemini đang kiểm tra ảnh. Shop sẽ nhận ảnh nếu hợp lệ…';sent=true;
-   await request('gui_anh_v17',{client_id:current.id,anh:{dong_y:true,vector,jpeg:current.jpeg}});
-   d.close();
-  }catch(e){notice.textContent=sent?e.message:'Máy chưa chạy được SigLIP. Ảnh chưa gửi. Hãy kiểm tra mạng hoặc nhắn mô tả cho shop.';}
-  finally{end();busy=false;update();}
- }
- d.append(title,note,line,preview,label,go,notice,grid);clear();document.body.append(d);d.onclose=()=>{end();clear();d.remove();};d.oncancel=e=>{if(busy)e.preventDefault()};d.showModal();
+ actions.append(btn('Chọn lại',reset,'secondary'),btn('Gửi ảnh',()=>{if(!current||busy)return;busy=true;const item=current;d.close();void request('gui_anh_v17',{client_id:item.id,anh:{dong_y:true,jpeg:item.src.split(',')[1]}}).catch(()=>{});}));
+ d.append(head,choices,preview,actions,note,notice);reset();document.body.append(d);d.addEventListener('close',()=>{seq++;current=null;d.remove();});d.showModal();
 }

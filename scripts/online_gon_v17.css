@@ -16,3 +16,20 @@ body .ht211-chat .ht313b-vuot .ht211-msg{box-sizing:border-box;min-width:0;width
 .ht211-chat .ht313b-vuot article del{color:#637282;font-size:12px}
 body .ht211-chat .ht313b-vuot button{width:100%;padding:6px 2px;font-size:14px;min-height:40px;margin-top:3px}
 body .ht211-chat .ht211-compose button{padding:8px;min-height:43px;min-width:42px}
+/* V18: hoi thoai gon, co chu lon hon, gui anh va dieu huong */
+body .ht211-chat .ht211-msg:not([data-gon]){font-size:16px;line-height:1.42}
+body .ht211-chat .ht211-msg:not([data-gon]) small{font-size:12px}
+body .ht211-chat .ht18-jump{position:absolute;left:3px;top:46%;z-index:5;width:32px;height:32px;min-width:32px;min-height:32px;border-radius:50%;padding:0;line-height:30px;font-size:20px;color:#176796;background:#fff;border:1px solid #c3d4e0;box-shadow:0 2px 5px #28486533}
+.ht18-quote small{display:block;margin-top:3px}
+.ht18-photo{width:min(450px,94vw);max-height:88dvh;overflow:auto;padding:15px;border:0;border-radius:16px;color:#173752;font:16px/1.45 Arial,sans-serif}
+.ht18-photo::backdrop{background:#142a3d66}
+.ht18-photo-head,.ht18-photo-actions{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ht18-photo-head strong{font-size:19px}
+.ht18-photo button{font:600 15px Arial,sans-serif;color:#fff;background:#176796;border:0;border-radius:8px;padding:12px 14px;cursor:pointer}
+.ht18-photo button.secondary{background:#e8eff7;color:#18364e}
+.ht18-photo-choices{display:grid;gap:8px;margin:12px 0}
+.ht18-photo-choices button{text-align:left;width:100%;padding:16px}
+.ht18-photo [hidden]{display:none!important}
+.ht18-photo img{display:block;max-width:100%;max-height:44dvh;object-fit:contain;margin:12px auto;border-radius:8px}
+.ht18-photo-actions button{flex:1}
+.ht18-photo-note{font-size:13px;color:#536478;margin:10px 0 0}
