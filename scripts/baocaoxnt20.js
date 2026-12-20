@@ -696,7 +696,8 @@ function initXnt20GridPointerBehavior() {
     }
 
     function handlePointer(x, y) {
-        if (!pointInsideRoot(x, y)) {
+        // Khong highlight bang dang bi popup/lop khac che.
+        if (!pointInsideRoot(x, y) || !getRoot()?.contains(document.elementFromPoint(x, y))) {
             clearRowHighlight();
             return;
         }
@@ -705,7 +706,7 @@ function initXnt20GridPointerBehavior() {
         highlightVisualRow(td.dataset.xntRow);
     }
 
-    // Dung mousemove toan document: khong quan tam lop nao dang nam tren HOT.
+    // Dung mousemove toan document; chi highlight khi lop tren cung thuoc HOT.
     document.addEventListener('mousemove', (ev) => {
         lastX = ev.clientX;
         lastY = ev.clientY;
@@ -744,25 +745,18 @@ function initXnt20GridPointerBehavior() {
 
             await Promise.resolve(p);
 
-            // Bao dam popup luon nam tren workspace sticky / pagination.
-            const popup = document.querySelector('.sq-stock-popup.show');
-            const host = document.getElementById('sq-stock-host');
-            if (host) {
-                host.style.position = 'relative';
-                host.style.zIndex = '2147483646';
-            }
-            if (popup) {
-                popup.style.zIndex = '2147483647';
-                popup.style.pointerEvents = 'auto';
-            }
+            // Giu z-index goc cua StockQuick: cao hon workspace/pagination,
+            // thap hon anh phong to, phat sinh, X/N va cac popup con.
         } catch (err) {
             console.error('[XNT20 V6] Loi mo StockQuickPopup:', err);
             alert('Không mở được StockQuickPopup: ' + (err?.message || err));
         }
     }
 
-    // CLICK capture theo toa do, khong dua vao event.target.
+    // CLICK capture: chi nhan click tren HOT, sau do tim TD theo toa do.
     document.addEventListener('click', (ev) => {
+        // Bo qua click tren popup/bo loc/anh nam de len bang. Khong xuyen lop.
+        if (!getRoot()?.contains(ev.target)) return;
         if (!pointInsideRoot(ev.clientX, ev.clientY)) return;
         const td = findDataCellAtPoint(ev.clientX, ev.clientY);
         if (!td) return;
