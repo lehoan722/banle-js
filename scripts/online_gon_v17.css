@@ -1,0 +1,18 @@
+body main{padding:6px 5px 82px}
+#items.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:850px;margin:auto}
+#items .card{padding:4px;min-width:0;overflow-wrap:anywhere;border-radius:10px}
+#items .card img,.ht211 .ht313b-vuot article img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:contain;border-radius:7px;cursor:zoom-in}
+#items .card .desc,#items .card .price{margin:3px 2px;line-height:1.2;font-size:14px}
+#items .card .desc:empty{display:none}
+#items .card .price span{font-size:16px}
+#items .card .ht211-card-actions{display:grid;grid-template-columns:1fr 1.15fr;gap:3px;margin-top:5px}
+#items .card .ht211-card-actions button{padding:4px 1px;font-size:12px;min-width:0;min-height:40px}
+body .ht211.ht112-floating{position:sticky;bottom:0;right:auto;width:100%;box-sizing:border-box;background:white;text-align:center;padding:5px 0}
+body .ht211-chat .ht211-messages{padding:4px}
+body .ht211-chat .ht313b-vuot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:0;overflow:visible;scroll-snap-type:none}
+body .ht211-chat .ht313b-vuot .ht211-msg{box-sizing:border-box;min-width:0;width:100%;max-width:100%;padding:3px;margin:0;white-space:normal;font:14px/1.4 system-ui;overflow-wrap:anywhere}
+.ht313b-vuot .ht211-msg[data-gon] > div,.ht313b-vuot .ht211-msg[data-gon] > small{display:none!important}
+.ht211-chat .ht313b-vuot article strong{color:#a31832;white-space:nowrap}
+.ht211-chat .ht313b-vuot article del{color:#637282;font-size:12px}
+body .ht211-chat .ht313b-vuot button{width:100%;padding:6px 2px;font-size:14px;min-height:40px;margin-top:3px}
+body .ht211-chat .ht211-compose button{padding:8px;min-height:43px;min-width:42px}

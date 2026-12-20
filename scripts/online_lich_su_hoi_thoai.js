@@ -11,10 +11,10 @@ export function taoLichSu(){
   gioiHan(){return older.length>=1000;}
  };
 }
-export function nhomTheSanPham(root){
+export function nhomTheSanPham(root,doc=false){
  const nodes=[...root.children];let group=[];
- function flush(){if(group.length>1){const box=document.createElement('div');box.className='ht313b-nhom';box.dataset.mid=group[0].dataset.mid;const label=document.createElement('div');label.className='ht313b-nhom-label';label.textContent=group.length+' mẫu gợi ý · Vuốt ngang';const strip=document.createElement('div');strip.className='ht313b-vuot';strip.tabIndex=0;strip.setAttribute('aria-label','Danh sách mẫu gợi ý');group[0].before(box);box.append(label,strip);for(const n of group)strip.append(n);}group=[];}
- for(const n of nodes){if(n.dataset.aiCard==='1'){if(group.length&&(group.length>=10||Math.abs(Number(n.dataset.time)-Number(group[0].dataset.time))>1500))flush();group.push(n);}else flush();}flush();
+ function flush(){if(group.length>(doc?0:1)){const box=document.createElement('div');box.className='ht313b-nhom';box.dataset.mid=group[0].dataset.mid;const label=document.createElement('div');label.className='ht313b-nhom-label';label.textContent=doc?group.length+' mẫu · '+group[0].dataset.gon:group.length+' mẫu gợi ý · Vuốt ngang';const strip=document.createElement('div');strip.className='ht313b-vuot';strip.tabIndex=0;strip.setAttribute('aria-label','Danh sách mẫu gợi ý');group[0].before(box);box.append(label,strip);for(const n of group)strip.append(n);}group=[];}
+ for(const n of nodes){if(n.dataset.aiCard==='1'){if(group.length&&(group.length>=10||n.dataset.gon!==group[0].dataset.gon||Math.abs(Number(n.dataset.time)-Number(group[0].dataset.time))>1500))flush();group.push(n);}else flush();}flush();
 }
 export const canNhanVien=r=>!!r.is_open&&['can_nhan_vien','het_han_muc'].includes(r.ai_trang_thai);
 
