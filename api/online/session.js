@@ -384,6 +384,11 @@ export default async function handler(req, res) {
             case 'ai_chinh_sach_thu_v34b1': {if(!u.admin)throw err('Chỉ quản lý',403);const {xuLyChinhSach}=await import('../../lib/ai_chinh_sach_quan_tri.js');data=await xuLyChinhSach(client,u,action,req.body.args||{});break;}
             case 'ai_ngan_hang_doc_v34b':
             case 'ai_ngan_hang_luu_v34b': {if(!u.admin)throw err('Chỉ quản lý',403);const {xuLyNganHang}=await import('../../lib/ai_ngan_hang_quan_tri.js');data=await xuLyNganHang(client,u,action,req.body.args||{});break;}
+            case 'huan_luyen_v19': {
+                if(!u.admin)throw err('Chỉ quản lý Online',403);
+                const {quanLy19}=await import('../../lib/ai_search_hub/quy_tac_v19.js');
+                data=await quanLy19(client,u,req.body.args||{});break;
+            }
             case 'hoc_tu_v16': {
                 if(!u.admin)throw err('Chỉ quản lý',403);
                 const {quanLyTu}=await import('../../lib/ai_search_hub/hoc_v16.js');
