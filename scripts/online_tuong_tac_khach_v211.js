@@ -33,17 +33,16 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  const chatNote=el('details',undefined,'ht211-privacy ht313-huong-dan');chatNote.append(el('summary','Hướng dẫn / quyền riêng tư'),el('p','Để nhận phản hồi, hãy giữ trang này mở hoặc quay lại trên cùng trình duyệt. Không gửi thông tin nhạy cảm.')); 
  const productLabel=el('p','','ht211-ref');const compose=el('form',undefined,'ht211-compose');const input=el('textarea');input.rows=2;input.maxLength=1000;input.placeholder='Nhập câu hỏi cho shop…';input.setAttribute('aria-label','Nội dung tin nhắn');
  const send=el('button','Gửi');send.type='submit';const photo=btn('📷',async()=>{
-  try{const {moAnh}=await import('./online_anh_v17.js?v=18');
+  try{const {moAnh}=await import('./online_anh_v17.js?v=191');
    moAnh({request:async(op,payload)=>{enqueueSend(op,payload,'[Ảnh mẫu] Nhờ shop tìm kiểu tương tự.',null,'data:image/jpeg;base64,'+payload.anh.jpeg);}});
   }catch(e){chatStatus.textContent=e.message;}
  });photo.hidden=true;photo.setAttribute('aria-label','Gửi ảnh cho shop');compose.append(photo,input,send);
  const chatStatus=el('p','','ht211-status');chatStatus.setAttribute('role','status');
  const clearProduct=btn('Hỏi chung',()=>{activeProduct=null;activeRef=null;productLabel.replaceChildren();clearProduct.hidden=true;},'secondary');clearProduct.hidden=true;
- const jump=btn('↑',async()=>{
-  if(messages.scrollTop<40&&!lichSu.coTheTai()){messages.scrollTop=messages.scrollHeight;markRead();updateBadge();return;}
-  jump.disabled=true;
-  try{for(let i=0;i<30&&lichSu.coTheTai();i++){const before=lichSu.danhSach().length;await taiLichSu();if(lichSu.danhSach().length<=before)break;}messages.scrollTop=0;if(lichSu.gioiHan())chatStatus.textContent='Đã đến giới hạn lịch sử tải trong phiên.';}
-  finally{jump.disabled=false;updateBadge();}
+ const jump=btn('↑',()=>{
+  if(messages.scrollTop<40){messages.scrollTop=messages.scrollHeight;markRead();}
+  else messages.scrollTop=0;
+  updateBadge();
  },'secondary ht18-jump');jump.hidden=false;
  chatNote.append(el('p','Khi shop giao cho trợ lý AI, câu hỏi, số đo và một phần hội thoại có thể được xử lý bởi Gemini (Google). Tin AI được ghi nhãn. Bạn có thể chọn chỉ nhắn nhân viên.'),aiPanel);chat.append(chatHead,chatNote,taiCu,messages,jump,typing,productLabel,clearProduct,compose,chatStatus);chat.classList.add('ht112-chat');document.body.append(chat);
  const openButton=btn('💬 Nhắn shop',()=>openChat());row.append(openButton);root.append(row);
@@ -59,7 +58,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  document.addEventListener('click',unlock,true);document.addEventListener('touchend',unlock,true);document.addEventListener('keydown',unlock,true);updateSound();
  function atBottom(){return messages.scrollHeight-messages.scrollTop-messages.clientHeight<55;}
  function canRead(){return !chat.hidden&&!document.hidden&&!document.body.classList.contains('album-modal-open')&&!document.body.classList.contains('ht313a-modal-open')&&atBottom();}
- function updateBadge(){document.body.classList.toggle('ht313-khach-mo-chat',!chat.hidden);unread=serverCount;badge.hidden=!unread;badge.textContent=unread>99?'99+':String(unread);openButton.textContent=unread?'💬 Nhắn shop ('+unread+')':'💬 Nhắn shop';floatButton.setAttribute('aria-label','Nhắn shop'+(unread?', '+unread+' tin chưa đọc':''));floating.hidden=!chat.hidden;const top=messages.scrollTop<40&&!lichSu.coTheTai();jump.textContent=top?'↓':'↑';jump.setAttribute('aria-label',top?'Đến tin mới nhất':'Đến đầu hội thoại');jump.hidden=chat.hidden||messages.scrollHeight<=messages.clientHeight+15&&!lichSu.coTheTai();}
+ function updateBadge(){document.body.classList.toggle('ht313-khach-mo-chat',!chat.hidden);unread=serverCount;badge.hidden=!unread;badge.textContent=unread>99?'99+':String(unread);openButton.textContent=unread?'💬 Nhắn shop ('+unread+')':'💬 Nhắn shop';floatButton.setAttribute('aria-label','Nhắn shop'+(unread?', '+unread+' tin chưa đọc':''));floating.hidden=!chat.hidden;const top=messages.scrollTop<40;jump.textContent=top?'↓':'↑';jump.setAttribute('aria-label',top?'Đến tin mới nhất':'Đến đầu tin nhắn đã tải');jump.hidden=chat.hidden||messages.scrollHeight<=messages.clientHeight+15;}
  function notify(list){if(document.hidden)return;lastAlert=Math.max(lastAlert,Number(getLocal(alertKey))||0);const fresh=list.filter(m=>m.sender==='staff'&&Number(m.id)>Math.max(lastAlert,serverRead));if(!fresh.length)return;const last=fresh[fresh.length-1];lastAlert=Number(last.id);putLocal(alertKey,lastAlert);toastText.textContent=String(last.body||'').slice(0,180);toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true;},8500);if(soundOn&&isBeepUnlocked())try{playAlertBeep();}catch{} }
  function markRead(){if(!ready||!canRead()||latestStaff<=serverRead||ackBusy)return;ackBusy=true;ackTarget=latestStaff;api('read',{tin_nhan_da_doc_id:ackTarget}).then(d=>apply(d)).catch(()=>{}).finally(()=>{ackBusy=false;});}
  messages.addEventListener('scroll',()=>{updateBadge();markRead();},{passive:true});

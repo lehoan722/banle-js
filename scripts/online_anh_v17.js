@@ -6,9 +6,12 @@ export async function nenAnh18(file){
  try{
   const im=new Image();im.src=url;await im.decode();
   if(Math.min(im.naturalWidth,im.naturalHeight)<60||im.naturalWidth*im.naturalHeight>50000000)throw Error('Kích thước ảnh không phù hợp.');
-  const landscape=im.naturalWidth>=im.naturalHeight,w=landscape?1280:960,h=landscape?960:1280;
+  // Giữ tỷ lệ ảnh gốc như Tìm ảnh V2; không thêm viền trắng làm sai vector.
+  const r=Math.min(1,1280/Math.max(im.naturalWidth,im.naturalHeight));
+  const w=Math.round(im.naturalWidth*r),h=Math.round(im.naturalHeight*r);
+  if(Math.min(w,h)<60)throw Error('Ảnh quá hẹp, hãy cắt ảnh lại.');
   const c=el('canvas');c.width=w;c.height=h;const cx=c.getContext('2d');
-  const r=Math.min(w/im.naturalWidth,h/im.naturalHeight);cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.drawImage(im,(w-im.naturalWidth*r)/2,(h-im.naturalHeight*r)/2,im.naturalWidth*r,im.naturalHeight*r);
+  cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.drawImage(im,0,0,w,h);
   for(const q of [.82,.7,.58]){const src=c.toDataURL('image/jpeg',q);if(src.length<850000)return src;}
   throw Error('Ảnh quá lớn.');
  }finally{URL.revokeObjectURL(url);}
