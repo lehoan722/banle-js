@@ -1,3 +1,4 @@
+import {taiAnhDem} from './online_anh_dem_v14.js?v=14a';
 export const el=(tag,t='',cls='')=>{const e=document.createElement(tag);e.textContent=t;if(cls)e.className=cls;return e;};
 const fold=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/gi,'d').toLowerCase();
 const ROOT='./anh_nhom_smartshop/';
@@ -14,7 +15,7 @@ export function anhNhom(g,i,cfg={}){
 }
 export function nutNhom(g,i,cfg,click,first=false){
  const b=el('button','','ht-ss-cat ht-ss12-category');b.type='button';b.onclick=click;
- const im=el('img');im.alt='';im.src=anhNhom(g,i,cfg);im.loading=first?'eager':'lazy';im.decoding='async';im.onerror=()=>{im.onerror=null;im.src=ROOT+'nhom_lon_0.webp';};b.append(im,el('span',i?.name||g.name));return b;
+ const im=el('img');im.alt='';const target=anhNhom(g,i,cfg),fallback=anhNhom(g,i,{});im.src=!i?fallback:target;im.loading=first?'eager':'lazy';im.decoding='async';im.onerror=()=>{im.onerror=null;im.src=fallback;};if(!i&&target!==fallback){const custom=new Image();custom.decoding='async';custom.onload=()=>{im.src=target;};custom.src=target;}b.append(im,el('span',i?.name||g.name));return b;
 }
 export function nutLon(b,icon,label){
  b.replaceChildren(el('span',icon,'ht-ss12-icon'),el('span',label,'ht-ss12-label'));return b;
@@ -35,7 +36,7 @@ export const anhGoc=ma=>BASE+encodeURIComponent(String(ma))+'.JPG';
 export function anhSanPham(im,c,cfg={},priority=false){
  const full=anhGoc(c.masp);im.alt=c.ten||c.masp;im.loading=priority?'eager':'lazy';im.decoding='async';im.fetchPriority=priority?'high':'auto';
  const thumb=cfg.thumb===true?full.replace('/object/public/','/render/image/public/')+'?width=440&height=586&quality=75&resize=contain':full;
- im.src=thumb;im.onerror=()=>{if(im.src===thumb&&thumb!==full){im.src=full;return;}im.onerror=null;im.removeAttribute('src');im.classList.add('ss12-noimage');};return full;
+ taiAnhDem(im,thumb,full,priority);return full;
 }
 export function ganTem(a,c,index){
  let wrap=a.querySelector('.ht-ss12-photo'),im=a.querySelector('img');if(!im)return;

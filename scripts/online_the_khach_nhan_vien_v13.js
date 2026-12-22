@@ -11,17 +11,17 @@ export function moQuanLyTheKhach({api,admin}){
  const status=el('p');status.setAttribute('role','status');status.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;min-height:24px;color:#164e69;';
  const call=(op,args)=>api('the_khach_nhan_vien_v13',{op,...args});
  let busy=false;async function task(b,f){if(busy)return;busy=true;b.disabled=true;status.textContent='Đang kiểm tra…';try{await f();}catch(e){status.textContent=e.message||'Chưa kết nối được.';}finally{busy=false;b.disabled=false;}}
- const [sw,scan]=input('Quét QR thẻ của khách','HTM1:…');scan.maxLength=37;
+ const [sw,scan]=input('Quét QR thẻ của khách','Số điện thoại 10 số hoặc HTM1:…');scan.maxLength=37;
  const qrScan=button('Kiểm tra mã QR',()=>task(qrScan,async()=>{const k=await call('quet',{ticket:scan.value});scan.value='';status.textContent='Đã nhận diện: '+k.tenkh+'\nMã khách: '+k.makh+'\nChỉ nhận diện. Không phải lệnh trừ điểm.';scan.focus();}));
  scan.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();qrScan.click();}});
- panel.append(heading,el('p','Quét bằng máy đọc QR hoặc nhập mã. Chỉ có giá trị nhận diện khách, chưa tự điền POS.'),sw,qrScan);
+ panel.append(heading,el('p','Quét QR số điện thoại mới hoặc QR xác thực cũ. Chỉ nhận diện khách; chưa tự điền POS.'),sw,qrScan);
  if(admin){
   const [pw,phone]=input('Số điện thoại đăng ký','10 chữ số','tel');phone.maxLength=10;phone.inputMode='numeric';
   const [cw,code]=input('Mã kích hoạt trên máy khách','12 ký tự');code.maxLength=16;
   const confirmLabel=el('label'),check=el('input');check.type='checkbox';confirmLabel.append(check,document.createTextNode(' Tôi đã kiểm chứng khách kiểm soát số điện thoại đã đăng ký (gọi tới số đó, thấy chính thiết bị của khách nhận cuộc gọi). Không duyệt chỉ vì khách đọc số.'));
   const approve=button('Xác nhận thẻ / thay thiết bị',()=>{if(!check.checked){status.textContent='Cần kiểm chứng chủ số điện thoại trước.';return;}if(!confirm('Xác nhận thẻ? Thiết bị cũ của mã khách này sẽ bị thu hồi.'))return;void task(approve,async()=>{await call('duyet',{makh:phone.value,code:code.value,confirm_phone:true});status.textContent='Đã xác nhận. Khách bấm “Kiểm tra đã xác nhận” trên điện thoại.';code.value='';check.checked=false;});});
-  const revoke=button('Thu hồi thẻ theo số điện thoại',()=>{if(!confirm('Thu hồi toàn bộ thẻ và yêu cầu đang chờ của số '+phone.value+'?'))return;void task(revoke,async()=>{const r=await call('thu_hoi',{makh:phone.value,confirm:true});status.textContent='Đã thu hồi '+r.so_thu_hoi+' yêu cầu/thẻ.';});});
-  panel.append(el('hr'),el('h3','Quản lý kích hoạt'),pw,cw,confirmLabel,approve,revoke);
+  const revoke=button('Thu hồi quyền xem thông tin riêng tư',()=>{if(!confirm('Thu hồi quyền xem thông tin riêng tư và yêu cầu đang chờ của số '+phone.value+'?'))return;void task(revoke,async()=>{const r=await call('thu_hoi',{makh:phone.value,confirm:true});status.textContent='Đã thu hồi '+r.so_thu_hoi+' yêu cầu/thẻ.';});});
+  panel.append(el('hr'),el('h3','Xác thực thông tin riêng tư (tùy chọn)'),pw,cw,confirmLabel,approve,revoke);
  }
  const staticQr=button('Tạo QR mở trang thẻ tại quầy',()=>task(staticQr,async()=>{
   await loadQr();const v='https://hoantuyet.vn/hoantuyet_the_khach.html',canvas=el('canvas');new QRious({element:canvas,value:v,size:400,padding:24,level:'M'});canvas.style.cssText='max-width:100%;height:auto;margin:auto';const a=el('a','Tải QR PNG để in');a.download='HOANTUYET_2004_QR_MO_THE.png';a.href=canvas.toDataURL('image/png');const wrap=el('div');wrap.style.cssText='display:grid;text-align:center;gap:8px';wrap.append(el('strong','HOÀNTUYẾT · SINCE 2004'),canvas,a,el('small',v));qrSlot.replaceChildren(wrap);status.textContent='QR này mở trang thẻ; không chứa thông tin khách.';}));

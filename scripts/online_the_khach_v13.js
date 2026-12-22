@@ -11,7 +11,7 @@ const gioUrl=g=>'/hoantuyet_gio_tuvan.html?t='+encodeURIComponent(g);
 const proof=()=>{let secret=null;try{if(currentGio)secret=localStorage.getItem('ht211_guest_'+currentGio);}catch{}return {gio:currentGio,secret};};
 const warn=el('p','','error');let state=null,qrTimer=null,seq=0,requestInProgress=false;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')clearQr();});
-async function api(op,a={}){const r=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'the_khach_v13',args:{op,...a}})});const j=await r.json();if(!r.ok)throw Error(j.error||'Chưa kết nối được shop.');return j.data;}
+async function api(op,a={}){if(op==='trang_thai'){try{const v=localStorage.getItem('ht_the_nhan_dien_v14');if(/^[0-9]{10}$/.test(v||''))a={...a,nhan_dien:v};}catch{}}const r=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'the_khach_v13',args:{op,...a}})});const j=await r.json();if(!r.ok)throw Error(j.error||'Chưa kết nối được shop.');return j.data;}
 function clearQr(){if(qrTimer)clearInterval(qrTimer);qrTimer=null;document.querySelectorAll('.qr-wrap').forEach(x=>x.replaceChildren());const label=document.querySelector('#qr-status');if(label)label.textContent='Bấm tạo mã khi cần quét.';}
 function render(...children){clearQr();warn.textContent='';main.replaceChildren(...children,warn);}
 async function task(b,f){if(requestInProgress)return;requestInProgress=true;b.disabled=true;warn.textContent='';try{await f();}catch(e){warn.textContent=e.message||'Chưa kết nối được shop.';}finally{requestInProgress=false;b.disabled=false;}}
@@ -33,6 +33,7 @@ function pending(d){
 }
 async function showState(d){
  state=d;
+ if(d.trang_thai==='khac_the'){const b=button('Đăng xuất thông tin riêng tư cũ',()=>task(b,async()=>{await api('logout');enrollment();}),'primary');render(section(el('h2','Thông tin riêng tư thuộc thẻ khác'),el('p','Thẻ QR hiện tại không phải tài khoản đã xác thực trước đây. Đăng xuất thông tin riêng tư cũ nếu muốn xác thực tài khoản mới.','muted'),b));return;}
  if(d.trang_thai!=='hoat_dong'){goBack(currentGio);if(d.trang_thai==='cho_duyet')pending(d);else enrollment();return;}
  goBack(d.gio||currentGio);
  const k=d.khach||{},badge=el('span','✓ Đã xác thực','verified'),ident=el('div','','identity');ident.append(el('span',k.makh||''),badge);

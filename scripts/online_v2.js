@@ -438,7 +438,7 @@ async function start(verified){
   $('online-account-bar').hidden=false;
   $('onlineDayAI').hidden=!user.admin; $('onlineDayAI').onclick=async()=>{try{const {dayAI}=await import('./online_day_ai.js?v=19');if(user?.admin)await dayAI({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('onlineSmartSettings').hidden=!user.admin;$('onlineSmartSettings').onclick=async()=>{try{if(!user?.admin)return;const {moCaiDatSmartShop}=await import('./online_smartshop_cai_dat_v12.js?v=121');if(user?.admin)await moCaiDatSmartShop({api:onlineAPI});}catch(e){say(e.message,true);}};
-  $('onlineMemberCard').hidden=false;$('onlineMemberCard').onclick=async()=>{try{const {moQuanLyTheKhach}=await import('./online_the_khach_nhan_vien_v13.js?v=13a');if(user)moQuanLyTheKhach({api:onlineAPI,admin:user.admin});}catch(e){say(e.message,true);}};
+  $('onlineMemberCard').hidden=false;$('onlineMemberCard').onclick=async()=>{try{const {moQuanLyTheKhach}=await import('./online_the_khach_nhan_vien_v13.js?v=14a');if(user)moQuanLyTheKhach({api:onlineAPI,admin:user.admin});}catch(e){say(e.message,true);}};
   $('onlineSettings').hidden=!user.admin; $('onlineSettings').onclick=async()=>{try{const {moCaiDatOnline}=await import('./online_cai_dat.js?v=hub16');if(user?.admin)await moCaiDatOnline({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('branch').value=user.cs;
   $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();endReady();auditPaint('ui.login.paint_after_ready');
