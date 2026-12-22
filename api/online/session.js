@@ -370,6 +370,7 @@ export default async function handler(req, res) {
             const { docTem } = await import("../../lib/doc_tem_ke.js");
             return docTem(req, res, client);
         }
+        if (action === 'the_khach_v13') {const {theKhach}=await import('../../lib/online_the_khach_v13.js');return res.status(200).json({data:await theKhach(req,res,client,req.body.args||{})});}
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{},{hubProduction:originChinhThucHub(req)})});
         if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
         if (action === 'khoi_phuc_online_v2') return res.status(200).json({data:await khoiPhucPhienOnlineV2(req,client)});
@@ -379,6 +380,7 @@ export default async function handler(req, res) {
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
         const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
+            case 'the_khach_nhan_vien_v13': {const {theKhachNhanVien}=await import('../../lib/online_the_khach_v13.js');data=await theKhachNhanVien(client,u,req.body.args||{});break;}
             case 'ai_chinh_sach_quan_ly_v34b1':
             case 'ai_chinh_sach_luu_v34b1':
             case 'ai_chinh_sach_thu_v34b1': {if(!u.admin)throw err('Chỉ quản lý',403);const {xuLyChinhSach}=await import('../../lib/ai_chinh_sach_quan_tri.js');data=await xuLyChinhSach(client,u,action,req.body.args||{});break;}
