@@ -23,6 +23,8 @@ export function apDungGiaoDien(cfg={}){
  const body=document.body;body.classList.add('ht-ss12-page');body.dataset.ssTheme=['dark','light','navy'].includes(cfg.theme)?cfg.theme:'navy';body.classList.toggle('ss12-sparkle',cfg.sparkle!==false);body.classList.toggle('ss12-sale-fx',cfg.sale_effect!==false);
  const bg=anhCaiDat(cfg.background);
  if(bg)body.style.setProperty('--ss12-bg-image','url("'+bg+'")');else body.style.removeProperty('--ss12-bg-image');
+ document.documentElement.style.background=body.dataset.ssTheme==='light'?'#f1f4f7':body.dataset.ssTheme==='dark'?'#131313':'#111c2b';
+ try{localStorage.setItem('ht_ss121_style',JSON.stringify({theme:body.dataset.ssTheme,sparkle:cfg.sparkle!==false,sale_effect:cfg.sale_effect!==false,background:bg?cfg.background:''}));}catch{}
 }
 export function pctGiam(c){
  const gross=Number(c.gia_bao),net=Number(c.gia_sau_km??c.gia_bao);

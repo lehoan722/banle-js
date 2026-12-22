@@ -437,14 +437,14 @@ async function start(verified){
   roleNote.textContent=roleNote.hidden?'':user.trusted&&user.admin?'Đã khôi phục phiên thiết bị; xóa vĩnh viễn cần đăng xuất và đăng nhập email Admin.':user.kind==='nv_admin'?'Đã xác minh Admin Auth; sử dụng đúng chủ sở hữu giỏ lịch sử. Xóa vĩnh viễn chỉ qua đăng nhập email Admin.':'Tài khoản có cờ Admin trong danh mục nhân viên nhưng chưa có quyền Admin Online riêng.';
   $('online-account-bar').hidden=false;
   $('onlineDayAI').hidden=!user.admin; $('onlineDayAI').onclick=async()=>{try{const {dayAI}=await import('./online_day_ai.js?v=19');if(user?.admin)await dayAI({api:onlineAPI});}catch(e){say(e.message,true);}};
-  $('onlineSmartSettings').hidden=!user.admin;$('onlineSmartSettings').onclick=async()=>{try{if(!user?.admin)return;const {moCaiDatSmartShop}=await import('./online_smartshop_cai_dat_v12.js?v=12');if(user?.admin)await moCaiDatSmartShop({api:onlineAPI});}catch(e){say(e.message,true);}};
+  $('onlineSmartSettings').hidden=!user.admin;$('onlineSmartSettings').onclick=async()=>{try{if(!user?.admin)return;const {moCaiDatSmartShop}=await import('./online_smartshop_cai_dat_v12.js?v=121');if(user?.admin)await moCaiDatSmartShop({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('onlineSettings').hidden=!user.admin; $('onlineSettings').onclick=async()=>{try{const {moCaiDatOnline}=await import('./online_cai_dat.js?v=hub16');if(user?.admin)await moCaiDatOnline({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('branch').value=user.cs;
   $('loading').hidden=true;$('app').hidden=false;markClean();info();drawPending();drawCustomer();endReady();auditPaint('ui.login.paint_after_ready');
   const params=new URLSearchParams(location.search),target=params.get('gio');
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';}
   // Khong cho tai CDN, lich su, danh sach NV chan man hinh chinh.
-  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=smart12').then(({khoiTaoTuongTacNhanVien})=>{
+  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=smart121').then(({khoiTaoTuongTacNhanVien})=>{
     endModule();if(!user)return;const chat=khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb:null,getCartId:()=>cartId,openStockQuick,themBanNhapHub});
     void moRealtimeOnline().then(client=>{if(user&&client)chat?.setRealtimeClient(client);});
   }).catch(e=>{endModule(false);console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});

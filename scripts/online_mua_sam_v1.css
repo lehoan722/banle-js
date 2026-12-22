@@ -37,3 +37,13 @@
 @media(max-width:350px){.ht-ss12-page .ht-ss-card-actions{grid-template-columns:33px 33px minmax(0,1fr)}.ht-ss12-category span{font-size:13px}.ht-ss12-page .ht-ss-head button{min-width:37px}}
 
 .ht-ss12-qty select{min-height:36px;border:1px solid #c8d5de;border-radius:6px;background:#fff;color:#172d42;padding:4px;font:inherit}
+
+/* V1.2.1: premium first paint and stable space while server menu is loading. */
+.ht-ss12-brand{letter-spacing:.11em;font-size:clamp(25px,7vw,46px);overflow-wrap:anywhere;padding:0 2px}
+.ht-ss12-page #status{color:inherit}
+.ht-ss12-page .ht-ss12-home-cats[aria-busy=true]{min-height:130px}
+.ht-ss12-skeleton{aspect-ratio:3/2;background:linear-gradient(120deg,#26394a,#3a4a57,#26394a);border-radius:11px;border:1px solid #aeb9c43f}
+.ht-ss12-page .ht-ss12-ytnote{font-size:12px;color:#516476;margin:3px 0 8px}
+.ht-ss12-page .ht-ss-home .ht-ss-quota{background:#253a4d;color:#f7e9cb;border-radius:8px}
+.ht-ss12-page .ht-ss-home .ht-ss-quota.warn{background:#664122;color:#fff3d5}
+.ht-ss12-page[data-ss-theme=light] .ht-ss-home .ht-ss-quota{background:#e7edf3;color:#1d3446}

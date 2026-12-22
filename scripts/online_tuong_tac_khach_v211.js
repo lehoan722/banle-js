@@ -1,4 +1,4 @@
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=12';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=121';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v17.js?v=18';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=18';
@@ -100,7 +100,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  let requestChain=Promise.resolve();
  function api(op,payload={}){const task=requestChain.then(()=>request(op,payload));requestChain=task.catch(()=>{});return task;}
  async function request(op,payload={}){
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_favorites','ss_purchased','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
   try{const res=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'tuong_tac_khach_v211',args:{token,secret,op,payload}}),signal:controller.signal});
   const out=await res.json().catch(()=>({}));if(!res.ok){const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
  }

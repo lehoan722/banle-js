@@ -1,4 +1,4 @@
-import {el,anhNhom,anhCaiDat} from './online_smartshop_giao_dien_v12.js?v=12';
+import {el,anhNhom,anhCaiDat} from './online_smartshop_giao_dien_v12.js?v=121';
 const button=(t,f,cls='')=>{const b=el('button',t,cls);b.type='button';b.onclick=f;return b;};
 const field=(name,input)=>{const x=el('label',name);x.append(input);return x;};
 export async function moCaiDatSmartShop({api}){
@@ -14,8 +14,8 @@ export async function moCaiDatSmartShop({api}){
   const r=await call('ss_admin_image',{anh:data.split(',')[1]});return r.key;
  }
  function paint(){
-  main.replaceChildren();foot.replaceChildren();const brand=el('section');brand.append(el('h3','Thương hiệu & giao diện'));
-  for(const [k,t] of [['brand','Tên thương hiệu'],['subtitle','Dòng dưới logo'],['sale_label','Tên nút giảm giá'],['zalo_cs1','Zalo CS1'],['zalo_cs2','Zalo CS2'],['facebook','Link Facebook']]){
+  main.replaceChildren();foot.replaceChildren();const brand=el('section');brand.append(el('h3','HOÀNTUYẾT · SINCE 2004 – giao diện'));
+  for(const [k,t] of [['sale_label','Tên nút giảm giá'],['zalo_cs1','Zalo CS1'],['zalo_cs2','Zalo CS2'],['facebook','Link Facebook']]){
    const i=el('input');i.value=cfg[k]||'';i.maxLength=k==='facebook'?300:k.startsWith('zalo')?11:60;i.oninput=()=>{cfg[k]=i.value;dirty=true;};brand.append(field(t,i));
   }
   const theme=el('select');for(const [v,t] of [['navy','Xanh đen – vàng champagne'],['dark','Đen – vàng ánh kim'],['light','Sáng']])theme.append(new Option(t,v));theme.value=cfg.theme;theme.onchange=()=>{cfg.theme=theme.value;dirty=true;};brand.append(field('Màu giao diện',theme));
@@ -28,7 +28,7 @@ export async function moCaiDatSmartShop({api}){
   function tile(g,i,wrap){const key=i?'nho:'+i.code:'lon:'+g.id,art=el('article'),im=el('img');im.src=anhNhom(g,i,cfg);im.alt=i?.name||g.name;im.loading='lazy';const f=el('input');f.type='file';f.accept=file.accept;f.onchange=()=>work(async()=>{cfg.anh[key]=await upload(f.files[0]);dirty=true;im.src=anhNhom(g,i,cfg);f.value='';status.textContent='Ảnh đã tải lên, bấm Công bố để khách thấy.';});art.append(im,el('b',i?.name||g.name),f,button('Dùng ảnh mặc định',()=>{delete cfg.anh[key];dirty=true;im.src=anhNhom(g,i,cfg);}));wrap.append(art);}
   const groups=el('div','','ht-ss12-admin-group');for(const g of d.groups)tile(g,null,groups);main.append(groups);
   for(const g of d.groups){const details=el('details'),grid=el('div','','ht-ss12-admin-group');details.append(el('summary',g.name+' · nhóm nhỏ'));for(const i of g.items)tile(g,i,grid);details.append(grid);main.append(details);}
-  const limit=el('details');limit.append(el('summary','Hạn mức và chính sách hiện tại'),el('p','100 mẫu/lượt, cảnh báo 70, tự mở lại sau 60 phút. Ảnh yêu thích được giữ và tính trước vào lượt mới. 5% tối đa dùng điểm, 2% tích điểm khi hoàn tất và xác thực. Các quy tắc nghiệp vụ này được giữ cố định đồng bộ AI/SQL trong V1.2.'));main.append(limit);
+  const limit=el('details');limit.append(el('summary','Hạn mức và chính sách hiện tại'),el('p','100 mẫu/lượt, cảnh báo 70, tự mở lại sau 60 phút. Tối đa 50 yêu thích (thêm mới tự loại cũ nhất), không tính vào lượt mới; ảnh đã mua được xác nhận cũng miễn hạn mức. 5% tối đa dùng điểm, 2% tích điểm khi hoàn tất và xác thực. Các quy tắc nghiệp vụ này được giữ cố định đồng bộ AI/SQL trong V1.2.'));main.append(limit);
   const history=el('details');history.append(el('summary','Lịch sử công bố (30 phiên bản gần nhất)'));for(const h of d.history||[]){const b=button('Khôi phục phiên bản '+h.id+' · '+new Date(h.cap_luc).toLocaleString('vi-VN'),()=>{if(confirm('Công bố lại cấu hình phiên bản '+h.id+'?'))void work(async()=>{await call('ss_admin_restore',{version:d.version,restore:h.id});d=await call('ss_admin_get');cfg=structuredClone(d.config);dirty=false;paint();status.textContent='Đã khôi phục, khách nhận cấu hình sau khi tải lại.';});});history.append(b);}main.append(history);
   foot.append(button('Công bố',()=>work(async()=>{await call('ss_admin_save',{version:d.version,config:cfg});d=await call('ss_admin_get');cfg=structuredClone(d.config);dirty=false;paint();status.textContent='Đã công bố cấu hình mới.';}),'primary'),button('Tải lại',()=>{if(!dirty||confirm('Bỏ thay đổi chưa công bố?'))void work(async()=>{d=await call('ss_admin_get');cfg=structuredClone(d.config);dirty=false;paint();status.textContent='Đã tải lại.';});}),button('Đóng',close));
  }
