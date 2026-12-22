@@ -32,14 +32,14 @@ export function khoiTaoMuaSam({row,root,request,ask,chatHeader,chatOpen,quickSen
  const albumDetails=el('details','','ht-ss12-album');if(albumRoot){albumDetails.append(el('summary','Mẫu shop đã gửi'));albumRoot.before(albumDetails);albumDetails.append(albumRoot);}
  function setConfig(d){
   if(!d||d.version===configVer)return;configVer=d.version;config=d.config||{};apDungGiaoDien(config);
-  const h=document.querySelector('body > header');if(h){h.replaceChildren(el('h2',config.brand||'HOANTÉ','ht-ss12-brand'),el('div',config.subtitle||'SINCE 2004','ht-ss12-subtitle'));}
+  const h=document.querySelector('body > header');if(h){h.replaceChildren(el('h2',config.brand||'HOANTÉ','ht-ss12-brand'),el('div',config.subtitle||'SINCE 2003','ht-ss12-subtitle'));}
   nutLon(saleBtn,'🏷',config.sale_label||'Giảm giá');zalo.href='https://zalo.me/'+(config.zalo_cs2||'0392029106');zalo.textContent='☎ Gọi Zalo CS2';
   contacts.replaceChildren();for(const [label,url] of [['Zalo CS1',config.zalo_cs1?'https://zalo.me/'+config.zalo_cs1:''],['Facebook',config.facebook]])if(url){const a=el('a',label,'ht-ss12-contact');a.href=url;a.target='_blank';a.rel='noopener noreferrer';contacts.append(a);}
  }
  function drawHome(d){setConfig(d.giaodien);gridHome.replaceChildren();catTitle.hidden=false;for(const [j,g] of d.groups.entries())gridHome.append(nutNhom(g,null,config,()=>{if(loading)return;show();go(g.name,{push:false});const sub=el('div','','ht-ss-group-grid');for(const [j,i] of g.items.entries())sub.append(nutNhom(g,i,config,()=>filters(g,i,false),j<2));main.append(sub);},j<2));if(!d.groups.length)gridHome.append(el('p','Chưa có nhóm hàng đang mở.'));}
  async function ready(){if(homeReady&&(Date.now()-menuAt<60000||panel.open||loading))return;homeReady=true;try{const d=await getMenu();drawHome(d);}catch(e){gridHome.replaceChildren(el('p','Chưa tải được nhóm hàng.'),btn('Tải lại',()=>{homeReady=false;void ready();}));homeReady=false;}}
 
- const card=el('button','','ht-ss-member');card.type='button';card.onclick=()=>showProfile();card.append(el('strong','HOÀNTUYẾT · Không gian của bạn'),el('small','Hồ sơ mua sắm cá nhân  ›'));root.prepend(card);
+ const card=el('button','','ht-ss-member');card.type='button';card.onclick=()=>showProfile();card.append(el('strong','HOANTÉ · Không gian của bạn'),el('small','Hồ sơ mua sắm cá nhân  ›'));root.prepend(card);
  const statusText=()=>used==null?'Chưa xác định hạn mức':used>=100?'100/100 ảnh · '+(expires?'Mở lượt mới '+new Date(expires).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'Đã hết hạn mức'):used>=70?'Đã xem '+used+'/100 · Còn '+(100-used):'Đã xem '+used+'/100 ảnh';
  function drawState(){
   for(const {q,count,history} of labels){count.textContent=statusText();q.classList.toggle('warn',used>=70);history.disabled=used==null;}
