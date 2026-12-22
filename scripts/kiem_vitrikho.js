@@ -34,6 +34,7 @@ let currentTaskId = null;
 let currentTaskCode = '';
 let currentTaskStatus = '';
 let currentTaskType = '';
+const WRONG_LOCATION_TASK = 'SAI_VI_TRI_KHO';
 let currentTaskRows = [];
 let currentResultRows = [];
 let currentResultContext = null;
@@ -75,7 +76,7 @@ const COMMAND_HELP = {
   'btn-set-standard': 'Dành cho Admin: đánh dấu phiên hiện tại làm phiên chuẩn để dùng làm mốc so sánh với các phiên kiểm sau.',
   'btn-delete-session': 'Dành cho Admin: xóa phiên kiểm đã chọn. Hãy kiểm tra kỹ trước khi xóa vì dữ liệu chi tiết của phiên cũng bị xóa theo.',
   'btn-save-baymau': 'Dành cho Admin: cập nhật vị trí kho vào danh mục hàng hóa. Chỉ mã có đúng 1 vị trí duy nhất được xử lý; mã nhiều vị trí được giữ lại để chọn vị trí chuẩn.',
-  'btn-save-task': 'Dành cho Admin: lưu danh sách kết quả đang hiển thị thành một phiếu giao việc để nhân viên xử lý và tích hoàn thành.',
+  'btn-save-task': 'Dành cho Admin: lưu kết quả sai vị trí kho, hàng chưa kiểm, so sánh phiên hoặc nhiều vị trí thành phiếu giao việc. Với bảng đối chiếu chỉ lưu các dòng sai có vị trí chuẩn.',
   'btn-open-tasks': 'Mở danh sách các phiếu công việc vị trí kho của cơ sở hiện tại để theo dõi hoặc tiếp tục xử lý.',
   'btn-task-complete': 'Dành cho Admin: đánh dấu phiếu công việc đang mở là hoàn tất hoặc mở lại phiếu đã hoàn tất.'
 };
@@ -394,6 +395,7 @@ function initTable() {
         // Xử lý checkbox chủ động để hoạt động ổn định trên cả iPhone và máy tính.
         // Không phụ thuộc vào cơ chế toggle mặc định của Handsontable.
         if (coords.col === 0) {
+          if (!row.id) return;
           event.preventDefault();
           event.stopPropagation();
 
@@ -446,6 +448,7 @@ function showScanTable(rows = []) {
       { data: 'vitri_kho_kiem', type: 'text', width: 150 }
     ],
     colHeaders: ['Mã sản phẩm', 'Vị trí vị trí kho'],
+    minSpareRows: 1,
     cells: buildCellsRenderer,
     readOnly: false
   });
@@ -659,6 +662,7 @@ function showDisplayLocationTable(rows) {
       { data: 'vitri_kho_chuan', type: 'text', width: 150, readOnly: true }
     ],
     colHeaders: ['Mã SP', 'Vị trí kho đang kiểm', 'Vị trí kho chuẩn'],
+    minSpareRows: 0,
     cells: buildCellsRenderer,
     readOnly: true,
     columnSorting: false,
@@ -817,6 +821,10 @@ async function validateMasp(masp) {
 }
 
 async function handleScan() {
+  if (tableMode === 'task') {
+    setMessage('Đang mở phiếu giao việc. Hãy trở lại bảng quét trước khi quét hàng.', 'warn');
+    return;
+  }
   if (tableMode !== 'scan') showScanTable(scanRowsForSave());
 
   const vitri = normalizeText($('current-location').value);
@@ -1485,7 +1493,14 @@ function showTaskTable(task, rows) {
   currentTaskRows = Array.isArray(rows) ? rows.slice().sort((a,b) => Number(a.thu_tu)-Number(b.thu_tu)) : [];
 
   const isMulti = currentTaskType === 'NHIEU_VI_TRI_KHO';
-  const columns = isMulti ? [
+  const isWrong = currentTaskType === WRONG_LOCATION_TASK;
+  const columns = isWrong ? [
+    { data: 'da_xuly', type: 'checkbox', checkedTemplate: true, uncheckedTemplate: false, width: 52, readOnly: currentTaskStatus !== 'DANG_LAM' },
+    { data: 'masp', type: 'text', width: 135, readOnly: true },
+    { data: 'vitri_hien_co', type: 'text', width: 200, readOnly: true },
+    { data: 'vitri_chuan', type: 'text', width: 140, readOnly: true },
+    { data: 'ton', type: 'numeric', width: 76, readOnly: true }
+  ] : isMulti ? [
     { data: 'da_xuly', type: 'checkbox', checkedTemplate: true, uncheckedTemplate: false, width: 52, readOnly: currentTaskStatus !== 'DANG_LAM' },
     { data: 'masp', type: 'text', width: 135, readOnly: true },
     { data: 'vitri_hien_co', type: 'text', width: 190, readOnly: true },
@@ -1499,7 +1514,10 @@ function showTaskTable(task, rows) {
 
   hot.updateSettings({
     columns,
-    colHeaders: isMulti
+    minSpareRows: 0,
+    colHeaders: isWrong
+      ? ['Đã xử lý', 'Mã SP', 'Vị trí kho đang sai', 'Vị trí kho chuẩn', 'Lượt kiểm sai']
+      : isMulti
       ? ['Đã xử lý', 'Mã SP', 'Vị trí hiện có', 'Vị trí chuẩn']
       : ['Đã xử lý', 'Mã SP', 'Tồn', 'Vị trí kho'],
     cells(row, col) {
@@ -1524,51 +1542,97 @@ function showTaskTable(task, rows) {
   hot.render();
   $('btn-task-complete').style.display = isAdmin ? '' : 'none';
   $('btn-task-complete').textContent = currentTaskStatus === 'HOAN_TAT' ? 'Mở lại phiếu' : 'Hoàn tất phiếu';
-  const label = isMulti ? 'xử lý nhiều vị trí' : 'vị trí kho';
+  const label = isWrong ? 'xếp lại hàng sai vị trí kho' : isMulti ? 'xử lý nhiều vị trí' : 'vị trí kho';
   setMessage(`Phiếu ${task.ten_congviec || task.macongviec} (${label}): ${taskProgressText()}. Thứ tự dòng được giữ nguyên trên mọi máy.`, currentTaskStatus === 'HOAN_TAT' ? 'ok' : '');
   subscribeTaskRealtime();
+}
+
+// Một phiếu hiện có ràng buộc một dòng/mã SP. Gom tất cả lượt kiểm sai
+// của cùng mã, giữ đủ vị trí sai và số lượt kiểm (không phải tồn kho).
+function buildWrongLocationTaskRows(rows) {
+  const grouped = new Map();
+  for (const row of rows || []) {
+    const masp = normalizeMasp(row?.masp);
+    const actual = normalizeText(row?.vitri_kho_kiem);
+    const standard = normalizeText(row?.vitri_kho_chuan);
+    if (row?.kho_status !== 'wrong' || !masp || !actual || !standard ||
+        isDisplayPositionMatched(actual, standard)) continue;
+    if (!grouped.has(masp)) grouped.set(masp, { standard, locations: new Map(), count: 0 });
+    const item = grouped.get(masp);
+    const key = normalizeDisplayPosition(actual);
+    if (!item.locations.has(key)) item.locations.set(key, { actual, count: 0 });
+    item.locations.get(key).count++;
+    item.count++;
+  }
+  return Array.from(grouped, ([masp, item]) => ({
+    masp,
+    ton: item.count,
+    vitrikho: item.standard,
+    vitri_hien_co: Array.from(item.locations.values(), x =>
+      x.count > 1 ? `${x.actual} (×${x.count})` : x.actual).join(', '),
+    vitri_chuan: item.standard
+  }));
 }
 
 async function saveCurrentResultAsTask() {
   if (!isAdmin) return;
 
+  const isWrong = tableMode === 'display-location';
   const isMulti = tableMode === 'multi' && currentMultiResultRows.length;
   const isUnshown = tableMode === 'unshown' && currentResultRows.length;
-  if (!isMulti && !isUnshown) {
-    setMessage('Hãy mở kết quả hàng chưa vị trí kho, so sánh phiên hoặc bày nhiều vị trí trước khi lưu giao việc.', 'warn');
+  if (!isWrong && !isMulti && !isUnshown) {
+    setMessage('Hãy mở kết quả sai vị trí kho, hàng chưa kiểm, so sánh phiên hoặc bày nhiều vị trí trước khi lưu giao việc.', 'warn');
+    return;
+  }
+  if (isWrong && !requireSaved()) return;
+  if (isWrong && !['all', 'wrong'].includes(currentDisplayLocationFilter)) {
+    setMessage('Hãy chọn bộ lọc Sai vị trí hoặc Tất cả để lưu phiếu xếp lại hàng sai vị trí.', 'warn');
     return;
   }
 
-  const ctx = isMulti ? (currentMultiResultContext || {}) : (currentResultContext || {});
-  const suggested = isMulti
-    ? `Xử lý nhiều vị trí ${currentSessionCode || ''}`
-    : currentResultContext?.source === 'SO_SANH_PHIEN'
-      ? `Vị trí kho so sánh ${currentSessionCode || ''}`
-      : `Vị trí kho ${$('category-select').value || ''} ${$('group-select').value || ''}`.trim();
-  const name = prompt('Tên phiếu giao việc:', suggested);
+  const ctx = isWrong ? { phien_id: currentSessionId } : isMulti ? (currentMultiResultContext || {}) : (currentResultContext || {});
+  const suggested = isWrong
+    ? `Xếp lại hàng sai vị trí ${currentAreaName || currentSessionCode || ''}`.trim()
+    : isMulti
+      ? `Xử lý nhiều vị trí ${currentSessionCode || ''}`
+      : currentResultContext?.source === 'SO_SANH_PHIEN'
+        ? `Vị trí kho so sánh ${currentSessionCode || ''}`
+        : `Vị trí kho ${$('category-select').value || ''} ${$('group-select').value || ''}`.trim();
+
+  const rows = isWrong
+    ? buildWrongLocationTaskRows(currentDisplayLocationRows)
+    : isMulti
+      ? currentMultiResultRows.map(x => ({
+          masp: x.masp,
+          ton: 0,
+          vitrikho: '',
+          vitri_hien_co: x.vitri_hien_co || '',
+          vitri_chuan: x.vitri_chuan || ''
+        }))
+      : currentResultRows.map(x => ({
+          masp:x.masp,
+          ton:Number(x.ton||0),
+          vitrikho:x.vitrikho||'',
+          vitri_hien_co:'',
+          vitri_chuan:''
+        }));
+  if (!rows.length) {
+    setMessage('Không có dòng sai vị trí kho hợp lệ để giao việc.', 'warn');
+    return;
+  }
+  const promptText = isWrong
+    ? `Lưu ${rows.reduce((n,r) => n+r.ton,0)} lượt kiểm sai của ${rows.length} mã sản phẩm. Chỉ giao việc xếp hàng, không đổi vị trí chuẩn. Tên phiếu giao việc:`
+    : 'Tên phiếu giao việc:';
+  const name = prompt(promptText, suggested);
   if (name === null) return;
 
-  const rows = isMulti
-    ? currentMultiResultRows.map(x => ({
-        masp: x.masp,
-        ton: 0,
-        vitrikho: '',
-        vitri_hien_co: x.vitri_hien_co || '',
-        vitri_chuan: x.vitri_chuan || ''
-      }))
-    : currentResultRows.map(x => ({
-        masp:x.masp,
-        ton:Number(x.ton||0),
-        vitrikho:x.vitrikho||'',
-        vitri_hien_co:'',
-        vitri_chuan:''
-      }));
-
+  const btn = $('btn-save-task');
+  btn.disabled = true;
   try {
     const { data, error } = await supabase.rpc('kvt_admin_create_task', {
       p_coso: currentCoSo,
       p_ten_congviec: normalizeText(name) || suggested || 'Phiếu công việc vị trí kho',
-      p_nguon: isMulti ? 'NHIEU_VI_TRI_KHO' : (ctx.source || 'HANG_CHUA_KIEM'),
+      p_nguon: isWrong ? WRONG_LOCATION_TASK : isMulti ? 'NHIEU_VI_TRI_KHO' : (ctx.source || 'HANG_CHUA_KIEM'),
       p_phien_nguon_id: ctx.phien_id || currentSessionId,
       p_tu_ngay: ctx.from || null,
       p_den_ngay: ctx.to || null,
@@ -1577,10 +1641,21 @@ async function saveCurrentResultAsTask() {
       p_rows: rows
     });
     if (error) throw error;
-    setMessage(`Đã tạo phiếu ${data.macongviec} gồm ${data.so_dong} mã.`, 'ok');
+    setMessage(`Đã tạo phiếu ${data.macongviec} gồm ${data.so_dong} mã. Mở Danh sách công việc vị trí kho để xử lý.`, 'ok');
+    if (isWrong && Number(data.so_dong) !== rows.length) {
+      setMessage(`Phiếu ${data.macongviec} đã tạo nhưng số mã lưu không khớp (${data.so_dong}/${rows.length}). Hãy kiểm tra phiếu trước khi giao.`, 'warn');
+    }
   } catch (err) {
     setMessage(`Không lưu được phiếu giao việc: ${err.message || err}`, 'err');
+  } finally {
+    btn.disabled = false;
   }
+}
+
+function escapeTaskHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[c]);
 }
 
 async function showTaskList() {
@@ -1589,10 +1664,10 @@ async function showTaskList() {
     if (error) throw error;
     const rows = data || [];
     $('task-list').innerHTML = rows.length ? rows.map(t => `
-      <div class="session-row task-list-row" data-id="${t.id}">
+      <div class="session-row task-list-row" data-id="${escapeTaskHtml(t.id)}">
         <div></div><div class="session-main">
-          <div class="session-title">${t.nguon === 'NHIEU_VI_TRI_KHO' ? '[Nhiều vị trí] ' : '[Chưa bày] '}${t.ten_congviec} · ${t.da_bay}/${t.tong_dong}${t.trangthai==='HOAN_TAT' ? ' · HOÀN TẤT' : ''}</div>
-          <div class="session-meta">${t.macongviec} · ${t.ngay_tao} · ${t.tennv_tao || ''}</div>
+          <div class="session-title">${t.nguon === WRONG_LOCATION_TASK ? '[Sai vị trí kho] ' : t.nguon === 'NHIEU_VI_TRI_KHO' ? '[Nhiều vị trí] ' : '[Chưa bày] '}${escapeTaskHtml(t.ten_congviec)} · ${escapeTaskHtml(t.da_bay)}/${escapeTaskHtml(t.tong_dong)}${t.trangthai==='HOAN_TAT' ? ' · HOÀN TẤT' : ''}</div>
+          <div class="session-meta">${escapeTaskHtml(t.macongviec)} · ${escapeTaskHtml(t.ngay_tao)} · ${escapeTaskHtml(t.tennv_tao || '')}</div>
         </div>
       </div>`).join('') : '<div>Chưa có phiếu công việc vị trí kho.</div>';
     $('task-list').querySelectorAll('.task-list-row').forEach(el => el.addEventListener('click', () => loadTask(el.dataset.id)));
@@ -1655,7 +1730,7 @@ async function updateTaskItem(rowIndex, done) {
     hot.setDataAtRowProp(rowIndex, 'da_xuly', data.da_xuly, 'rpc');
     suppressTaskChange = false;
     hot.render();
-    const actionText = currentTaskType === 'NHIEU_VI_TRI_KHO' ? 'đã xử lý' : 'đã bày';
+    const actionText = [WRONG_LOCATION_TASK, 'NHIEU_VI_TRI_KHO'].includes(currentTaskType) ? 'đã xử lý' : 'đã bày';
     setMessage(`${data.masp}: ${data.da_xuly ? actionText + ' bởi ' + (data.xuly_tennv || data.xuly_manv || '') + ' lúc ' + (data.xuly_at || '') : 'đã bỏ đánh dấu'}. Tiến độ ${taskProgressText()}.`, 'ok');
   } catch (err) {
     suppressTaskChange = true;
@@ -1699,12 +1774,12 @@ async function toggleTaskComplete() {
   const next = currentTaskStatus === 'HOAN_TAT' ? 'DANG_LAM' : 'HOAN_TAT';
   const total = currentTaskRows.length;
   const done = currentTaskRows.filter(r => r.da_xuly).length;
-  if (next === 'HOAN_TAT' && done < total && !confirm(`Phiếu còn ${total-done} mã chưa ${currentTaskType === 'NHIEU_VI_TRI_KHO' ? 'xử lý' : 'bày'}. Vẫn hoàn tất?`)) return;
+  if (next === 'HOAN_TAT' && done < total && !confirm(`Phiếu còn ${total-done} mã chưa ${[WRONG_LOCATION_TASK, 'NHIEU_VI_TRI_KHO'].includes(currentTaskType) ? 'xử lý' : 'bày'}. Vẫn hoàn tất?`)) return;
   try {
     const { data, error } = await supabase.rpc('kvt_admin_set_task_status', { p_congviec_id:currentTaskId, p_coso:currentCoSo, p_trangthai:next });
     if (error) throw error;
     currentTaskStatus = data.trangthai;
-    showTaskTable({ id:currentTaskId, macongviec:currentTaskCode, ten_congviec:currentTaskCode, trangthai:currentTaskStatus }, currentTaskRows);
+    showTaskTable({ id:currentTaskId, macongviec:currentTaskCode, ten_congviec:currentTaskCode, trangthai:currentTaskStatus, nguon:currentTaskType }, currentTaskRows);
   } catch (err) { setMessage(`Không đổi được trạng thái phiếu: ${err.message || err}`, 'err'); }
 }
 
@@ -1833,11 +1908,16 @@ function attachEvents() {
   $('group-select').addEventListener('blur', (e) => { e.target.value = normalizeGroupList(e.target.value); });
   $('btn-delete-rows').addEventListener('click', deleteSelectedRows);
   $('btn-new-session').addEventListener('click', newSession);
-  $('btn-back-main').addEventListener('click', () => {
+  $('btn-back-main').addEventListener('click', async () => {
+    const wasTask = tableMode === 'task';
     unsubscribeTaskRealtime();
     currentTaskId = null;
     currentTaskType = '';
     $('btn-task-complete').style.display = 'none';
+    if (wasTask && currentSessionId) {
+      await loadSession(currentSessionId);
+      return;
+    }
     showScanTable(scanRowsForSave());
     setMessage('Đã trở lại bảng quét.', 'ok');
   });
