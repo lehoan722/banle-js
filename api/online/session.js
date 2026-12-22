@@ -370,6 +370,7 @@ export default async function handler(req, res) {
             const { docTem } = await import("../../lib/doc_tem_ke.js");
             return docTem(req, res, client);
         }
+        if (action === 'the_khach_nhan_dien_v14') {const {theKhachNhanDien}=await import('../../lib/online_the_khach_v14.js');return res.status(200).json({data:await theKhachNhanDien(req,client,req.body.args||{})});}
         if (action === 'the_khach_v13') {const {theKhach}=await import('../../lib/online_the_khach_v13.js');return res.status(200).json({data:await theKhach(req,res,client,req.body.args||{})});}
         if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{},{hubProduction:originChinhThucHub(req)})});
         if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
