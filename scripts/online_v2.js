@@ -443,7 +443,7 @@ async function start(verified){
   const params=new URLSearchParams(location.search),target=params.get('gio');
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';}
   // Khong cho tai CDN, lich su, danh sach NV chan man hinh chinh.
-  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=smart1').then(({khoiTaoTuongTacNhanVien})=>{
+  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=smart11').then(({khoiTaoTuongTacNhanVien})=>{
     endModule();if(!user)return;const chat=khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb:null,getCartId:()=>cartId,openStockQuick,themBanNhapHub});
     void moRealtimeOnline().then(client=>{if(user&&client)chat?.setRealtimeClient(client);});
   }).catch(e=>{endModule(false);console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));});
