@@ -1,8 +1,8 @@
-const CACHE='ht-the-nhan-dien-v14a-1';
+const CACHE='ht-the-nhan-dien-v14b-1';
 const SHELL='/hoantuyet_the_khach.html';
-const ASSETS=[SHELL,'/scripts/online_the_khach_v13.css?v=14a','/scripts/qrious.min.js','/scripts/online_the_khach_v14.js?v=14a'];
+const ASSETS=[SHELL,'/scripts/online_the_khach_v13.css?v=14b','/scripts/qrious.min.js','/scripts/online_the_khach_v14.js?v=14b'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ht-the-nhan-dien-v14a-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ht-the-nhan-dien-v14')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin)return;
  if(r.mode==='navigate'&&u.pathname===SHELL){e.respondWith((async()=>{let timer;const net=fetch(r);try{return await Promise.race([net,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('slow')),1800);})]);}catch{const local=await caches.match(SHELL,{cacheName:CACHE});return local||net;}finally{clearTimeout(timer);}})());return;}
