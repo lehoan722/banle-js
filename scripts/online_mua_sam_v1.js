@@ -1,5 +1,6 @@
-import {huyAnhDem,taiAnhDem} from './online_anh_dem_v14.js?v=14a';
-import {nutNhom,nutLon,apDungGiaoDien,anhSanPham,ganTem,anhGoc} from './online_smartshop_giao_dien_v12.js?v=14a';
+import {choNhanThe} from './online_khong_gian_khach_v14b.js?v=14b';
+import {huyAnhDem,taiAnhDem} from './online_anh_dem_v14.js?v=14b';
+import {nutNhom,nutLon,apDungGiaoDien,anhSanPham,ganTem,anhGoc} from './online_smartshop_giao_dien_v12.js?v=14b';
 import {theGon,phongAnh} from './online_giao_dien_v17.js?v=18';
 const el=(tag,t='',cls='')=>{const x=document.createElement(tag);x.textContent=t;if(cls)x.className=cls;return x;};
 const btn=(t,f,cls='')=>{const x=el('button',t,cls);x.type='button';x.onclick=f;return x;};
@@ -40,7 +41,7 @@ export function khoiTaoMuaSam({row,root,request,ask,chatHeader,chatOpen,quickSen
  let lastMenuDrawn=null;function drawHome(d){setConfig(d.giaodien);if(lastMenuDrawn===d)return;lastMenuDrawn=d;gridHome.replaceChildren();gridHome.setAttribute('aria-busy','false');catTitle.hidden=false;for(const [j,g] of d.groups.entries())gridHome.append(nutNhom(g,null,config,()=>{if(loading)return;show();go(g.name,{push:false});const sub=el('div','','ht-ss-group-grid');for(const [j,i] of g.items.entries())sub.append(nutNhom(g,i,config,()=>filters(g,i,false),j<2));main.append(sub);},j<2));if(!d.groups.length)gridHome.append(el('p','Chưa có nhóm hàng đang mở.'));}
  async function ready(){if(homeReady&&(Date.now()-menuAt<60000||panel.open||loading))return;homeReady=true;try{const d=await getMenu();drawHome(d);}catch(e){gridHome.setAttribute('aria-busy','false');gridHome.querySelector('[data-ht14-retry]')?.remove();const retry=btn('Chưa kết nối · Tải lại nhóm hàng',()=>{homeReady=false;void ready();});retry.dataset.ht14Retry='1';gridHome.append(retry);homeReady=false;}}
 
- const card=el('button','','ht-ss-member');card.type='button';card.onclick=()=>{const t=new URLSearchParams(location.search).get("t");location.href="/hoantuyet_the_khach.html"+(t?"?gio="+encodeURIComponent(t):"");};card.append(el('strong','HOÀNTUYẾT · Không gian của bạn'),el('small','Thẻ khách hàng điện tử  ›'));root.prepend(card);
+ const card=el('button','','ht-ss-member');card.type='button';card.onclick=async()=>{await choNhanThe();const t=new URLSearchParams(location.search).get("t");location.href="/hoantuyet_the_khach.html"+(t?"?gio="+encodeURIComponent(t):"");};card.append(el('strong','HOÀNTUYẾT · Không gian của bạn'),el('small','Thẻ khách hàng điện tử  ›'));root.prepend(card);
  const statusText=()=>used==null?'Chưa xác định hạn mức':used>=100?'100/100 ảnh · '+(expires?'Mở lượt mới '+new Date(expires).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'Đã hết hạn mức'):used>=70?'Đã xem '+used+'/100 · Còn '+(100-used):'Đã xem '+used+'/100 ảnh';
  function drawState(){
   for(const {q,count,history} of labels){count.textContent=statusText();q.classList.toggle('warn',used>=70);history.disabled=used==null;}

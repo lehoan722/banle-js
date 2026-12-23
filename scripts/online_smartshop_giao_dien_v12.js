@@ -1,4 +1,4 @@
-import {taiAnhDem} from './online_anh_dem_v14.js?v=14a';
+import {taiAnhDem} from './online_anh_dem_v14.js?v=14b';
 export const el=(tag,t='',cls='')=>{const e=document.createElement(tag);e.textContent=t;if(cls)e.className=cls;return e;};
 const fold=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/gi,'d').toLowerCase();
 const ROOT='./anh_nhom_smartshop/';
