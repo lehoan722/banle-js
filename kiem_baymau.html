@@ -10,7 +10,7 @@
 
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.5.1"></script>
-  <script type="module" src="./scripts/kiem_baymau.js?v=1.7.6"></script>
+  <script type="module" src="./scripts/kiem_baymau.js?v=1.8.0"></script>
 
   <style>
     :root {
@@ -34,6 +34,13 @@
 
     #app-container { max-width: 1180px; margin: 0 auto; }
     h1 { font-size: 20px; margin: 4px 0 7px; }
+    .kbm-title-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .kbm-size-toggle { display:flex; align-items:center; gap:7px; margin:0; cursor:pointer; white-space:nowrap; }
+    #check-size { width:22px; height:22px; min-height:0; padding:0; margin:0; accent-color:var(--primary); }
+    #check-size:disabled { cursor:not-allowed; }
+    #scan-size { font-weight:700; border:2px solid #7cb7e8; }
+    #scan-size:disabled { background:#edf0f3; color:#87909a; border-color:#d5dbe2; }
+    .scan-location-row > input { min-width:0; }
 
     .sticky-top {
       position: sticky;
@@ -281,7 +288,12 @@
 </head>
 <body>
   <div id="app-container" style="display:none;">
-    <h1>Kiểm bày mẫu</h1>
+    <div class="kbm-title-row">
+      <h1>Kiểm bày mẫu</h1>
+      <label class="kbm-size-toggle" title="Chọn trước khi bắt đầu phiên; không đổi được sau lượt kiểm đầu tiên">
+        <input id="check-size" type="checkbox"> Kiểm size
+      </label>
+    </div>
 
     <div class="sticky-top">
       <div class="card">
@@ -292,9 +304,10 @@
 
         <div class="grid-2 scan-location-row">
           <input id="scan-masp" type="text" placeholder="Quét mã sản phẩm" autocomplete="off" inputmode="text">
-          <input id="current-location" type="text" placeholder="Vị trí bày mẫu" autocomplete="off">
+          <input id="scan-size" type="text" inputmode="text" enterkeyhint="done" placeholder="Size (38–48)" autocomplete="off" disabled>
         </div>
-        <div class="grid-1 mt7">
+        <div class="grid-2 mt7 scan-location-row">
+          <input id="current-location" type="text" placeholder="Vị trí bày mẫu" autocomplete="off">
           <input id="area-name" type="text" placeholder="Tên khu vực kiểm, ví dụ: GIA1-GIA10" autocomplete="off">
         </div>
 
