@@ -1,6 +1,6 @@
-const CACHE='ht-the-nhan-dien-v141b1-1';
+const CACHE='ht-the-nhan-dien-v142b-1';
 const SHELL='/hoantuyet_the_khach.html';
-const ASSETS=[SHELL,'/scripts/online_the_khach_v13.css?v=14b','/scripts/qrious.min.js','/scripts/online_the_khach_v14.js?v=141b1'];
+const ASSETS=[SHELL,'/scripts/online_the_khach_v13.css?v=14b','/scripts/qrious.min.js','/scripts/online_trung_tam_v141b.css?v=142b','/scripts/online_tb_khach_v141b.js?v=142b','/scripts/online_the_khach_v14.js?v=142b'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ht-the-nhan-dien-v14')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
