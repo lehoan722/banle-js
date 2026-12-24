@@ -370,6 +370,14 @@ export default async function handler(req, res) {
             const { docTem } = await import("../../lib/doc_tem_ke.js");
             return docTem(req, res, client);
         }
+        if (action === 'khoi_phuc_secure_save_v3') {
+            const {khoiPhucSecureSave}=await import('../../lib/khoi_phuc_secure_save_v3.js');
+            return res.status(200).json({data:await khoiPhucSecureSave(req,client,req.body.args||{})});
+        }
+        if (action === 'pos_trung_tam_v141b') {
+            const {posTrungTam}=await import('../../lib/online_trung_tam_v141b.js');
+            return res.status(200).json({data:await posTrungTam(client,await identity(req,client),req.body.args||{})});
+        }
         if (action === 'khong_gian_khach_v14b') {const {khongGianKhach}=await import('../../lib/online_khong_gian_v14b.js');return res.status(200).json({data:await khongGianKhach(req,client,req.body.args||{})});}
         if (action === 'the_khach_nhan_dien_v14') {const {theKhachNhanDien}=await import('../../lib/online_the_khach_v14.js');return res.status(200).json({data:await theKhachNhanDien(req,client,req.body.args||{})});}
         if (action === 'the_khach_v13') {const {theKhach}=await import('../../lib/online_the_khach_v13.js');return res.status(200).json({data:await theKhach(req,res,client,req.body.args||{})});}
@@ -382,6 +390,8 @@ export default async function handler(req, res) {
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
         const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
+            case 'ho_so_pos_v141b': {const {hoSoAdmin}=await import('../../lib/online_trung_tam_v141b.js');data=await hoSoAdmin(client,u,req.body.args||{});break;}
+            case 'cau_hinh_tb_diem_v141b': {const {cauHinhAdmin}=await import('../../lib/online_trung_tam_v141b.js');data=await cauHinhAdmin(client,u,req.body.args||{});break;}
             case 'khong_gian_v14b': {const {moKhongGian}=await import('../../lib/online_khong_gian_v14b.js');data=await moKhongGian(client,u,req.body.args||{});break;}
             case 'the_khach_nhan_vien_v13': {const {theKhachNhanVien}=await import('../../lib/online_the_khach_v13.js');data=await theKhachNhanVien(client,u,req.body.args||{});break;}
             case 'ai_chinh_sach_quan_ly_v34b1':
