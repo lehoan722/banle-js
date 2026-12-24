@@ -1,4 +1,4 @@
-// Kiểm bày mẫu v1.7.0 - giao bày mẫu trực tiếp từ toàn bộ phiên kiểm
+// Kiểm bày mẫu V1.8.0 - kiểm size theo phiên, giữ nguyên kiểm thông thường
 import { supabase, startSessionKeeper } from './supabaseClient.js';
 import { playSuccessBeep, playAlertBeep, setupBeepUnlockOnce } from './soundBeep.js';
 import {
@@ -18,6 +18,13 @@ let currentTenNv = '';
 let isAdmin = false;
 let isDirty = true;
 let tableMode = 'scan';
+let checkSizeMode = false;
+let modeLocked = false;
+let mergedSession = false;
+let pendingScan = null;
+let scanBusy = false;
+let savingSession = false;
+let loadingSession = false;
 let selectedRows = new Set();
 let lastSavedRowsJson = '[]';
 let modalMode = 'load';
@@ -46,6 +53,38 @@ let autoSavePending = false;
 const $ = (id) => document.getElementById(id);
 const normalizeMasp = (v) => String(v || '').trim().toUpperCase();
 const normalizeText = (v) => String(v || '').trim();
+
+function validCheckSize(value) {
+  return /^(?:3[89]|4[0-8])$/.test(normalizeText(value));
+}
+
+function syncSizeControls() {
+  const toggle = $('check-size');
+  toggle.checked = checkSizeMode;
+  toggle.disabled = modeLocked || scanBusy || loadingSession || tableMode !== 'scan';
+  toggle.title = modeLocked ? 'Chế độ đã khóa theo phiên. Tạo phiên mới để thay đổi.' : 'Chọn trước khi kiểm dòng đầu tiên.';
+  $('scan-size').disabled = !checkSizeMode || !pendingScan || scanBusy || mergedSession || tableMode !== 'scan';
+  $('scan-masp').disabled = scanBusy || loadingSession || mergedSession;
+}
+
+function clearPendingScan(clearCode = false) {
+  pendingScan = null;
+  $('scan-size').value = '';
+  if (clearCode) $('scan-masp').value = '';
+  syncSizeControls();
+}
+
+function changeSizeMode() {
+  if (modeLocked || currentSessionId || scanBusy || loadingSession || tableMode !== 'scan' || currentRows().length) {
+    syncSizeControls();
+    setMessage('Chế độ kiểm size đã khóa. Hãy tạo phiên mới nếu muốn thay đổi.', 'warn');
+    return;
+  }
+  checkSizeMode = $('check-size').checked;
+  clearPendingScan();
+  showScanTable([]);
+  setMessage(checkSizeMode ? 'Kiểm size: quét mã có hậu tố size hợp lệ hoặc nhập size rồi Enter.' : 'Kiểm mã và vị trí như bình thường.', 'ok');
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -85,6 +124,7 @@ function setDirty(value) {
     state.className = 'saved';
   }
   updateActionAvailability();
+  syncSizeControls();
 }
 
 function setSavingState() {
@@ -157,19 +197,29 @@ function updateActionAvailability() {
 function currentRows() {
   if (!hot) return [];
   return hot.getSourceData()
+    .filter(Boolean)
     .map((r) => ({
       id: r.id || null,
       masp: normalizeMasp(r.masp),
+      size: normalizeText(r.size),
       vitri_baymau: normalizeText(r.vitri_baymau),
       vitri_kho: normalizeText(r.vitri_kho)
     }))
-    .filter((r) => r.masp || r.vitri_baymau || r.vitri_kho);
+    .filter((r) => r.masp || r.size || r.vitri_baymau || r.vitri_kho);
 }
 
 function scanRowsForSave() {
+  // Các bảng phân tích/phiếu công việc không phải dữ liệu quét gốc.
+  // Khôi phục đúng snapshot đã lưu, tránh làm mất size khi trở lại.
+  if (tableMode !== 'scan') return JSON.parse(lastSavedRowsJson);
   return currentRows()
     .filter((r) => r.masp && r.vitri_baymau)
-    .map((r) => ({ masp: r.masp, vitri_baymau: r.vitri_baymau }));
+    .map((r) => ({ masp: r.masp, vitri_baymau: r.vitri_baymau, ...(checkSizeMode ? { size: r.size } : {}) }));
+}
+
+function scanGridValid() {
+  if (!checkSizeMode || tableMode !== 'scan') return true;
+  return currentRows().every(r => r.masp && r.vitri_baymau && validCheckSize(r.size));
 }
 
 function buildCellsRenderer(row, col) {
@@ -251,6 +301,7 @@ function initTable() {
     afterChange(changes, source) {
       if (!changes || source === 'loadData') return;
       if (tableMode === 'scan') {
+        if (currentRows().length) modeLocked = true;
         setDirty(true);
         scheduleAutoSave();
         return;
@@ -324,23 +375,30 @@ function initTable() {
 function showScanTable(rows = []) {
   resetDisplayCompareView();
   tableMode = 'scan';
-  const data = rows.length ? rows : [{ id: null, masp: '', vitri_baymau: '' }];
+  const data = rows.length ? rows : [{ id: null, masp: '', size: '', vitri_baymau: '' }];
   hot.updateSettings({
     columns: [
       { data: 'masp', type: 'text', width: 170 },
+      ...(checkSizeMode ? [{ data: 'size', type: 'text', width: 56, validator: (v, cb) => cb(validCheckSize(v) || normalizeText(v) === ''), allowInvalid: false }] : []),
       { data: 'vitri_baymau', type: 'text', width: 150 }
     ],
-    colHeaders: ['Mã sản phẩm', 'Vị trí bày mẫu'],
+    colHeaders: checkSizeMode ? ['Mã sản phẩm', 'Size', 'Vị trí bày mẫu'] : ['Mã sản phẩm', 'Vị trí bày mẫu'],
     cells: buildCellsRenderer,
-    readOnly: false
+    columnSorting: true,
+    filters: true,
+    dropdownMenu: true,
+    minSpareRows: mergedSession ? 0 : 1,
+    readOnly: mergedSession
   });
   hot.loadData(data);
   hot.render();
+  syncSizeControls();
 }
 
 function showStockLocationTable(rows) {
   resetDisplayCompareView();
   tableMode = 'stock-location';
+  clearPendingScan();
   hot.updateSettings({
     columns: [
       { data: 'masp', type: 'text', width: 150, readOnly: true },
@@ -523,6 +581,7 @@ function replaceCopyDataWithVisibleDisplayRows(data, coords) {
 
 function showDisplayLocationTable(rows) {
   tableMode = 'display-location';
+  clearPendingScan();
   currentDisplayCompareRows = Array.isArray(rows) ? rows : [];
   currentDisplayCompareFilter = 'all';
   hot.updateSettings({
@@ -546,6 +605,7 @@ function showDisplayLocationTable(rows) {
 function showMultiLocationTable(rows, context = null) {
   resetDisplayCompareView();
   tableMode = 'multi';
+  clearPendingScan();
   currentMultiResultRows = Array.isArray(rows)
     ? rows.filter(x => x && x.masp && x.masp !== 'Không có mã bày nhiều vị trí')
     : [];
@@ -570,6 +630,7 @@ function showMultiLocationTable(rows, context = null) {
 function showUnshownTable(rows, context = null) {
   resetDisplayCompareView();
   tableMode = 'unshown';
+  clearPendingScan();
   currentResultRows = Array.isArray(rows) ? rows.filter(x => x && x.masp && x.masp !== 'Không có kết quả') : [];
   currentResultContext = context;
   hot.updateSettings({
@@ -600,7 +661,7 @@ async function getSizeSuffixSet() {
   if (cachedSizeSuffixes) return cachedSizeSuffixes;
 
   const set = new Set([
-    '0', '38', '39', '40', '41', '42', '43', '44', '45', '46',
+    '0', '38', '39', '40', '41', '42', '43', '44', '45', '46', '47', '48',
     'XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL',
     '2X', '3X', '4X', '5X', '6X'
   ]);
@@ -689,9 +750,37 @@ async function validateMasp(masp) {
   return !!(await findExactCatalogMasp(masp));
 }
 
-async function handleScan() {
-  if (tableMode !== 'scan') showScanTable(scanRowsForSave());
+async function appendCheckedRow(masp, vitri, size = '') {
+  if (!scanGridValid()) {
+    setMessage('Bảng có dòng chưa đủ mã, vị trí hoặc size hợp lệ. Hãy sửa trước khi quét tiếp.', 'warn');
+    return false;
+  }
+  const rows = scanRowsForSave();
+  rows.unshift({ id: null, masp, vitri_baymau: vitri, ...(checkSizeMode ? { size } : {}) });
+  modeLocked = true;
+  clearPendingScan(true);
+  showScanTable(rows);
+  setDirty(true);
+  const saved = await autoSaveSession();
+  if (saved) {
+    try { playSuccessBeep(); } catch (_) {}
+    setMessage(`Đã thêm ${masp}${checkSizeMode ? ' · size ' + size : ''} tại ${vitri} và tự động lưu.`, 'ok');
+  } else {
+    // Dòng đang nằm trong bảng, không quét lại tạo trùng. Lưu ngay để thử lại.
+    setMessage('Dòng vừa kiểm đã có trong bảng nhưng chưa lưu được. Bấm Lưu ngay để thử lại; không quét lại dòng này.', 'err');
+    playTripleErrorBeep();
+  }
+  hot.scrollViewportTo(0, 0);
+  return true;
+}
 
+async function handleScan() {
+  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if (tableMode === 'task' || mergedSession) {
+    setMessage('Phiếu công việc hoặc phiên ghép không dùng để quét. Hãy trở lại phiên kiểm nguồn hoặc tạo phiên mới.', 'warn');
+    return;
+  }
+  if (tableMode !== 'scan') showScanTable(scanRowsForSave());
   const vitri = normalizeText($('current-location').value);
   const scannedMasp = normalizeMasp($('scan-masp').value);
   if (!vitri) {
@@ -701,56 +790,103 @@ async function handleScan() {
     return;
   }
   if (!scannedMasp) return;
-
-  $('scan-masp').disabled = true;
+  if (checkSizeMode && !scanGridValid()) {
+    setMessage('Hãy sửa dòng chưa đủ mã, vị trí hoặc size trong bảng trước khi kiểm tiếp.', 'warn');
+    return;
+  }
+  clearPendingScan();
+  scanBusy = true;
+  syncSizeControls();
+  let focusSize = false;
   try {
     const resolved = await resolveScannedMasp(scannedMasp);
     if (!resolved.ok) {
-      setMessage(`Mã ${scannedMasp} không tồn tại trong danh mục hàng hóa.`, 'err');
+      setMessage(`Mã ${scannedMasp} không tồn tại trong danh mục hàng hóa hoặc hậu tố size không hợp lệ.`, 'err');
       playTripleErrorBeep();
       $('scan-masp').value = '';
       return;
     }
-
-    const masp = resolved.masp;
-    const rows = scanRowsForSave();
-    rows.unshift({ id: null, masp, vitri_baymau: vitri });
-    showScanTable(rows);
-    setDirty(true);
-
-    // Ghi xuống server ngay sau từng lần quét. Lần quét đầu tiên đồng thời
-    // tạo phiên thông qua kbm_save_session hiện có; các lần sau cập nhật đúng phiên đó.
-    const saved = await autoSaveSession();
-    if (!saved) throw new Error('Chưa tự động lưu được dữ liệu vừa quét.');
-
-    try { playSuccessBeep(); } catch (_) {}
-    setMessage(
-      resolved.stripped
-        ? `Đã nhận ${scannedMasp} là mã ${masp}, size ${resolved.size}; thêm tại ${vitri} và đã tự động lưu.`
-        : `Đã thêm ${masp} tại ${vitri} và đã tự động lưu.`,
-      'ok'
-    );
-    $('scan-masp').value = '';
-    hot.scrollViewportTo(0, 0);
+    if (normalizeText($('current-location').value) !== vitri) {
+      setMessage('Vị trí vừa thay đổi. Hãy xác nhận lại mã sản phẩm.', 'warn');
+      return;
+    }
+    if (checkSizeMode && resolved.stripped && !validCheckSize(resolved.size)) {
+      setMessage(`Size trên mã vạch (${resolved.size}) ngoài phạm vi 38–48. Quét mã gốc và nhập size đúng.`, 'warn');
+      playTripleErrorBeep();
+      $('scan-masp').value = resolved.masp;
+      return;
+    }
+    if (checkSizeMode && !resolved.stripped) {
+      pendingScan = { masp: resolved.masp, scannedMasp, vitri };
+      setMessage(`Đã nhận ${resolved.masp}. Nhập size 38–48 và nhấn Enter.`, 'ok');
+      focusSize = true;
+      return;
+    }
+    await appendCheckedRow(resolved.masp, vitri, checkSizeMode ? resolved.size : '');
   } catch (err) {
     console.error(err);
     playTripleErrorBeep();
     setMessage(`Không kiểm tra được mã sản phẩm: ${err.message || err}`, 'err');
   } finally {
-    $('scan-masp').disabled = false;
-    setTimeout(() => focusScan(), 0);
+    scanBusy = false;
+    syncSizeControls();
+    if (focusSize && pendingScan) $('scan-size').focus();
+    else focusScan();
+  }
+}
+
+async function handleSizeEnter() {
+  if (!checkSizeMode || !pendingScan || scanBusy || savingSession || autoSaveInFlight || loadingSession || mergedSession || tableMode !== 'scan') return;
+  const size = normalizeText($('scan-size').value);
+  if (!validCheckSize(size)) {
+    setMessage('Size phải là số nguyên từ 38 đến 48. Nhập lại và nhấn Enter.', 'warn');
+    playTripleErrorBeep();
+    $('scan-size').focus();
+    $('scan-size').select();
+    return;
+  }
+  const row = pendingScan;
+  if (normalizeMasp($('scan-masp').value) !== row.scannedMasp ||
+      normalizeText($('current-location').value) !== row.vitri) {
+    clearPendingScan();
+    setMessage('Mã hoặc vị trí đã thay đổi. Hãy xác nhận lại mã sản phẩm.', 'warn');
+    focusScan();
+    return;
+  }
+  scanBusy = true;
+  syncSizeControls();
+  try {
+    await appendCheckedRow(row.masp, row.vitri, size);
+  } catch (err) {
+    setMessage(`Không ghi nhận được dòng: ${err.message || err}`, 'err');
+  } finally {
+    scanBusy = false;
+    syncSizeControls();
+    if (pendingScan) $('scan-size').focus();
+    else focusScan();
   }
 }
 
 async function saveSession(options = {}) {
   const automatic = !!options.automatic;
   const focusAfter = options.focusAfter !== false;
+  if (tableMode !== 'scan' || mergedSession || savingSession || loadingSession || (!automatic && (scanBusy || autoSaveInFlight))) {
+    if (!automatic) setMessage('Hãy trở lại bảng quét phiên nguồn và chờ thao tác đang chạy hoàn tất.', 'warn');
+    return false;
+  }
+  if (!scanGridValid()) {
+    setMessage('Chưa lưu: mọi dòng trong phiên kiểm size phải có mã, vị trí và size từ 38–48.', 'warn');
+    return false;
+  }
   const rows = scanRowsForSave();
   if (!rows.length) {
     if (!automatic) setMessage('Chưa có dữ liệu mã sản phẩm và vị trí bày mẫu để lưu.', 'warn');
     return false;
   }
 
+  savingSession = true;
+  modeLocked = true;
+  syncSizeControls();
   if (!automatic) $('btn-save').disabled = true;
   setSavingState();
   if (!automatic) setMessage(`Đang lưu ${rows.length} dòng dữ liệu...`);
@@ -764,13 +900,17 @@ async function saveSession(options = {}) {
       p_rows: rows
     });
     if (error) throw error;
-
+    if (data?.kiem_size !== checkSizeMode) throw new Error('RPC chưa hỗ trợ kiểm size hoặc không khớp chế độ. Hãy cập nhật SQL trước.');
+    
     currentSessionId = data?.id || data?.phien_id || currentSessionId;
     currentSessionCode = data?.maphien || currentSessionCode;
     currentAreaName = data?.khu_vuc || normalizeText($('area-name').value);
     $('area-name').value = currentAreaName;
     lastSavedRowsJson = JSON.stringify(rows);
-    setDirty(false);
+    // Nếu người dùng sửa bảng trong khi request đang chạy, đừng đánh dấu nhầm là đã lưu.
+    const changed = JSON.stringify(scanRowsForSave()) !== lastSavedRowsJson;
+    setDirty(changed);
+    if (changed) scheduleAutoSave(0);
     updateHeader();
     if (!automatic) setMessage(`Đã lưu thành công ${rows.length} dòng vào ${currentSessionCode}.`, 'ok');
     return true;
@@ -780,7 +920,9 @@ async function saveSession(options = {}) {
     setMessage(`${automatic ? 'Tự động lưu' : 'Lưu dữ liệu'} thất bại: ${err.message || err}`, 'err');
     return false;
   } finally {
+    savingSession = false;
     if (!automatic) $('btn-save').disabled = false;
+    syncSizeControls();
     if (focusAfter) focusScan();
   }
 }
@@ -838,6 +980,10 @@ async function showLoadSessions() {
 }
 
 async function loadSession(id) {
+  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if ((pendingScan || (isDirty && currentRows().length)) && !confirm('Phiên có dữ liệu chưa lưu hoặc đang chờ size. Chuyển phiên?')) return;
+  loadingSession = true;
+  syncSizeControls();
   try {
     const { data, error } = await supabase.rpc('kbm_load_session', { p_phien_id: id });
     if (error) throw error;
@@ -845,16 +991,25 @@ async function loadSession(id) {
     if (!payload) throw new Error('Không tìm thấy phiên kiểm');
     if (String(payload.coso).toLowerCase() !== currentCoSo) throw new Error('Phiên không thuộc cơ sở đang đăng nhập');
 
+    if (typeof payload.kiem_size !== 'boolean') throw new Error('Cần cập nhật SQL kiểm size trước khi tải phiên.');
+    const rows = (payload.rows || []).map((r) => ({
+      id: r.id || null,
+      masp: normalizeMasp(r.masp),
+      size: normalizeText(r.size),
+      vitri_baymau: normalizeText(r.vitri_baymau)
+    }));
+    if (rows.some(r => payload.kiem_size ? !validCheckSize(r.size) : r.size !== '')) throw new Error('Phiên kiểm size có dòng size không hợp lệ. Không sửa dữ liệu.');
+    if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+    unsubscribeTaskRealtime();
+    checkSizeMode = payload.kiem_size;
+    modeLocked = true;
+    mergedSession = !!payload.is_phien_ghep;
+    clearPendingScan(true);
     currentSessionId = payload.id;
     currentSessionCode = payload.maphien;
     currentAreaName = normalizeText(payload.khu_vuc);
     currentIsStandard = !!payload.is_standard;
     $('area-name').value = currentAreaName;
-    const rows = (payload.rows || []).map((r) => ({
-      id: r.id || null,
-      masp: normalizeMasp(r.masp),
-      vitri_baymau: normalizeText(r.vitri_baymau)
-    }));
     showScanTable(rows);
     lastSavedRowsJson = JSON.stringify(scanRowsForSave());
     setDirty(false);
@@ -864,10 +1019,18 @@ async function loadSession(id) {
     focusScan();
   } catch (err) {
     setMessage(`Không tải được phiên: ${err.message || err}`, 'err');
+  } finally {
+    loadingSession = false;
+    syncSizeControls();
+    if (!mergedSession) focusScan();
   }
 }
 
 function requireSaved() {
+  if (scanBusy || savingSession || autoSaveInFlight || loadingSession || pendingScan) {
+    setMessage('Hãy hoàn tất thao tác kiểm đang chờ trước.', 'warn');
+    return false;
+  }
   if (!currentSessionId) {
     setMessage('Bạn phải lưu dữ liệu phiên kiểm trước khi thực hiện chức năng này.', 'warn');
     return false;
@@ -1159,15 +1322,18 @@ async function runUnshown() {
 }
 
 async function deleteSelectedRows() {
-  if (tableMode !== 'scan') {
-    setMessage('Hãy trở lại bảng quét trước khi xóa dòng.', 'warn');
+  if (scanBusy || savingSession || autoSaveInFlight || mergedSession || tableMode !== 'scan') {
+    setMessage('Hãy trở lại bảng quét phiên nguồn trước khi xóa dòng.', 'warn');
     return;
   }
   if (!selectedRows.size) {
     setMessage('Bạn chưa chọn dòng cần xóa.', 'warn');
     return;
   }
-  const rows = scanRowsForSave().filter((_, idx) => !selectedRows.has(idx));
+  const physical = new Set(Array.from(selectedRows, idx => hot.toPhysicalRow(idx)));
+  const rows = hot.getSourceData().filter((r, idx) => r && !physical.has(idx) &&
+    (normalizeMasp(r.masp) || normalizeText(r.vitri_baymau) || normalizeText(r.size)))
+    .map(r => ({ masp: normalizeMasp(r.masp), vitri_baymau: normalizeText(r.vitri_baymau), ...(checkSizeMode ? { size: normalizeText(r.size) } : {}) }));
   showScanTable(rows);
   selectedRows = new Set();
   setDirty(true);
@@ -1183,13 +1349,21 @@ async function deleteSelectedRows() {
 }
 
 function newSession() {
-  if (isDirty && scanRowsForSave().length && !confirm('Dữ liệu hiện tại chưa lưu. Bạn có chắc muốn tạo phiên mới?')) return;
+  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if ((pendingScan || (isDirty && currentRows().length)) && !confirm('Dữ liệu hiện tại chưa lưu hoặc đang chờ size. Bạn có chắc muốn tạo phiên mới?')) return;
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   autoSavePending = false;
   currentSessionId = null;
   currentSessionCode = '';
   currentAreaName = '';
   currentIsStandard = false;
+  checkSizeMode = false;
+  modeLocked = false;
+  mergedSession = false;
+  unsubscribeTaskRealtime();
+  currentTaskId = null;
+  $('btn-task-complete').style.display = 'none';
+  clearPendingScan(true);
   $('area-name').value = '';
   lastSavedRowsJson = '[]';
   showScanTable([]);
@@ -1380,6 +1554,7 @@ function taskPositionOptions(rowData) {
 
 function showTaskTable(task, rows) {
   tableMode = 'task';
+  clearPendingScan();
   currentTaskId = task.id;
   currentTaskCode = task.macongviec || '';
   currentTaskStatus = task.trangthai || 'DANG_LAM';
@@ -1580,6 +1755,11 @@ async function showTaskList() {
 function closeTaskModal() { $('task-modal').classList.remove('show'); }
 
 async function loadTask(id) {
+  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if (isDirty && scanRowsForSave().length) {
+    setMessage('Hãy lưu phiên kiểm trước khi mở phiếu công việc.', 'warn');
+    return;
+  }
   try {
     const { data, error } = await supabase.rpc('kbm_load_task', { p_congviec_id:id, p_coso:currentCoSo });
     if (error) throw error;
@@ -1704,9 +1884,19 @@ async function saveBayMauToCatalog() {
 }
 
 function attachEvents() {
-  $('scan-masp').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+  $('check-size').addEventListener('change', changeSizeMode);
+  $('scan-masp').addEventListener('input', (e) => {
+    e.target.value = e.target.value.toUpperCase();
+    if (pendingScan && normalizeMasp(e.target.value) !== pendingScan.scannedMasp) clearPendingScan();
+  });
+  $('scan-size').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) void handleSizeEnter(); }
+  });
+  $('current-location').addEventListener('input', () => {
+    if (pendingScan && normalizeText($('current-location').value) !== pendingScan.vitri) clearPendingScan();
+  });
   $('scan-masp').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); handleScan(); }
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) void handleScan(); }
   });
   $('current-location').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); focusScan(); }
@@ -1756,6 +1946,7 @@ function attachEvents() {
   $('btn-delete-rows').addEventListener('click', deleteSelectedRows);
   $('btn-new-session').addEventListener('click', newSession);
   $('btn-back-main').addEventListener('click', () => {
+    if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
     unsubscribeTaskRealtime();
     currentTaskId = null;
     currentTaskType = '';
@@ -1803,7 +1994,7 @@ function attachEvents() {
 
   window.addEventListener('beforeunload', (e) => {
     unsubscribeTaskRealtime();
-    if (!isDirty || !scanRowsForSave().length) return;
+    if (!pendingScan && (!isDirty || !currentRows().length)) return;
     e.preventDefault();
     e.returnValue = '';
   });
@@ -1813,6 +2004,7 @@ function attachEvents() {
   try { setupBeepUnlockOnce(document); } catch (_) {}
   initTable();
   attachEvents();
+  syncSizeControls();
   const today = new Date().toISOString().slice(0, 10);
   $('date-to').value = today;
 
