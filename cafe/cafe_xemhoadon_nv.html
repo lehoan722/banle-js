@@ -8,6 +8,18 @@
   <title>Báo cáo hóa đơn Cafe</title>
 
   <link rel="stylesheet" href="./css/cafe_report.css" />
+  <style>
+    #reportPager { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+    #reportPager button { min-width:42px; }
+    #reportPager button:disabled, .filter-box button:disabled { opacity:.5; cursor:not-allowed; }
+    #pageNumber { width:76px; min-width:0; text-align:center; }
+    #pageInfo { font-weight:700; color:#005fbd; white-space:nowrap; }
+    #reportStatus { font-size:14px; margin:8px 0; color:#435160; overflow-wrap:anywhere; }
+    #reportStatus[data-kind="error"] { color:#b91c1c; }
+    #btnExcel { background:#15803d; color:white; border-color:#15803d; }
+    .table-wrap { max-height:calc(100vh - 260px); min-height:200px; }
+    @media(max-width:800px){ #reportPager {gap:6px} #reportPager button {padding:0 9px} #pageInfo {white-space:normal} }
+  </style>
 </head>
 
 <body>
@@ -43,7 +55,8 @@
       </label>
 
       <button id="btnLoc" class="primary-btn">🔍 Lọc hóa đơn</button>
-      <button id="btnCopyTable" class="secondary-btn">📋 Copy bảng</button>
+      <button id="btnCopyTable" class="secondary-btn" disabled>📋 Copy toàn bộ</button>
+      <button id="btnExcel" class="secondary-btn" disabled>📥 Xuất Excel toàn bộ</button>
     </div>
 
     <div class="summary-box">
@@ -52,6 +65,17 @@
       Tổng tiền: <b id="tongTien">0</b>
     </div>
 
+    <div id="reportStatus" role="status" aria-live="polite"></div>
+    <nav id="reportPager" aria-label="Phân trang hóa đơn">
+      <button id="pageFirst" class="secondary-btn" type="button" disabled title="Trang đầu">« Đầu</button>
+      <button id="pagePrev" class="secondary-btn" type="button" disabled>‹ Trước</button>
+      <label for="pageNumber">Trang</label>
+      <input id="pageNumber" type="number" min="1" max="1" value="1" inputmode="numeric" disabled aria-label="Số trang">
+      <span id="pageCount">/ 0</span>
+      <button id="pageNext" class="secondary-btn" type="button" disabled>Tiếp ›</button>
+      <button id="pageLast" class="secondary-btn" type="button" disabled title="Trang cuối">Cuối »</button>
+      <span id="pageInfo">0 hóa đơn · 1.000 dòng/trang</span>
+    </nav>
     <div class="table-wrap">
       <table>
         <thead>
@@ -99,7 +123,8 @@
     </div>
   </div>
 
-  <script type="module" src="./scripts/cafe_xemhoadon_nv.js"></script>
+  <script async src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script type="module" src="./scripts/cafe_xemhoadon_nv.js?v=2.0.0"></script>
 </body>
 
 </html>
