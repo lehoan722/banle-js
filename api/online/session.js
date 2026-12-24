@@ -69,7 +69,7 @@ function db(trace=null) { if (!URL || !KEY) throw err('Chua cau hinh Supabase se
  }};
  return createClient(URL, KEY, options);
 }
-async function identity(req, client) {
+async function identity(req, client, strictAdmin=false) {
     const p = verifyCookie(req);
     if (p) {
         // Ma trong cookie da duoc ky va chuyen thanh chu hoa. So khop khong phan biet hoa thuong,
@@ -86,8 +86,8 @@ async function identity(req, client) {
     }
     const header = String(req.headers.authorization || ''); if (!header.startsWith('Bearer ')) throw err('Chua dang nhap, hay dung login ban le', 401);
     const { data: { user }, error: e } = await client.auth.getUser(header.slice(7)); if (e || !user) throw err('Phien admin khong hop le', 401);
-    const { data: a, error: ea } = await client.from('admin_users').select('manv,tenadmin,active').eq('user_id', user.id).maybeSingle();
-    if (ea || !a || a.active !== true) throw err('Khong co quyen Admin', 403);
+    const { data: a, error: ea } = await client.from('admin_users').select('manv,tenadmin,active,is_admin').eq('user_id', user.id).maybeSingle();
+    if (ea || !a || a.active !== true || (strictAdmin&&a.is_admin!==true)) throw err('Khong co quyen Admin', 403);
     return { uid: user.id, manv: a.manv || 'ADMIN', name: a.tenadmin, admin: true };
 }
 async function rows(q) { const { data, error } = await q; if (error) throw err(error.message, 500); return data }
@@ -189,7 +189,7 @@ async function cartDetailV2(client,u,id){
  const g=await rows(q.maybeSingle());if(!g)throw err('Không tìm thấy giỏ hoặc không có quyền',404);
  if((g.items||[]).some(x=>x.gia_sau_km==null)) g.items=await rows(client.rpc('online_v2_cart_price_items',{p_id:cid}));
  const archived=g.trang_thai==='thu_hoi'&&!!(await rows(client.from('online_gio_luu_tru_v32b').select('gio_id').eq('gio_id',cid).maybeSingle()));
- const editable=g.owner_uid===u.uid&&!archived;delete g.owner_uid;return {...g,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
+ const sp=await rows(client.from('online_khong_gian_v14b').select('gio_id').eq('gio_id',cid).maybeSingle()); const editable=g.owner_uid===u.uid&&!archived;delete g.owner_uid;return {...g,khong_gian_chinh:!!sp,editable,share_token:editable?g.share_token:null,items:(g.items||[]).sort((a,b)=>a.stt-b.stt)};
 }
 async function cartDetail(client, u, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
@@ -218,11 +218,25 @@ async function cartSaveDynamic(client, u, a) {
     if (clean.some(p => !p.masp || p.masp.length > 100 || p.size.length > 30 || p.ghichu.length > 300)) throw err('San pham khong hop le');
     if (a.p_id) { const g = await rows(client.from('online_gio_anh').select('id').eq('id', uuid(a.p_id) || '00000000-0000-0000-0000-000000000000').eq('owner_uid', u.uid).maybeSingle()); if (!g) throw err('Khong du quyen sua gio', 403) }
     const hasCustomer=Object.prototype.hasOwnProperty.call(a,'p_makh');
+    if(a.p_id&&hasCustomer){
+     const sp=await rows(client.from('online_khong_gian_v14b').select('makh').eq('gio_id',a.p_id).maybeSingle());
+     if(sp&&String(a.p_makh||'')!==sp.makh)throw err('Không gian chính đã gắn cố định với khách. Không đổi hoặc bỏ mã khách; tạo giỏ tư vấn riêng nếu cần.',409);
+    }
     const { data, error } = await client.rpc(hasCustomer?'online_v2_luu_gio_khach':'online_v2_luu_gio_dong', { ...(hasCustomer?{p_makh:a.p_makh==null||a.p_makh===''?null:customerCode(a.p_makh)}:{}), p_owner_uid: u.uid, p_id: uuid(a.p_id), p_tieu_de: title, p_kenh: a.p_kenh, p_diadiem: a.p_diadiem, p_items: clean, p_expected_updated_at: a.expected_updated_at || null });
     if (error) throw err(error.message, error.code==='40001'?409:error.code==='42501'?403:400); return data;
 }
 async function cartLinkDynamic(client,u,a){
  const id=uuid(a.id); if(!id||!['share','renew','revoke'].includes(a.operation))throw err('Thao tac khong hop le');
+ // Canonical customer space keeps its existing public token until explicit revocation.
+ if(a.operation!=='revoke'){
+  const sp=await rows(client.from('online_khong_gian_v14b').select('gio_id,makh').eq('gio_id',id).maybeSingle());
+  if(sp){
+   const g=await rows(client.from('online_gio_anh').select('id,share_token,share_expires_at,updated_at,trang_thai,makh').eq('id',id).eq('owner_uid',u.uid).maybeSingle());
+   if(!g||g.makh!==sp.makh)throw err('Không có quyền hoặc không gian đã đổi khách.',403);
+   if(g.trang_thai==='chia_se'&&g.share_token&&(g.share_expires_at==='infinity'||Date.parse(g.share_expires_at)>Date.now()))return g;
+   throw err('Không gian chính đã thu hồi. Dùng Tạo / mở không gian để mở lại có xác nhận.',409);
+  }
+ }
  const {data,error}=await client.rpc('online_v2_link_action',{p_owner_uid:u.uid,p_id:id,p_action:a.operation,p_expected_updated_at:a.expected_updated_at||null});
  if(error)throw err(error.message,error.code==='40001'?409:error.code==='42501'?403:400);return data;
 }
@@ -230,6 +244,8 @@ async function cartAction(client, u, action, id) {
     const cid = uuid(id); if (!cid) throw err('ID gio khong hop le');
     const g = await rows(client.from('online_gio_anh').select('id').eq('id', cid).eq('owner_uid', u.uid).maybeSingle()); if (!g) throw err('Khong co quyen voi gio', 403);
     if (action === 'share') {
+        const sp=await rows(client.from('online_khong_gian_v14b').select('gio_id,makh').eq('gio_id',cid).maybeSingle());
+        if(sp){const active=await rows(client.from('online_gio_anh').select('share_token,share_expires_at,trang_thai,makh').eq('id',cid).eq('owner_uid',u.uid).maybeSingle());if(active?.makh===sp.makh&&active.trang_thai==='chia_se'&&active.share_token&&(active.share_expires_at==='infinity'||Date.parse(active.share_expires_at)>Date.now()))return active.share_token;throw err('Mở lại không gian chính qua Trung tâm khách hàng.',409);}
         const any = await rows(client.from('online_gio_anh_ct').select('id').eq('gio_id', cid).limit(1)); if (!any.length) throw err('Gio trong');
         const token = crypto.randomUUID(); await rows(client.from('online_gio_anh').update({ share_token: token, share_expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), trang_thai: 'chia_se', updated_at: new Date().toISOString() }).eq('id', cid)); return token;
     }
@@ -370,9 +386,13 @@ export default async function handler(req, res) {
             const { docTem } = await import("../../lib/doc_tem_ke.js");
             return docTem(req, res, client);
         }
+        if (action === 'khoi_phuc_secure_save_v3') {
+            const {khoiPhucSecureSave}=await import('../../lib/khoi_phuc_secure_save_v3.js');
+            return res.status(200).json({data:await khoiPhucSecureSave(req,client,req.body.args||{})});
+        }
         if (action === 'pos_trung_tam_v141b') {
             const {posTrungTam}=await import('../../lib/online_trung_tam_v141b.js');
-            return res.status(200).json({data:await posTrungTam(client,await identity(req,client),req.body.args||{})});
+            return res.status(200).json({data:await posTrungTam(client,await identity(req,client,true),req.body.args||{})});
         }
         if (action === 'khong_gian_khach_v14b') {const {khongGianKhach}=await import('../../lib/online_khong_gian_v14b.js');return res.status(200).json({data:await khongGianKhach(req,client,req.body.args||{})});}
         if (action === 'the_khach_nhan_dien_v14') {const {theKhachNhanDien}=await import('../../lib/online_the_khach_v14.js');return res.status(200).json({data:await theKhachNhanDien(req,client,req.body.args||{})});}
