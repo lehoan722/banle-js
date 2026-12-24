@@ -1,7 +1,7 @@
 // scripts/banhangbaomat/luuHoaDonEntry.js
 
 import { taoDuLieuLuuBaoMat } from "./taoDuLieuLuu.js";
-import { guiDuLieuLuuBaoMat } from "./dichVuLuuHoaDon.js?v=3c2b2b";
+import { guiDuLieuLuuBaoMat } from "./dichVuLuuHoaDon.js?v=20261224_recovery_v3";
 import { laTrangThuNghiem, layMaXacNhan } from "./xac_nhan_sua_hoa_don.js";
 import { xuLyKetQuaLuuBaoMat } from "./xuLyKetQuaLuu.js";
 import { inHoaDonBaoMat } from "./inHoaDonBaoMat.js";
@@ -12,6 +12,8 @@ import { getLoaiFromSoHDInput } from "../luuhoadon/builders.js";
 import { calcTongThanhTienFromBangKetQua } from "../luuhoadon/pricing.js";
 import { validateKhachHangBatBuoc } from "../services/validateKhachHangTichDiem.js";
 import { emitInventoryChangedByBangKetQua } from "../services/inventoryEvents.js";
+
+import { resolvePending } from "./khoiPhucYeuCauV3.js?v=20261224";
 
 let dangLuuBaoMat = false;
 
@@ -315,22 +317,31 @@ const HT_PENDING_KEY = "ht_secure_save_v2_pending_" + location.pathname;
 let htPendingPayload = null;
 let htPendingTicket = null;
 let htCommitted = null;
+let htRecoveredCommit = false;
+const HT_RECOVERY_V3 = /^\/banlemtcs[12]\.html$/i.test(location.pathname);
+const htTimeout = ms => {
+  if(typeof AbortSignal!=="undefined" && typeof AbortSignal.timeout==="function") return AbortSignal.timeout(ms);
+  if(typeof AbortController==="undefined") return undefined;
+  const c=new AbortController(); setTimeout(()=>c.abort(),ms); return c.signal;
+};
 const htReadId = () => { try { return sessionStorage.getItem(HT_PENDING_KEY); } catch { return null; } };
-const htWriteId = id => { try { sessionStorage.setItem(HT_PENDING_KEY,id); } catch {} };
+const htWriteId = id => { try { sessionStorage.setItem(HT_PENDING_KEY,id); return sessionStorage.getItem(HT_PENDING_KEY)===id; } catch {return false;} };
 function htResetInvoiceRequest() {
   try { sessionStorage.removeItem(HT_PENDING_KEY); } catch {}
   htPendingPayload = null;
   htPendingTicket = null;
   htCommitted = null;
+  htRecoveredCommit = false;
 }
 // CHI "Them moi" moi xoa phien; KHONG tu xoa sau khi luu.
 window.__htSecureSaveV2NewInvoice = function () {
   if (dangLuuBaoMat) return false;
-  const id = htReadId();
+  const id = htReadId() || (HT_RECOVERY_V3 && htPendingPayload?.request_id);
   if (id && !htCommitted?.ok) return false;
   htResetInvoiceRequest();
   return true;
 };
+window.__htSecureSaveV2CanRecover = () => HT_RECOVERY_V3 && !!(htReadId() || htPendingPayload) && (!htCommitted?.ok || htRecoveredCommit);
 function htError(e,id) {
   console.error("[HOANTUYET SAVE V2]",{request_id:id,
     code:e?.code||"SAVE_ERROR",message:e?.message||"",
@@ -338,12 +349,58 @@ function htError(e,id) {
 }
 async function htLookup(id) {
   const {supabase} = await import("../supabaseClient.js");
-  const {data,error} = await supabase.rpc("rpc_secure_save_status_v2",{p_request_id:id});
+  let q = supabase.rpc("rpc_secure_save_status_v2",{p_request_id:id});
+  const signal=HT_RECOVERY_V3 ? htTimeout(8000) : undefined;
+  if(signal) q=q.abortSignal(signal);
+  const {data,error} = await q;
   if(error) { const e=new Error(error.message||"STATUS_LOOKUP_FAILED"); e.code=error.code; throw e; }
   return data;
 }
 function htUncertain(id,code="SAVE_UNCONFIRMED",message="Khong xac dinh duoc trang thai luu. Bao quan ly kiem tra, khong tao hoa don moi.") {
   return {ok:false,code,message,request_id:id};
+}
+function htMarkRecoveredCommit(result) {
+  htCommitted={ok:true,mode:result.mode,sohd:result.sohd};
+  htRecoveredCommit=true;
+  htPendingTicket=null;
+  window.__xacNhanSuaBaoMat_OK=false;
+  return {ok:false,code:"PREVIOUS_SAVE_COMMITTED",recovery:true,
+    message:"Hóa đơn "+result.sohd+" ĐÃ LƯU trên máy chủ. Không lưu lại hóa đơn này. Nếu cần in, mở lại hóa đơn để in. Bấm Thêm mới để tiếp tục; nếu màn hình đang có đơn khác, ghi lại hàng trước khi bấm Thêm mới."};
+}
+async function htRequestRecovery(id,huy) {
+  const {supabase}=await import("../supabaseClient.js");
+  const {data,error}=await supabase.auth.getSession();
+  if(error||!data?.session?.access_token) throw new Error("NO_SESSION");
+  const r=await fetch("/api/online/session",{
+    method:"POST",cache:"no-store",credentials:"same-origin",
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session.access_token},
+    body:JSON.stringify({action:"khoi_phuc_secure_save_v3",args:{request_id:id,cs:location.pathname.toLowerCase().includes("cs1")?"cs1":"cs2",huy}}),
+    signal:htTimeout(12000)
+  });
+  if(r.status===401||r.status===403) return {state:"forbidden"};
+  if(!r.ok) throw new Error("RECOVERY_UNAVAILABLE");
+  return (await r.json()).data;
+}
+async function htRecoverPending(id) {
+  const r=await resolvePending({id,request:htRequestRecovery,confirmCancel:()=>window.confirm(
+    "Máy chủ chưa ghi nhận hóa đơn của yêu cầu lưu cũ.\nĐóng yêu cầu cũ an toàn để tiếp tục?\nOK: kiểm tra lại và đóng yêu cầu nếu chưa lưu. Sau đó kiểm tra hàng và bấm Lưu lại hoặc Thêm mới.\nCancel: giữ nguyên."
+  )});
+  if(r.state==="committed" && r.sohd && ["SAVE_REAL_V1","EDIT_REAL_V1"].includes(r.mode)) return htMarkRecoveredCommit(r);
+  if(["rejected","cancelled"].includes(r.state)) {
+    htResetInvoiceRequest();
+    window.__xacNhanSuaBaoMat_OK=false;
+    return {ok:false,recovery:true,code:"RECOVERY_READY",
+      message:"Đã xử lý an toàn yêu cầu cũ: không có hóa đơn được lưu bởi yêu cầu này. Kiểm tra hàng, khách và số tiền, rồi bấm Lưu lại; hoặc bấm Thêm mới nếu không bán đơn này."};
+  }
+  const msg={
+    busy:"Máy chủ đang xử lý yêu cầu cũ. Đợi vài giây rồi bấm Lưu hoặc Thêm mới để kiểm tra lại.",
+    missing:"Bạn chưa đồng ý đóng yêu cầu cũ. Bấm Lưu hoặc Thêm mới để kiểm tra lại khi sẵn sàng.",
+    rate:"Đã thực hiện nhiều lần khôi phục. Chờ một phút rồi thử lại.",
+    forbidden:"Không xác minh được quyền của phiên này. Kiểm tra tài khoản đúng cơ sở hoặc đăng nhập lại. Không xóa dữ liệu yêu cầu cũ.",
+    unavailable:"Chưa kết nối được dịch vụ kiểm tra hóa đơn. Khi mạng hoạt động lại, bấm Lưu hoặc Thêm mới để kiểm tra. Không tạo lại hóa đơn khi chưa rõ kết quả.",
+    unknown:"Trạng thái nhật ký không nhất quán. Cần quản lý đối chiếu hóa đơn trước khi tiếp tục."
+  };
+  return {ok:false,recovery:true,code:"RECOVERY_"+String(r.state).toUpperCase(),message:msg[r.state]||msg.unknown};
 }
 async function htFinishCommitted(result,payload,fromRecovery=false) {
   htCommitted=result;
@@ -385,16 +442,19 @@ async function htFinishCommitted(result,payload,fromRecovery=false) {
   }
   return {...result, post_save_warnings:warnings};
 }
-export async function luuHoaDonBaoMat() {
+export async function luuHoaDonBaoMat(opts={}) {
   if(dangLuuBaoMat) return {ok:false,code:"SAVE_IN_PROGRESS",silent:true};
   if(htCommitted?.ok) {
+    if(HT_RECOVERY_V3 && htRecoveredCommit) return htMarkRecoveredCommit(htCommitted);
     // Duplicate click while the previous invoice is already committed:
     // replay the same result, never create a new invoice.
     return {...htCommitted,idempotent_local:true};
   }
   dangLuuBaoMat=true;
-  let id=htReadId(), payload=htPendingPayload;
+  let id=htReadId() || (HT_RECOVERY_V3 ? htPendingPayload?.request_id : null), payload=htPendingPayload;
   try {
+    if(HT_RECOVERY_V3 && id) return await htRecoverPending(id);
+    if(opts.recoveryOnly) return {ok:false,silent:true};
     if(id && !payload) {
       let st;
       try { st=await htLookup(id); } catch(e) { htError(e,id); return htUncertain(id); }
@@ -426,16 +486,22 @@ export async function luuHoaDonBaoMat() {
       }
       id=payload.request_id;
       htPendingPayload=payload;
-      htWriteId(id); // before network request
+      const persisted=htWriteId(id); // before network request
+      if(HT_RECOVERY_V3 && !persisted) {
+        htResetInvoiceRequest();
+        window.__xacNhanSuaBaoMat_OK=false;
+        return {ok:false,code:"SAVE_STORAGE_UNAVAILABLE",message:"Trình duyệt không lưu được mã chống trùng. Chưa gửi hóa đơn. Cho phép lưu dữ liệu phiên hoặc chuyển sang trình duyệt bán hàng đã đăng nhập."};
+      }
     }
     let result;
     try {
-      result=xuLyKetQuaLuuBaoMat(await guiDuLieuLuuBaoMat(payload,htPendingTicket));
+      result=xuLyKetQuaLuuBaoMat(await guiDuLieuLuuBaoMat(payload,htPendingTicket,HT_RECOVERY_V3 ? htTimeout(30000) : undefined));
     } catch(e) {
       htError(e,id);
       let st;
       try { st=await htLookup(id); } catch(checkError) { htError(checkError,id); }
       if(st?.found && ["save_ok","edit_ok"].includes(st.status) && st.result?.ok) {
+        if(HT_RECOVERY_V3) return htMarkRecoveredCommit(st.result);
         result={...st.result,idempotent_replay:true};
       } else if(st?.found && st.status==="validate_failed") {
         // Core guarantees no invoice committed for a validation failure.
@@ -448,9 +514,11 @@ export async function luuHoaDonBaoMat() {
       } else if(!st?.found && e?.code==="40P01") {
         // PostgreSQL cancelled the transaction; same immutable payload may retry.
         return {ok:false,code:"40P01",request_id:id,
-          message:"Xung dot giao dich (deadlock). Bam Luu de thu lai CUNG yeu cau."};
+          message:HT_RECOVERY_V3?"Giao dịch bị xung đột. Bấm Lưu để kiểm tra và đóng yêu cầu cũ an toàn.":"Xung dot giao dich (deadlock). Bam Luu de thu lai CUNG yeu cau."};
       }
-      if(!result) return htUncertain(id,e?.code||"SAVE_UNCONFIRMED");
+      if(!result) return HT_RECOVERY_V3
+        ? {ok:false,code:"SAVE_UNCONFIRMED",message:"Chưa nhận được kết quả từ máy chủ. Khi có mạng, bấm Lưu hoặc Thêm mới để kiểm tra yêu cầu cũ; không nhập lại đơn khi chưa rõ kết quả."}
+        : htUncertain(id,e?.code||"SAVE_UNCONFIRMED");
     }
     if(!result?.ok) {
       // Do NOT treat a business rejection as committed.
