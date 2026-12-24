@@ -33,6 +33,7 @@ function pending(d){
 }
 async function showState(d){
  state=d;
+ if(d.trang_thai==='hoat_dong')window.dispatchEvent(new Event('ht:the-khach-ready'));
  if(d.trang_thai==='khac_the'){const b=button('Đăng xuất thông tin riêng tư cũ',()=>task(b,async()=>{await api('logout');enrollment();}),'primary');render(section(el('h2','Thông tin riêng tư thuộc thẻ khác'),el('p','Thẻ QR hiện tại không phải tài khoản đã xác thực trước đây. Đăng xuất thông tin riêng tư cũ nếu muốn xác thực tài khoản mới.','muted'),b));return;}
  if(d.trang_thai!=='hoat_dong'){goBack(currentGio);if(d.trang_thai==='cho_duyet')pending(d);else enrollment();return;}
  goBack(d.gio||currentGio);
@@ -77,3 +78,5 @@ async function showInvoice(sohd,page){
  }catch(e){warn.textContent=e.message;s.append(button('‹ Lịch sử hóa đơn',()=>showInvoices(page),'secondary'));}
 }
 goBack(currentGio);refreshHome().catch(e=>{const b=button('Thử lại',()=>task(b,refreshHome),'primary');render(section(el('h2','Chưa kết nối được thẻ'),el('p',e.message,'muted'),b));});
+
+window.addEventListener('ht:the-khach-history',()=>{if(state?.trang_thai==='hoat_dong')void showInvoices(0);});

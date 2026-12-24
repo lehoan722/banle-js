@@ -2,3 +2,23 @@
 .ht-pos141b-note{font-size:12px;color:#9b3815;max-width:320px;white-space:normal}
 .ht-pos141b-dialog{color:#e8edf1;background:#142331;border:1px solid #b89c65;border-radius:14px;padding:18px;width:min(500px,90vw);box-sizing:border-box}
 .ht-pos141b-dialog::backdrop{background:#0009}.ht-pos141b-dialog canvas{width:min(100%,360px);height:auto;display:block;margin:12px auto}.ht-pos141b-dialog input{width:100%;box-sizing:border-box;margin:8px 0}.ht-pos141b-dialog button,.ht-pos141b-dialog a{display:inline-block;padding:10px;margin:4px;background:#28506a;color:white;border:0;border-radius:6px;text-decoration:none}
+
+/* POS: customer fields never stretch because of long status messages. */
+.khach-footer-info{display:flex!important;flex-wrap:wrap!important;align-items:center!important;align-content:center;gap:4px 8px!important;min-height:0!important;height:auto!important;padding:4px 6px!important}
+.khach-footer-info>*{flex:0 0 auto;min-width:0;max-width:100%}
+.khach-footer-info label{font-size:13px!important;gap:3px!important;white-space:nowrap!important}
+.khach-footer-info #khBox{width:146px!important;flex:0 0 146px!important}
+.khach-footer-info #makh{width:100%!important}
+.khach-footer-info #khachhang{width:145px!important}
+.khach-footer-info #hang_khach{width:90px!important}
+.khach-footer-info #diem_hientai,.khach-footer-info #diem_tru{width:55px!important}
+.khach-footer-info #tien_doi_diem{width:76px!important}
+.khach-footer-info .zalo-status-wrap{gap:4px!important}
+.khach-footer-info .ht-pos141b{height:30px;min-width:112px;max-width:150px;white-space:nowrap!important;padding:4px 7px!important;font-size:13px;flex:none}
+.ht-pos141b[data-state="waiting"]{background:#a66d12!important;color:white!important}
+.ht-pos141b[data-state="yes"]{background:#21704a!important;color:white!important}
+.ht-pos141b[data-state="no"],.ht-pos141b[data-state="error"]{background:#a62d31!important;color:white!important}
+.ht-pos141b[data-state="changed"],.ht-pos141b[data-state="expired"]{background:#65532d!important;color:white!important}
+.ht-pos141b-note{position:fixed!important;z-index:99998;bottom:68px;right:12px;max-width:min(380px,calc(100vw - 24px));padding:9px 12px;border-radius:8px;color:white;background:#16374c;border:1px solid #bc9d66;box-shadow:0 4px 16px #0004;pointer-events:none;overflow-wrap:anywhere;font-size:14px}
+.ht-pos141b-note[hidden]{display:none!important}
+@media(max-width:600px){.khach-footer-info #khBox{width:132px!important;flex-basis:132px!important}.khach-footer-info #khachhang{width:120px!important}.khach-footer-info .ht-pos141b{height:32px}}

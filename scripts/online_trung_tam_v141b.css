@@ -16,3 +16,15 @@
 .ht141b-admin .appnav a{color:#e4d9bf}.ht141b-admin .appnav a[aria-current=page]{background:#d9c497;color:#172a38}
 .ht141b-admin .panel{border-radius:12px;border-color:#bdcbd4}
 .ht141b-admin #smartSpace14b{background:#1e5147!important;color:#fff}
+
+/* V142B: compact alert next to member card, never covers the scanner QR. */
+#ht141b-tb{margin:6px auto;max-width:100%;width:100%;box-sizing:border-box}
+#ht141b-tb .ht142-alert{background:#b58a44;color:#102131;border:1px solid #e5c780;font-weight:800;min-height:44px;border-radius:10px}
+#ht141b-tb .ht142-invoice-link,#ht141b-tb .ht142-verify-link{font-size:14px;margin:4px 0;padding:9px 12px}
+#ht141b-tb .ht142-verify-link{background:#21394b;border-color:#8f7d56;color:#f4dca5}
+.ht141b-confirm{max-width:calc(100vw - 24px);box-sizing:border-box}
+.ht141b-confirm button{cursor:pointer;min-height:44px;font-weight:700}
+body:has(>header.brand)>#ht141b-tb{width:min(96%,680px)}
+
+.ht142-floating{position:fixed!important;top:calc(env(safe-area-inset-top,0px) + 68px);right:8px;z-index:2147483000;background:#d6b575!important;color:#132330!important;border:1px solid #e4c991;border-radius:8px;padding:9px 12px;font-weight:bold;box-shadow:0 4px 16px #0005;max-width:calc(100vw - 16px)}
+.ht142-floating[hidden]{display:none!important}
