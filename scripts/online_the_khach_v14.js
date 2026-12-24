@@ -41,6 +41,6 @@ function showCard(makh){
  show(card,options);active=true;void keepAwake();
 }
 if(params.get('thongtin')==='1'){
- const a=el('a','‹ Về mã QR');a.href=cardURL;document.querySelector('header').append(a);import('./online_the_khach_v13.js?v=14b').catch(()=>show(surface(el('p','Chưa mở được thông tin. Vui lòng kết nối mạng.'),btn('Về mã QR',()=>location.href=cardURL))));
+ const a=el('a','‹ Về mã QR');a.href=cardURL;document.querySelector('header').append(a);import('./online_the_khach_v13.js?v=141b1').catch(()=>show(surface(el('p','Chưa mở được thông tin. Vui lòng kết nối mạng.'),btn('Về mã QR',()=>location.href=cardURL))));
 }else{const stored=read();if(stored)showCard(stored);else enrollment();}
 if('serviceWorker' in navigator&&!params.has('thongtin'))navigator.serviceWorker.register('/the_khach_offline_sw_v14.js',{scope:base}).catch(()=>{});

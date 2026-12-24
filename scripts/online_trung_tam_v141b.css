@@ -1,0 +1,18 @@
+#ht141b-tb{margin:12px auto;width:min(96%,680px);color:#e9eff5}
+#ht141b-tb[hidden]{display:none}
+#ht141b-tb section,.ht141b-confirm section{background:#132330;border:1px solid #ac9263;border-radius:12px;padding:14px;margin:10px 0}
+#ht141b-tb h3,.ht141b-confirm h3{margin:0 0 10px;color:#efd49b;font-size:19px}
+.ht141b-row{display:flex;gap:8px;justify-content:space-between;border-bottom:1px solid #ffffff18;padding:9px 0}
+#ht141b-tb button,.ht141b-confirm button,#ht141b-tb a{display:block;background:#28495e;color:#fff;padding:12px;border:1px solid #415d70;border-radius:8px;text-align:center;width:100%;box-sizing:border-box;margin:8px 0;text-decoration:none}
+#ht141b-tb .ht141b-yes,.ht141b-confirm .ht141b-yes{background:#216746}
+.ht141b-confirm{width:min(90vw,470px);max-height:90dvh;overflow:auto;color:#e9eff5;border:0;padding:0;background:transparent}.ht141b-confirm::backdrop{background:#0a121bc9}
+.ht141b-admin{background:#e8edf1}
+.ht141b-admin>header{background:linear-gradient(118deg,#111e2b,#24455c);color:#eed49d;border-bottom:1px solid #a58a57;padding:15px 18px}
+.ht141b-admin>header strong{font:700 25px Georgia,serif;letter-spacing:1.6px}.ht141b-admin>header div{color:#e1d3b8;font-size:13px;margin-top:4px}
+.ht141b-admin #online-account-bar{background:#e0e8ee;color:#182d3c}
+.ht141b-admin #online-account{overflow-wrap:anywhere}
+.ht141b-admin #ht141b-center{background:#213f52;color:#ffe3a6;border:1px solid #b99c67;font-weight:700;min-height:52px}
+.ht141b-admin .appnav{background:#132535;color:#f4e5c8}
+.ht141b-admin .appnav a{color:#e4d9bf}.ht141b-admin .appnav a[aria-current=page]{background:#d9c497;color:#172a38}
+.ht141b-admin .panel{border-radius:12px;border-color:#bdcbd4}
+.ht141b-admin #smartSpace14b{background:#1e5147!important;color:#fff}

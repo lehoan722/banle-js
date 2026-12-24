@@ -18,7 +18,7 @@ async function task(b,f){if(requestInProgress)return;requestInProgress=true;b.di
 function goBack(g){back.hidden=!g;if(g)back.href=gioUrl(g);else back.removeAttribute('href');}
 function enrollment(){
  const f=el('form','','surface'),label=el('label','Số điện thoại đã đăng ký tại shop'),phone=el('input');
- phone.type='tel';phone.inputMode='numeric';phone.autocomplete='tel-national';phone.maxLength=10;phone.required=true;phone.pattern='[0-9]{10}';phone.placeholder='10 chữ số';phone.id='makh';label.htmlFor=phone.id;
+ phone.type='tel';phone.inputMode='numeric';phone.autocomplete='tel-national';phone.maxLength=10;phone.required=true;phone.pattern='[0-9]{10}';phone.placeholder='10 chữ số';phone.id='makh';label.htmlFor=phone.id;try{const saved=localStorage.getItem('ht_the_nhan_dien_v14');if(/^0[0-9]{9}$/.test(saved||''))phone.value=saved;}catch{}
  const submit=el('button','Tạo mã kích hoạt','primary');submit.type='submit';
  f.append(el('h2','Kích hoạt thẻ khách hàng'),el('p','Dùng số điện thoại đã đăng ký tích điểm. Quản lý shop sẽ xác nhận chủ số trên thiết bị của bạn.','muted'),label,phone,submit);
  f.onsubmit=e=>{e.preventDefault();void task(submit,async()=>{const d=await api('dang_ky',{makh:phone.value.trim(),...proof()});pending(d);});};
