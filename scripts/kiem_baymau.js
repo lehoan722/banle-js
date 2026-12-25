@@ -1,5 +1,5 @@
 // Kiểm bày mẫu V1.9.2 - tìm và gom mã trong phiên kiểm
-import { openKiemTonHangLoat } from './kiem_baymau_kiem_ton_hang_loat.js?v=1.9.1';
+import { openKiemTonHangLoat } from './kiem_baymau_kiem_ton_hang_loat.js?v=1.9.5';
 import { supabase, startSessionKeeper } from './supabaseClient.js';
 import { playSuccessBeep, playAlertBeep, setupBeepUnlockOnce } from './soundBeep.js';
 import {
