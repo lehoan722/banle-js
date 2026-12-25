@@ -652,6 +652,7 @@ async function findExactAccount(
   accountNumber = els.so_tk.value,
   preferredGroupKey = null
 ) {
+  if (state.busy) return;
   const soTk =
     cleanAccountNumber(accountNumber);
 
@@ -746,6 +747,104 @@ async function findExactAccount(
   }
 }
 
+// V1.0: Hoán đổi vai trò trong một RPC, chỉ với nhóm phụ đã tải.
+const swapFields = ["so_tk", "dia_diem", "loai_hoa_don", "ten_hien_thi",
+  "ten_tk", "bank_bin", "bank_label", "ghi_chu"];
+
+function sameSwapFields(a, b, includeNote = true) {
+  return swapFields.filter(k => includeNote || k !== "ghi_chu")
+    .every(k => String(a?.[k] ?? "").trim() === String(b?.[k] ?? "").trim());
+}
+
+function sameDigits(a, b) {
+  return JSON.stringify((a || []).map(Number).sort((x,y) => x-y)) ===
+    JSON.stringify((b || []).map(Number).sort((x,y) => x-y));
+}
+
+async function trySwapMainAccount(form) {
+  const original = JSON.parse(state.initialSnapshot || "{}");
+  if (!form.tk_chinh || original.tk_chinh !== false || !form.old_ids.length) {
+    return false;
+  }
+  // Chỉ đổi vai trò; không âm thầm dùng dữ liệu đã sửa hoặc chuyển cơ sở.
+  if (!sameSwapFields(form, original)) {
+    throw new Error("Hãy lưu các thay đổi thông tin tài khoản phụ trước, sau đó chỉ chọn Tài khoản chính = Có và lưu lại để hoán đổi.");
+  }
+  const before = snapshotForm();
+  setBusy(true);
+  // Không cho thay đổi dữ liệu trên form khi đang xem trước/xác nhận.
+  const fields = ["so_tk", "dia_diem", "loai_hoa_don", "tk_chinh", "so_cuoi_hd",
+    "ten_hien_thi", "ten_tk", "bank_select", "bank_bin", "bank_label", "ghi_chu"];
+  hideSuggestions();
+  hidePickList();
+  fields.forEach(k => { els[k].disabled = true; });
+  try {
+    showMsg("Đang kiểm tra tài khoản chính hiện tại…", "info");
+    const { data: preview, error } = await supabase.rpc(
+      "admin_hoan_doi_tai_khoan_chinh", { p_ids: form.old_ids, p_xac_nhan: null }
+    );
+    if (error) throw error;
+    if (!preview || !["preview", "no_main"].includes(preview.status) ||
+        !sameSwapFields(preview.phu, original, false) ||
+        !sameDigits(preview.so_cuoi_hds, original.so_cuoi_hds) ||
+        snapshotForm() !== before) {
+      throw new Error("Dữ liệu tài khoản đã thay đổi. Hãy tìm và tải lại tài khoản.");
+    }
+    // Chưa có tài khoản chính: dùng quy trình lưu cũ, không cần hoán đổi.
+    if (preview.status === "no_main") return false;
+    const main = preview.chinh;
+    const sub = preview.phu;
+    if (!main || !sub || !preview.snapshot ||
+        main.dia_diem !== sub.dia_diem || main.loai_hoa_don !== sub.loai_hoa_don) {
+      throw new Error("Không xác định được cấu hình hoán đổi an toàn.");
+    }
+    const digits = preview.so_cuoi_hds.join(", ");
+    const account = a => `${a.bank_label} — ${a.so_tk} — ${a.ten_tk}`;
+    const confirmed = window.confirm(
+      `XÁC NHẬN HOÁN ĐỔI TÀI KHOẢN CHÍNH
+
+` +
+      `${form.dia_diem.toUpperCase()} / ${form.loai_hoa_don}
+
+` +
+      `Tài khoản CHÍNH MỚI (nhận các số cuối chưa có cấu hình riêng):
+${account(sub)}
+
+` +
+      `Tài khoản PHỤ SAU ĐỔI (nhận số cuối ${digits}):
+${account(main)}
+
+` +
+      "Hai thay đổi được lưu đồng thời. Bạn có đồng ý?"
+    );
+    if (!confirmed) {
+      showMsg("Đã hủy hoán đổi. Chưa thay đổi dữ liệu.", "info");
+      return true;
+    }
+    showMsg("Đang hoán đổi tài khoản chính…", "info");
+    const { data: result, error: swapError } = await supabase.rpc(
+      "admin_hoan_doi_tai_khoan_chinh", { p_ids: form.old_ids, p_xac_nhan: preview.snapshot }
+    );
+    if (swapError) throw swapError;
+    if (result?.status !== "swapped" || !result.new_main) {
+      throw new Error("Không xác minh được kết quả lưu. Hãy tải lại tài khoản trước khi thao tác tiếp.");
+    }
+    fillForm(result.new_main);
+    try {
+      await loadSuggestionCache();
+      showMsg(`Đã hoán đổi thành công. Tài khoản chính cũ nhận số cuối ${digits}.`, "success");
+    } catch (refreshError) {
+      console.error(refreshError);
+      showMsg("Đã hoán đổi thành công. Hãy tải lại trang để làm mới danh sách tài khoản.", "success");
+    }
+    return true;
+  } finally {
+    fields.forEach(k => { els[k].disabled = false; });
+    updateMainAccountUI();
+    setBusy(false);
+  }
+}
+
 async function saveAccount() {
   if (state.busy) {
     return;
@@ -755,6 +854,8 @@ async function saveAccount() {
     const form = getFormData();
 
     validateForm(form);
+
+    if (await trySwapMainAccount(form)) return;
 
     const isNew =
       state.editingIds.length === 0;
