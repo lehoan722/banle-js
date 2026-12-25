@@ -15,6 +15,7 @@
 //   - Với nhân viên: đổi sang warehouse session CS1/CS2 để giữ nguyên RLS/RPC hiện hữu
 
 import { createClient } from "@supabase/supabase-js";
+import crypto from "node:crypto";
 import { xacThucMatKhauNhanVien, traLoiLoiXacThuc } from "../lib/xac_thuc_mat_khau_nhan_vien.js";
 
 const SUPABASE_URL =
@@ -284,6 +285,14 @@ async function handleExchange(req, res) {
     });
   }
 
+  // KBM V1.9: cung danh tinh SSO da ky nhu login-cs1, chi sau khi Passkey thanh cong.
+  const secret = process.env.ONLINE_CRM_SESSION_SECRET;
+  if (secret && secret.length >= 32 && nv.trangthai === true) {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = Buffer.from(JSON.stringify({v:1,manv:String(nv.manv).trim().toUpperCase(),cs:wh.diadiem,iat:now,exp:now+8*3600})).toString('base64url');
+    const sig = crypto.createHmac('sha256',secret).update(payload).digest('base64url');
+    res.setHeader('Set-Cookie',`ht_online_sso=${payload}.${sig}; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=28800`);
+  }
   return res.status(200).json({
     ok: true,
     action: "exchange",
