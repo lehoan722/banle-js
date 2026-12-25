@@ -1,4 +1,5 @@
 // Kiểm bày mẫu V1.8.0 - kiểm size theo phiên, giữ nguyên kiểm thông thường
+import { openKiemTonHangLoat } from './kiem_baymau_kiem_ton_hang_loat.js?v=1.9.1';
 import { supabase, startSessionKeeper } from './supabaseClient.js';
 import { playSuccessBeep, playAlertBeep, setupBeepUnlockOnce } from './soundBeep.js';
 import {
@@ -190,6 +191,7 @@ function updateActionAvailability() {
     const el = $(id);
     if (el) el.disabled = !currentSessionId || isDirty;
   });
+  $('btn-kiem-ton-hang-loat').disabled = !currentSessionId || isDirty || !checkSizeMode;
   $('btn-merge').disabled = !isAdmin;
   $('btn-delete-session').disabled = !isAdmin;
 }
@@ -1884,6 +1886,20 @@ async function saveBayMauToCatalog() {
 }
 
 function attachEvents() {
+  $('btn-kiem-ton-hang-loat').addEventListener('click', async () => {
+    if (!requireSaved()) return;
+    if (!checkSizeMode || tableMode !== 'scan') {
+      setMessage('Hãy mở bảng quét của phiên kiểm size đã lưu.', 'warn');
+      return;
+    }
+    try {
+      await openKiemTonHangLoat({
+        supabase, phienId: currentSessionId, coso: currentCoSo, manv: currentManv,
+        kind: localStorage.getItem('auth_kind') || (isAdmin ? 'admin' : 'employee'),
+        onSaved: (msg) => setMessage(msg, 'ok')
+      });
+    } catch (err) { setMessage('Không mở được kiểm tồn: ' + err.message, 'err'); }
+  });
   $('check-size').addEventListener('change', changeSizeMode);
   $('scan-masp').addEventListener('input', (e) => {
     e.target.value = e.target.value.toUpperCase();
