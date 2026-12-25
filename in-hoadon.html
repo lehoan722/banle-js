@@ -597,9 +597,11 @@
 
         <div class="invoice-right">
           <div class="payqr" id="payqr">
-            <div class="payqr-title">QUÉT MÃ QR ĐỂ CHUYỂN KHOẢN</div>
-            <canvas id="vietqr_canvas" class="vietqr-img"></canvas>
-            <div class="payqr-info">
+            <div class="payqr-title">ĐANG TẢI TÀI KHOẢN NHẬN TIỀN...</div>
+            <div id="qr_config_status" role="status" style="font-size:13px;color:#a52714;"></div>
+            <button id="qr_config_retry" type="button" style="display:none;margin:8px auto;">Tải lại tài khoản nhận tiền</button>
+            <canvas id="vietqr_canvas" class="vietqr-img" style="display:none"></canvas>
+            <div class="payqr-info" id="qr_config_info" style="display:none">
               <div><b id="qr_bank_label"></b> - <span id="qr_account_no"></span>
               </div>
               <div id="qr_account_name"></div>
@@ -657,6 +659,9 @@
         // Chỉ dùng cho luồng xem lại hóa đơn cũ khi không có tài khoản từ RPC.
         // Mặc định hiển thị tài khoản chính; F2 chuyển qua lại chính <-> đặc biệt.
         let qrFallbackSpecialMode = false;
+        let qrConfigAccounts = null;
+        let qrConfigLoading = false;
+        let qrConfigError = "";
 
         function formatSo(val) {
           if (isNaN(val)) return '0';
@@ -783,83 +788,85 @@
           );
         }
 
-        function laCoSo2() {
-          const rawDiaDiem = String(
-            hoadon.diadiem ??
-            hoadon.dia_diem ??
-            hoadon.coso ??
-            hoadon.macoso ??
-            ""
+        // Không tự suy ra CS1 nếu dữ liệu hóa đơn không rõ cơ sở.
+        function layCoSoHoaDon() {
+          const raw = String(
+            hoadon.diadiem ?? hoadon.dia_diem ?? hoadon.coso ?? hoadon.macoso ?? ""
           ).trim().toLowerCase();
-
-          return (
-            rawDiaDiem.includes("cs2") ||
-            rawDiaDiem.includes("cơ sở 2") ||
-            rawDiaDiem.includes("co so 2")
-          );
-        }
-
-        function layTaiKhoanCoDinhChoHoaDonCu() {
-          const isCS2 = laCoSo2();
-
-          // F2 đang bật: tài khoản đặc biệt theo cơ sở.
-          if (qrFallbackSpecialMode) {
-            if (isCS2) {
-              return {
-                bank_bin: "970432",
-                bank_label: "VPBank",
-                so_tk: "AGBHENO60402090454",
-                ten_tk: "NGUYEN ANH TUYET",
-                nguon_chon: "fallback_dac_biet_cs2"
-              };
-            }
-
-            return {
-              bank_bin: "970432",
-              bank_label: "VPBank",
-              so_tk: "AGBHENO60402150836",
-              ten_tk: "DANG LE HOAN",
-              nguon_chon: "fallback_dac_biet_cs1"
-            };
+          if (["cs1", "cơ sở 1", "co so 1"].includes(raw)) return "cs1";
+          if (["cs2", "cơ sở 2", "co so 2"].includes(raw)) return "cs2";
+          // Hóa đơn bán lẻ cũ có thể chỉ còn số hóa đơn chuẩn.
+          if (!raw) {
+            const match = String(hoadon.sohd || "").trim().toLowerCase()
+              .match(/^(?:ban|bannv)(cs[12])_\d+$/);
+            if (match) return match[1];
           }
-
-          // Mặc định: tài khoản chính thông thường theo cơ sở.
-          if (isCS2) {
-            return {
-              bank_bin: "970407",
-              bank_label: "Techcombank",
-              so_tk: "MS00P00000000635573",
-              ten_tk: "NGUYEN ANH TUYET",
-              nguon_chon: "fallback_chinh_cs2"
-            };
-
-          }
-
-          return {
-            bank_bin: "970415",
-            bank_label: "VietinBank",
-            so_tk: "101880222833",
-            ten_tk: "DANG LE HOAN",
-            nguon_chon: "fallback_chinh_cs1"
-          };
+          return null;
         }
 
         function layTaiKhoanDangHienThi() {
           const taiKhoanTuRPC = hoadon.tai_khoan_nhan_tien || null;
-
-          // Hóa đơn mới: luôn ưu tiên đúng tài khoản do RPC truyền sang.
+          // Giữ nguyên tài khoản đã được RPC lưu hóa đơn chọn theo quy tắc bán hàng.
           if (taiKhoanRpcHopLe(taiKhoanTuRPC)) {
-            return {
-              taiKhoan: taiKhoanTuRPC,
-              laFallbackHoaDonCu: false
-            };
+            return { taiKhoan: taiKhoanTuRPC, laFallbackHoaDonCu: false };
           }
+          const loai = qrFallbackSpecialMode ? "dac_biet" : "thuong";
+          const row = qrConfigAccounts?.[loai];
+          const taiKhoan = row?.tk_chinh === true &&
+            row.dia_diem === layCoSoHoaDon() && row.loai_hoa_don === loai ? row : null;
+          return { taiKhoan, laFallbackHoaDonCu: true };
+        }
 
-          // Hóa đơn cũ: dùng tài khoản cố định theo cơ sở.
-          return {
-            taiKhoan: layTaiKhoanCoDinhChoHoaDonCu(),
-            laFallbackHoaDonCu: true
-          };
+        function thongBaoQR(message, retry = false) {
+          const canvas = document.getElementById("vietqr_canvas");
+          const info = document.getElementById("qr_config_info");
+          if (canvas) {
+            canvas.style.display = "none";
+            canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+          }
+          if (info) info.style.display = "none";
+          for (const id of ["qr_bank_label", "qr_account_no", "qr_account_name", "qr_amount"]) {
+            const el = document.getElementById(id);
+            if (el) el.textContent = "";
+          }
+          document.querySelector(".payqr-title").textContent = qrConfigLoading
+            ? "ĐANG TẢI TÀI KHOẢN NHẬN TIỀN..." : "CHƯA CÓ MÃ QR CHUYỂN KHOẢN";
+          document.getElementById("qr_config_status").textContent = message;
+          document.getElementById("qr_config_retry").style.display = retry ? "block" : "none";
+        }
+
+        async function taiCauHinhTaiKhoanIn() {
+          if (taiKhoanRpcHopLe(hoadon.tai_khoan_nhan_tien)) {
+            renderVietQR();
+            return;
+          }
+          if (qrConfigLoading) return;
+          qrConfigAccounts = null;
+          qrConfigError = "";
+          qrConfigLoading = true;
+          renderVietQR();
+          try {
+            const cs = layCoSoHoaDon();
+            if (!cs) {
+              qrConfigError = "Không xác định được cơ sở của hóa đơn. Hãy mở lại từ trang bán hàng.";
+              return;
+            }
+            const { supabase } = await import("/scripts/supabaseClient.js");
+            const { data: result, error } = await supabase.rpc(
+              "rpc_tai_khoan_chinh_in_hoa_don", { p_dia_diem: cs }
+            );
+            if (error) throw error;
+            if (!result || typeof result !== "object" || Array.isArray(result)) {
+              throw new Error("Kết quả cấu hình không hợp lệ");
+            }
+            qrConfigAccounts = result;
+          } catch (err) {
+            console.warn("Không tải được cấu hình tài khoản in hóa đơn:", err?.code || err?.message);
+            qrConfigError = "Không tải được tài khoản nhận tiền. Kiểm tra đăng nhập, kết nối và thử tải lại.";
+          } finally {
+            qrConfigLoading = false;
+            renderVietQR();
+          }
         }
 
         function renderVietQR() {
@@ -868,27 +875,20 @@
 
           const { taiKhoan, laFallbackHoaDonCu } = layTaiKhoanDangHienThi();
 
-          const bankBin = String(taiKhoan.bank_bin || "").trim();
-          const bankLabel = String(taiKhoan.bank_label || "").trim();
-          const accountNo = String(taiKhoan.so_tk || "").trim();
-          const accountName = String(taiKhoan.ten_tk || "").trim();
-
-          if (!bankBin || !bankLabel || !accountNo || !accountName) {
-            console.error("Thiếu thông tin tài khoản nhận tiền:", taiKhoan);
-
-            const payqr = document.getElementById("payqr");
-            if (payqr) {
-              payqr.innerHTML = `
-                <div class="payqr-title" style="color:red;">
-                  KHÔNG TẠO ĐƯỢC MÃ QR
-                </div>
-                <div style="color:red; font-size:13px;">
-                  Hóa đơn chưa có đầy đủ thông tin tài khoản nhận tiền.
-                </div>
-              `;
-            }
+          if (!taiKhoanRpcHopLe(taiKhoan)) {
+            const loai = qrFallbackSpecialMode ? "đặc biệt" : "thông thường";
+            thongBaoQR(
+              qrConfigLoading ? "Đang đọc cấu hình mới nhất..." :
+              qrConfigError || `Chưa có tài khoản chính ${loai} hợp lệ tại ${layCoSoHoaDon()?.toUpperCase() || "cơ sở hóa đơn"}. Kiểm tra cài đặt hoặc nhấn F2 để đổi loại.`,
+              !qrConfigLoading
+            );
             return;
           }
+
+          const bankBin = String(taiKhoan.bank_bin).trim();
+          const bankLabel = String(taiKhoan.bank_label).trim();
+          const accountNo = String(taiKhoan.so_tk).trim();
+          const accountName = String(taiKhoan.ten_tk).trim();
 
           const addInfo = "CK";
           let amount;
@@ -931,16 +931,25 @@
             addInfo
           });
 
-          new QRious({
-            element: canvas,
-            value: payload,
-            size: 320,
-            level: "M"
-          });
+          try {
+            new QRious({
+              element: canvas,
+              value: payload,
+              size: 320,
+              level: "M"
+            });
+            canvas.style.display = "";
+            document.getElementById("qr_config_info").style.display = "";
+            document.getElementById("qr_config_status").textContent = "";
+            document.getElementById("qr_config_retry").style.display = "none";
+          } catch (err) {
+            thongBaoQR("Không tạo được mã QR. Vui lòng thử lại.", true);
+          }
         }
 
-        // render lần đầu
-        renderVietQR();
+        // Chỉ truy vấn khi hóa đơn không có tài khoản hợp lệ từ RPC lưu.
+        document.getElementById("qr_config_retry").addEventListener("click", taiCauHinhTaiKhoanIn);
+        taiCauHinhTaiKhoanIn();
 
         // ✅ Khi xem (overlay hoặc mở xem in): tự cuộn xuống cuối để QR luôn hiện
         (function autoScrollToBottomForQR() {
