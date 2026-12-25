@@ -369,9 +369,6 @@ async function sendMetaReply(client,u,args){
  return {ok:true,request_id:requestId,message_id:String(payload.message_id)};
 }
 
-// CRM V1.5B: bat buoc phien Online V2, khong fallback cookie POS/CRM.
-HANH_DONG_ONLINE_V2.add('smart_crm_v15b');
-
 export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -383,6 +380,11 @@ export default async function handler(req, res) {
     const trace=audit?{add(name,ms){if(timings.length<40)timings.push(`${name}_${timings.length};dur=${Math.round(ms*10)/10}`);}}:null;
     if(trace){const json=res.json;res.json=function(body){if(!res.headersSent){res.setHeader('Server-Timing',[`total;dur=${Math.round((performance.now()-started)*10)/10}`,...(verifiedForTiming||res.statusCode===200?timings:[])].join(', '));}return json.call(this,body);};}
     try {
+        // KBM V1.9.1: module doc lap, tu xac thuc rieng; khong them Vercel Function.
+        if (action === 'kbm_kiem_ton_hang_loat_v19') {
+            const {default: xuLyKiemTonHangLoat} = await import('../../lib/kiem_ton_hang_loat_v19.js');
+            return await xuLyKiemTonHangLoat(req, res);
+        }
         if (action === 'logout') { res.setHeader('Set-Cookie', `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/online; Max-Age=0`); return res.status(200).json({ ok: true }) }
         const client = db(trace);
         if (action === "doc_tem_ke_v1") {
@@ -409,7 +411,6 @@ export default async function handler(req, res) {
         if(v2 && !HANH_DONG_ONLINE_V2.has(action) && action!=='online_v11_staff_choices') throw err('Thao tac khong thuoc Online V2',403);
         const authStart=performance.now(); const u = v2 ? await docPhienOnlineV2(req,client) : await identity(req, client); verifiedForTiming=true;if(trace)trace.add('authorize',performance.now()-authStart); let data; const actionStart=performance.now();
         switch (action) {
-            case 'smart_crm_v15b': {const {smartCRM}=await import('../../lib/online_crm_v15b.js');data=await smartCRM(client,u,req.body.args||{});break;}
             case 'ho_so_pos_v141b': {const {hoSoAdmin}=await import('../../lib/online_trung_tam_v141b.js');data=await hoSoAdmin(client,u,req.body.args||{});break;}
             case 'cau_hinh_tb_diem_v141b': {const {cauHinhAdmin}=await import('../../lib/online_trung_tam_v141b.js');data=await cauHinhAdmin(client,u,req.body.args||{});break;}
             case 'khong_gian_v14b': {const {moKhongGian}=await import('../../lib/online_khong_gian_v14b.js');data=await moKhongGian(client,u,req.body.args||{});break;}
