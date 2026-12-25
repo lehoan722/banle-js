@@ -10,7 +10,7 @@
 
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.0"></script>
-  <script type="module" src="./scripts/kiem_vitrikho.js?v=1.8.0"></script>
+  <script type="module" src="./scripts/kiem_vitrikho.js?v=1.8.1"></script>
 
   <style>
     :root {
@@ -98,6 +98,20 @@
 
     #current-location { font-weight: 700; border: 2px solid #7cb7e8; }
     #scan-masp { font-weight: 700; text-transform: uppercase; border: 2px solid #59a56a; }
+
+    /* Tìm trong phiên kiểm: không thay thế ô quét mã. */
+    #kvt-search-panel { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:7px; margin-top:7px; align-items:center; }
+    #kvt-search-panel[hidden] { display:none; }
+    #kvt-search-input { min-width:0; border:1px solid #9ebed6; text-transform:uppercase; }
+    #kvt-search-panel button { width:auto; white-space:nowrap; padding-inline:12px; }
+    #kvt-search-status { grid-column:1 / -1; color:#155e93; font-size:13px; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    #kvt-search-status[hidden] { display:none; }
+    #kvt-search-delete { color:var(--danger); min-height:34px; font-size:13px; border-color:#e5b7b7; }
+    @media (max-width:480px) {
+      #kvt-search-panel { gap:4px; }
+      #kvt-search-panel button { padding-inline:7px; font-size:13px; }
+      #kvt-search-input { font-size:14px; }
+    }
 
     #command-panel {
       display: none;
@@ -294,6 +308,16 @@
 
         <div class="grid-1 mt7">
           <button id="btn-toggle-commands" class="btn-soft" type="button">Chức năng ▼</button>
+        </div>
+
+        <div id="kvt-search-panel" role="search" aria-label="Tìm mã trong phiên kiểm">
+          <input id="kvt-search-input" type="search" placeholder="Tìm mã sản phẩm trong phiên kiểm" autocomplete="off" aria-label="Tìm mã sản phẩm trong phiên kiểm">
+          <button id="kvt-search-button" class="btn-soft" type="button">Tìm mã</button>
+          <button id="kvt-search-clear" type="button" disabled>Bỏ lọc</button>
+          <div id="kvt-search-status" hidden>
+            <span id="kvt-search-count" role="status" aria-live="polite"></span>
+            <button id="kvt-search-delete" type="button" disabled>Xóa dòng chọn</button>
+          </div>
         </div>
 
         <div id="command-panel">
