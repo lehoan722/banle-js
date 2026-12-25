@@ -1,0 +1,94 @@
+/* HOANTUYET 2004 - Smart CRM. Scoped to employee page only. */
+.ht15b-admin{background:#101d29;color:#e8eef3}
+.ht15b-admin>header{padding:16px clamp(12px,3vw,28px);border-bottom:1px solid #9d865e;background:linear-gradient(115deg,#101d29,#203b4e)}
+.ht15b-admin #online-account-bar{background:#172b3a;color:#e6edf3;justify-content:space-between;border-bottom:1px solid #405565}
+.ht15b-admin #online-account{color:#e6edf3;font-size:13px}
+.ht15b-admin #mobileAccountToggle{display:inline-block;flex:0 0 auto;background:#283f51;color:#f2ddaf;border:1px solid #617788}
+.ht15b-admin #onlineAccountTools{display:none;flex-basis:100%;padding:6px 0;gap:6px;justify-content:flex-start}
+.ht15b-admin #mobileAccountToggle[aria-expanded=true]+#onlineAccountTools{display:flex}
+.ht15b-admin #onlineAccountTools button{min-height:40px}
+.ht15b-admin #onlineAccountTools a{color:#f0d49f}
+.ht15b-admin #online-login-panel,.ht15b-admin #loading{color:#172535}
+.ht15b-admin #appFeedback{color:#d6e3eb;background:#243c4c}
+.ht15b-admin #appFeedback.bad{color:#ffd2cf;background:#512c30}
+.ht15b-admin #appFeedback:empty{display:none}
+.ht15b-admin #app[data-crm-mode=crm]>.appnav,.ht15b-admin #app[data-crm-mode=chat]>.appnav{display:none!important}
+.ht15b-admin #app[data-crm-mode=crm]>:is(#topCart,#cartSettingsPanel,#findProductsPanel,#productsPanel,#sharePanel,#historyPanel,#phongTuVanPanel),
+.ht15b-admin #app[data-crm-mode=chat]>:is(#topCart,#cartSettingsPanel,#findProductsPanel,#productsPanel,#sharePanel,#historyPanel){display:none!important}
+.ht15b-admin #app[data-crm-mode=chat] #crm15Root>.crm15-content,.ht15b-admin #app[data-crm-mode=chat] #crm15Root>.crm15-advanced{display:none}
+.ht15b-admin #app[data-crm-mode=legacy] .panel,.ht15b-admin #phongTuVanPanel{color:#172535}
+.ht15b-admin #crm15Return{display:flex;align-items:center;gap:12px;margin:8px 0 12px;flex-wrap:wrap}
+.ht15b-admin #crm15Return button{background:#d9bd84;color:#142331;font-weight:700}
+.ht15b-admin #crm15Return span{color:#bacad5;font-size:13px}
+.ht15b-admin #app[data-crm-space="1"]>:is(#topCart,#cartSettingsPanel,#findProductsPanel,#productsPanel,#historyPanel,#phongTuVanPanel){display:none!important}
+.ht15b-admin #app[data-crm-space="1"] #sharePanel{display:block!important}
+.ht15b-admin #app[data-crm-space="1"] #sharePanel>:is(.online-share-title,.online-share-note,.line){display:none!important}
+.ht15b-admin #app[data-crm-space="1"] #customerHistory,.ht15b-admin #app[data-crm-space="1"] #customerUnlink{display:none!important}
+.ht15b-admin #app[data-crm-space="1"] #sharePanel h3{font-size:20px}
+.ht15b-admin #app[data-crm-space="1"] #customerPanel{padding:14px}
+.ht15b-admin #app[data-crm-space="1"] .khbar{display:flex;flex-wrap:wrap;gap:8px}
+.ht15b-admin #app[data-crm-space="1"] .khlookup{flex:1 1 220px}
+.ht15b-admin #app[data-crm-space="1"] #smartSpace14b{min-height:48px;font-weight:700}
+.crm15-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:5px;background:#182d3e;border:1px solid #354e61;border-radius:12px;margin-bottom:15px}
+.crm15-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:transparent!important;color:#dce6ed!important;border:1px solid transparent!important;font-size:13px;font-weight:600;min-height:56px;padding:6px!important;text-align:center}
+.crm15-tab[aria-current=page]{background:#d9bd84!important;color:#162737!important;border-color:#ead8ad!important}
+.crm15-icon{font-size:24px;line-height:1;display:block;color:inherit}
+.crm15-content{display:grid;gap:13px;min-width:0}
+.crm15-title h2{font-size:clamp(21px,3vw,29px);line-height:1.2;margin:0 0 7px;color:#f0d7a1}
+.crm15-title p{color:#bfced9;margin:0;font-size:14px;line-height:1.5}
+.crm15-welcome,.crm15-card{border:1px solid #385365;background:#1a2e3e;border-radius:15px;padding:16px;min-width:0}
+.crm15-welcome{background:linear-gradient(120deg,#1d3548,#192c3b);display:grid;gap:13px}
+.crm15-card h3{color:#f2dfb6;font-size:18px;margin:0 0 12px}
+.crm15-search{display:flex;gap:7px;align-items:stretch;min-width:0}
+.crm15-search input{flex:1 1 0;min-width:0}
+.crm15-content input,.crm15-content select,.crm15-content textarea{font:inherit;font-size:16px;background:#f7fafc;color:#142331;border:1px solid #8fa5b5;border-radius:9px;padding:11px;box-sizing:border-box;min-height:44px;max-width:100%}
+.crm15-content textarea{width:100%}
+.crm15-btn,#crm15Root .crm15-advanced button{padding:10px 13px;min-height:42px;border-radius:9px;color:#edf4f8;background:#315368;border:1px solid #567485;font-size:14px;font-weight:600;cursor:pointer;white-space:normal}
+.crm15-btn.secondary{color:#daebf5;background:#243f51;border-color:#536e80}
+.crm15-btn.gold{color:#152534;background:#dec38b;border-color:#eed6a3}
+.crm15-btn:disabled{opacity:.45;cursor:default}
+.crm15-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0}
+.crm15-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.crm15-metric{min-width:0;background:#233c4e;border:1px solid #466177;color:#f2d397;border-radius:13px;display:flex;text-align:left;flex-direction:column;gap:8px;min-height:89px;padding:13px}
+.crm15-metric small,.crm15-stat small{color:#c7d5df;font-size:13px;line-height:1.35}
+.crm15-metric strong{font-size:clamp(20px,4vw,27px);line-height:1.2;overflow-wrap:anywhere}
+.crm15-person,.crm15-order,.crm15-space{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #405869;min-width:0;overflow-wrap:anywhere}
+.crm15-person:last-child,.crm15-order:last-child,.crm15-space:last-child{border-bottom:0}
+.crm15-avatar{flex:0 0 41px;height:41px;background:#34546a;color:#efdaa9;border-radius:50%;display:grid;place-items:center;font-size:15px;font-weight:700}
+.crm15-person-data{flex:1;min-width:0;display:grid;gap:4px}
+.crm15-person-data strong,.crm15-order strong{font-size:16px;color:#f4f7fa}
+.crm15-person-data small,.crm15-order small,.crm15-space small{font-size:13px;color:#bbcbd6;line-height:1.4}
+.crm15-state{font-size:13px!important;color:#a5e7bd!important;font-weight:600}
+.crm15-person>.crm15-actions{margin:0;flex:0 1 auto}
+.crm15-muted{font-size:13px;line-height:1.5;color:#c0cfd9}
+.crm15-status{margin:0;color:#e6d6ad;font-size:14px}
+.crm15-status:empty{display:none}
+.crm15-error{padding:9px;color:#ffd3cc}
+.crm15-kv{display:flex;justify-content:space-between;gap:15px;padding:10px 0;border-bottom:1px solid #40586a;font-size:15px;overflow-wrap:anywhere}
+.crm15-kv span{color:#c2d1dc}.crm15-kv strong{text-align:right;max-width:65%;color:#f2f5f7}
+.crm15-profile-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:12px 0}
+.crm15-stat{display:grid;gap:5px;background:#254154;border-radius:9px;padding:10px;min-width:0}
+.crm15-stat strong{color:#f0d7a0;font-size:clamp(15px,3vw,22px);overflow-wrap:anywhere}
+.crm15-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.crm15-tags span{background:#28495d;border:1px solid #45697d;padding:7px 9px;border-radius:8px;font-size:13px;overflow-wrap:anywhere;max-width:100%}
+.crm15-order{display:grid;gap:7px}
+.crm15-order details{background:#243e50;border-radius:9px;padding:10px}
+.crm15-order summary,.crm15-advanced summary{cursor:pointer;font-size:15px;color:#e9d5a9;font-weight:600}
+.crm15-space{flex-wrap:wrap}.crm15-space>strong,.crm15-space>span{flex:1;min-width:100px}
+.crm15-advanced{padding:14px;margin-top:14px;border:1px solid #385365;border-radius:11px;background:#182a38}
+.ht15b-admin #phongTuVanPanel .ht313-staff-head,.ht15b-admin #phongTuVanPanel .ht313-room-head{background:#20394c;color:#f4e1b6}
+.ht15b-admin #phongTuVanPanel .ht313-staff-head h3,.ht15b-admin #phongTuVanPanel .ht313-room-head h4{color:#f4e1b6}
+.ht15b-admin #phongTuVanPanel .ht-ss-staff-tools{gap:5px}
+.ht15b-admin #phongTuVanPanel .ht-ss-staff-tools summary{font-size:13px;padding:7px}
+@media(max-width:760px){
+ .ht15b-admin main{padding:8px 10px calc(76px + env(safe-area-inset-bottom))}
+ .crm15-nav{position:fixed;bottom:0;left:0;right:0;z-index:95001;margin:0;border-radius:0;padding:5px 4px calc(4px + env(safe-area-inset-bottom));gap:3px}
+ .crm15-tab{font-size:11px;min-height:54px;padding:3px!important}
+ .crm15-icon{font-size:22px}
+ .crm15-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .crm15-card,.crm15-welcome{padding:12px}
+ .crm15-person{flex-wrap:wrap;gap:8px}.crm15-person>.crm15-actions{flex:1 0 100%;padding-left:49px}.crm15-person>.crm15-actions button{flex:1}
+ .crm15-person-data{flex:1 1 calc(100% - 49px)}
+ .crm15-profile-metrics{gap:4px}.crm15-stat{padding:8px 6px}
+ .ht15b-admin.ht313-nhan-vien-mo-chat:has(#phongTuVanPanel.ht313-da-chon) .crm15-nav,.ht15b-admin.online-modal-open .crm15-nav,.ht15b-admin.ht313a-modal-open .crm15-nav{visibility:hidden}
+}
