@@ -1,3 +1,4 @@
+// Kiểm vị trí kho V1.8.1 – tìm mã trong bảng quét, giữ toàn bộ dữ liệu nguồn.
 // Kiểm vị trí kho V1.7 - bản đầy đủ 30/10/2026
 // - Sửa lưu vị trí kho cho cả phiên thường và phiên ghép (phối hợp SQL V1.7)
 // - Thêm hướng dẫn sử dụng dạng tooltip cho toàn bộ nút chức năng
@@ -26,6 +27,10 @@ let isAdmin = false;
 let isDirty = true;
 let tableMode = 'scan';
 let selectedRows = new Set();
+let scanSearchQuery = '';
+let scanSearchTimer = null;
+let loadingSession = false;
+let currentSessionIsMerged = false;
 let lastSavedRowsJson = '[]';
 let modalMode = 'load';
 let currentAreaName = '';
@@ -200,6 +205,7 @@ function setDirty(value) {
     state.className = 'saved';
   }
   updateActionAvailability();
+  if (hot) updateScanSearchStatus();
 }
 
 function setSavingState() {
@@ -229,11 +235,13 @@ async function autoSaveSession() {
   }
 
   autoSaveInFlight = true;
+  updateScanSearchStatus();
   let ok = false;
   try {
     ok = await saveSession({ automatic: true, focusAfter: false });
   } finally {
     autoSaveInFlight = false;
+    updateScanSearchStatus();
     if (autoSavePending) {
       autoSavePending = false;
       scheduleAutoSave(0);
@@ -284,6 +292,83 @@ function scanRowsForSave() {
   return currentRows()
     .filter((r) => r.masp && r.vitri_kho_kiem)
     .map((r) => ({ masp: r.masp, vitri_kho_kiem: r.vitri_kho_kiem }));
+}
+
+// Bộ lọc Handsontable chỉ thay đổi cách hiển thị. getSourceData() vẫn gồm
+// toàn bộ phiên để luồng lưu/kiểm tồn cũ không bị mất các dòng bị lọc.
+function scanSearchMatches(row, query = scanSearchQuery) {
+  const code = normalizeMasp(row?.masp);
+  return !!code && (!query || code.includes(query));
+}
+
+function scanSearchWriteBusy() {
+  return autoSaveInFlight || loadingSession || $('scan-masp').disabled || $('btn-save').disabled;
+}
+
+function updateScanSearchStatus() {
+  const active = tableMode === 'scan' && !!scanSearchQuery;
+  $('kvt-search-status').hidden = !active;
+  $('kvt-search-clear').disabled = !$('kvt-search-input').value && !active;
+  $('kvt-search-delete').disabled = !active || currentSessionIsMerged || !selectedRows.size ||
+    scanSearchWriteBusy();
+  if (!active || !hot) return;
+  const all = hot.getSourceData().filter(r => normalizeMasp(r?.masp));
+  const found = all.filter(r => scanSearchMatches(r));
+  const unique = new Set(found.map(r => normalizeMasp(r.masp)));
+  $('kvt-search-count').textContent = `${found.length}/${all.length} dòng · ${unique.size} mã · ${currentSessionIsMerged ? "Phiên ghép: không xóa tại đây" : "Nhấp đúp ô để sửa; chọn dòng để xóa"}`;
+}
+
+function clearScanSearch(hide = false) {
+  if (scanSearchTimer) { clearTimeout(scanSearchTimer); scanSearchTimer = null; }
+  const wasActive = !!scanSearchQuery;
+  scanSearchQuery = '';
+  $('kvt-search-input').value = '';
+  $('kvt-search-panel').hidden = hide;
+  if (hot && wasActive) {
+    const filters = hot.getPlugin('filters');
+    if (filters?.isEnabled()) { filters.clearConditions(); filters.filter(); }
+    const sorting = hot.getPlugin('columnSorting');
+    if (sorting?.isEnabled()) sorting.clearSort();
+    hot.deselectCell();
+    selectedRows.clear();
+    hot.render();
+  }
+  selectedRows.clear();
+  updateScanSearchStatus();
+}
+
+function applyScanSearch() {
+  if (scanSearchTimer) { clearTimeout(scanSearchTimer); scanSearchTimer = null; }
+  if (!hot || tableMode !== 'scan') return;
+  const input = $('kvt-search-input');
+  const q = normalizeMasp(input.value);
+  const keepFocus = document.activeElement === input;
+  if (!q) { clearScanSearch(); return; }
+  const filters = hot.getPlugin('filters');
+  const sorting = hot.getPlugin('columnSorting');
+  if (!filters?.isEnabled() || !sorting?.isEnabled()) {
+    setMessage('Bộ lọc bảng chưa sẵn sàng. Hãy tải lại trang.', 'warn');
+    return;
+  }
+  scanSearchQuery = q;
+  hot.deselectCell();
+  selectedRows.clear();
+  filters.clearConditions();
+  filters.addCondition(0, 'contains', [q]);
+  filters.filter();
+  // Sắp xếp hiển thị theo mã, không thay đổi thứ tự vật lý của dữ liệu quét.
+  sorting.sort({ column: 0, sortOrder: 'asc' });
+  hot.deselectCell();
+  selectedRows.clear();
+  hot.render();
+  if (hot.countRows() > 0) hot.scrollViewportTo(0, 0);
+  if (keepFocus && document.activeElement !== input) input.focus({ preventScroll: true });
+  updateScanSearchStatus();
+}
+
+function queueScanSearch() {
+  if (scanSearchTimer) clearTimeout(scanSearchTimer);
+  scanSearchTimer = setTimeout(() => { scanSearchTimer = null; applyScanSearch(); }, 120);
 }
 
 function buildCellsRenderer(row, col) {
@@ -367,6 +452,8 @@ function initTable() {
       if (tableMode === 'scan') {
         setDirty(true);
         scheduleAutoSave();
+        if (scanSearchQuery && changes.some(([, prop]) => prop === 'masp')) queueScanSearch();
+        else updateScanSearchStatus();
         return;
       }
       if (tableMode === 'task' && !suppressTaskChange && source !== 'realtime' && source !== 'rpc' && source !== 'ui-checkbox') {
@@ -376,11 +463,18 @@ function initTable() {
         }
       }
     },
+    afterColumnSort() {
+      if (tableMode === 'scan') { selectedRows.clear(); updateScanSearchStatus(); }
+    },
+    afterFilter() {
+      if (tableMode === 'scan') { selectedRows.clear(); updateScanSearchStatus(); }
+    },
     afterSelectionEnd(row, col, row2) {
       selectedRows = new Set();
       const a = Math.min(row, row2);
       const b = Math.max(row, row2);
       for (let i = a; i <= b; i++) if (i >= 0) selectedRows.add(i);
+      updateScanSearchStatus();
     },
     beforeCopy(data, coords) {
       // Khi bảng đối chiếu đang lọc bằng HiddenRows, Handsontable mặc định có thể
@@ -431,6 +525,8 @@ function initTable() {
         }
         return;
       }
+      // Khi tìm mã, cho phép nhấp đúp sửa mã thay vì bật popup tồn kho.
+      if (tableMode === 'scan' && scanSearchQuery) return;
       if (coords.col !== 0) return;
       const masp = normalizeMasp(this.getDataAtCell(coords.row, 0));
       if (masp && typeof window.stockQuickPopup === 'function') window.stockQuickPopup(masp);
@@ -439,6 +535,7 @@ function initTable() {
 }
 
 function showScanTable(rows = []) {
+  clearScanSearch(false);
   resetLocationCompareView();
   tableMode = 'scan';
   const data = rows.length ? rows : [{ id: null, masp: '', vitri_kho_kiem: '' }];
@@ -450,13 +547,19 @@ function showScanTable(rows = []) {
     colHeaders: ['Mã sản phẩm', 'Vị trí vị trí kho'],
     minSpareRows: 1,
     cells: buildCellsRenderer,
+    columnSorting: true,
+    filters: true,
+    dropdownMenu: true,
     readOnly: false
   });
   hot.loadData(data);
+  selectedRows.clear();
   hot.render();
+  updateScanSearchStatus();
 }
 
 function showStockLocationTable(rows) {
+  clearScanSearch(true);
   resetLocationCompareView();
   tableMode = 'stock-location';
   hot.updateSettings({
@@ -652,6 +755,7 @@ function replaceCopyDataWithVisibleRows(data, coords) {
 }
 
 function showDisplayLocationTable(rows) {
+  clearScanSearch(true);
   tableMode = 'display-location';
   currentDisplayLocationRows = Array.isArray(rows) ? rows : [];
   currentDisplayLocationFilter = 'all';
@@ -675,6 +779,7 @@ function showDisplayLocationTable(rows) {
 }
 
 function showMultiLocationTable(rows, context = null) {
+  clearScanSearch(true);
   resetLocationCompareView();
   tableMode = 'multi';
   currentMultiResultRows = Array.isArray(rows)
@@ -699,6 +804,7 @@ function showMultiLocationTable(rows, context = null) {
 }
 
 function showUnshownTable(rows, context = null) {
+  clearScanSearch(true);
   resetLocationCompareView();
   tableMode = 'unshown';
   currentResultRows = Array.isArray(rows) ? rows.filter(x => x && x.masp && x.masp !== 'Không có kết quả') : [];
@@ -826,6 +932,7 @@ async function handleScan() {
     return;
   }
   if (tableMode !== 'scan') showScanTable(scanRowsForSave());
+  if (scanSearchQuery || $('kvt-search-input').value) clearScanSearch();
 
   const vitri = normalizeText($('current-location').value);
   const scannedMasp = normalizeMasp($('scan-masp').value);
@@ -837,6 +944,7 @@ async function handleScan() {
   if (!scannedMasp) return;
 
   $('scan-masp').disabled = true;
+  updateScanSearchStatus();
   try {
     const resolved = await resolveScannedMasp(scannedMasp);
     if (!resolved.ok) {
@@ -872,6 +980,7 @@ async function handleScan() {
     void playTripleAlertBeep();
   } finally {
     $('scan-masp').disabled = false;
+    updateScanSearchStatus();
     setTimeout(() => focusScan(), 0);
   }
 }
@@ -886,6 +995,7 @@ async function saveSession(options = {}) {
   }
 
   if (!automatic) $('btn-save').disabled = true;
+  updateScanSearchStatus();
   setSavingState();
   if (!automatic) setMessage(`Đang lưu ${rows.length} dòng dữ liệu...`);
   try {
@@ -915,6 +1025,7 @@ async function saveSession(options = {}) {
     return false;
   } finally {
     if (!automatic) $('btn-save').disabled = false;
+    updateScanSearchStatus();
     if (focusAfter) focusScan();
   }
 }
@@ -972,6 +1083,9 @@ async function showLoadSessions() {
 }
 
 async function loadSession(id) {
+  if (loadingSession) return;
+  loadingSession = true;
+  updateScanSearchStatus();
   try {
     const { data, error } = await supabase.rpc('kvt_load_session', { p_phien_id: id });
     if (error) throw error;
@@ -983,6 +1097,7 @@ async function loadSession(id) {
     currentSessionCode = payload.maphien;
     currentAreaName = normalizeText(payload.khu_vuc);
     currentIsStandard = !!payload.is_standard;
+    currentSessionIsMerged = payload.is_phien_ghep === true;
     $('area-name').value = currentAreaName;
     const rows = (payload.rows || []).map((r) => ({
       id: r.id || null,
@@ -998,6 +1113,9 @@ async function loadSession(id) {
     focusScan();
   } catch (err) {
     setMessage(`Không tải được phiên: ${err.message || err}`, 'err');
+  } finally {
+    loadingSession = false;
+    updateScanSearchStatus();
   }
 }
 
@@ -1264,27 +1382,52 @@ async function runUnshown() {
 }
 
 async function deleteSelectedRows() {
-  if (tableMode !== 'scan') {
-    setMessage('Hãy trở lại bảng quét trước khi xóa dòng.', 'warn');
+  if (scanSearchWriteBusy() || currentSessionIsMerged || tableMode !== 'scan') {
+    setMessage('Hãy trở lại bảng quét phiên nguồn và chờ lưu xong trước khi xóa dòng.', 'warn');
+    return;
+  }
+  if (scanSearchTimer || normalizeMasp($('kvt-search-input').value) !== scanSearchQuery) {
+    applyScanSearch();
+    setMessage('Từ khóa vừa thay đổi. Hãy chọn lại dòng cần xóa.', 'warn');
     return;
   }
   if (!selectedRows.size) {
     setMessage('Bạn chưa chọn dòng cần xóa.', 'warn');
     return;
   }
-  const rows = scanRowsForSave().filter((_, idx) => !selectedRows.has(idx));
-  showScanTable(rows);
-  selectedRows = new Set();
-  setDirty(true);
-
-  if (rows.length) {
-    const saved = await autoSaveSession();
-    if (saved) setMessage('Đã xóa các dòng được chọn và tự động lưu.', 'ok');
-  } else {
-    // Không gọi RPC với mảng rỗng vì RPC hiện tại yêu cầu có dữ liệu.
-    // Giữ trạng thái dirty để người dùng thấy phiên cần xử lý bằng nút Lưu/xóa phiên.
-    setMessage('Đã xóa hết dòng trên màn hình. Phiên cũ trên server chưa bị xóa; hãy xóa phiên nếu không còn dùng.', 'warn');
+  const query = scanSearchQuery;
+  const source = hot.getSourceData();
+  const physical = new Set();
+  for (const visual of selectedRows) {
+    const idx = hot.toPhysicalRow(visual);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= source.length) continue;
+    const r = source[idx];
+    if (!r || !(normalizeMasp(r.masp) || normalizeText(r.vitri_kho_kiem))) continue;
+    if (query && !scanSearchMatches(r, query)) continue;
+    physical.add(idx);
   }
+  if (!physical.size) {
+    setMessage('Không có dòng dữ liệu phù hợp được chọn.', 'warn');
+    return;
+  }
+  const rows = source.filter((r, idx) => r && !physical.has(idx) &&
+    (normalizeMasp(r.masp) || normalizeText(r.vitri_kho_kiem)))
+    .map(r => ({ id: r.id || null, masp: normalizeMasp(r.masp), vitri_kho_kiem: normalizeText(r.vitri_kho_kiem) }));
+  // RPC kvt_save_session không nhận mảng rỗng. Không báo xóa thành công khi server chưa xóa.
+  if (!rows.some(r => r.masp && r.vitri_kho_kiem)) {
+    setMessage('Không thể xóa hết dữ liệu hợp lệ của phiên tại đây. Quản lý có thể dùng chức năng Xóa phiên.', 'warn');
+    return;
+  }
+  if (!confirm(`Xóa ${physical.size} dòng được chọn${query ? ' trong kết quả tìm mã "' + query + '"' : ''}? Các dòng khác được giữ nguyên.`)) return;
+  if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+  showScanTable(rows);
+  if (query) {
+    $('kvt-search-input').value = query;
+    applyScanSearch();
+  }
+  setDirty(true);
+  const saved = await autoSaveSession();
+  if (saved) setMessage('Đã xóa các dòng được chọn và tự động lưu.', 'ok');
 }
 
 function newSession() {
@@ -1295,6 +1438,7 @@ function newSession() {
   currentSessionCode = '';
   currentAreaName = '';
   currentIsStandard = false;
+  currentSessionIsMerged = false;
   $('area-name').value = '';
   lastSavedRowsJson = '[]';
   showScanTable([]);
@@ -1484,6 +1628,7 @@ function taskPositionOptions(rowData) {
 }
 
 function showTaskTable(task, rows) {
+  clearScanSearch(true);
   resetLocationCompareView();
   tableMode = 'task';
   currentTaskId = task.id;
@@ -1885,6 +2030,23 @@ async function saveKhoToCatalog() {
 }
 
 function attachEvents() {
+  $('kvt-search-input').addEventListener('input', () => {
+    updateScanSearchStatus();
+    if (!normalizeMasp($('kvt-search-input').value)) clearScanSearch();
+    else queueScanSearch();
+  });
+  $('kvt-search-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); applyScanSearch(); }
+    if (e.key === 'Escape') { e.preventDefault(); clearScanSearch(); }
+  });
+  $('kvt-search-button').addEventListener('click', () => {
+    if (normalizeMasp($('kvt-search-input').value)) applyScanSearch();
+    else $('kvt-search-input').focus();
+  });
+  $('kvt-search-clear').addEventListener('click', () => clearScanSearch());
+  $('kvt-search-delete').addEventListener('click', deleteSelectedRows);
+
+
   $('scan-masp').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
   $('scan-masp').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); handleScan(); }
