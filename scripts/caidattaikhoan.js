@@ -747,7 +747,7 @@ async function findExactAccount(
   }
 }
 
-// V1.0: Hoán đổi vai trò trong một RPC, chỉ với nhóm phụ đã tải.
+// V1.1: Hoán đổi vai trò trong một RPC, chỉ với nhóm phụ đã tải.
 const swapFields = ["so_tk", "dia_diem", "loai_hoa_don", "ten_hien_thi",
   "ten_tk", "bank_bin", "bank_label", "ghi_chu"];
 
@@ -800,6 +800,23 @@ async function trySwapMainAccount(form) {
     }
     const digits = preview.so_cuoi_hds.join(", ");
     const account = a => `${a.bank_label} — ${a.so_tk} — ${a.ten_tk}`;
+    // V1.1: Các dòng cùng số tài khoản/BIN có thể khác thông tin hiển thị.
+    // Cho admin xem và xác nhận giá trị của dòng đầu sẽ được giữ lại.
+    let metadataWarning = "";
+    if (preview.metadata_diff === true) {
+      const variants = preview.metadata_variants;
+      if (!Array.isArray(variants) || !variants.length) {
+        throw new Error("Chưa tải được thông tin khác biệt. Hãy tải lại.");
+      }
+      const field = v => String(v ?? "").trim() || "(trống)";
+      metadataWarning =
+        "\nLƯU Ý: Nhóm phụ cùng số tài khoản và Bank BIN nhưng có thông tin khác nhau:\n" +
+        variants.map(r =>
+          `Số cuối ${r.so_cuoi_hd}: ${field(r.ten_hien_thi)} | Chủ TK: ${field(r.ten_tk)} | NH: ${field(r.bank_label)} | Ghi chú: ${field(r.ghi_chu)}`
+        ).join("\n") +
+        `\n\nThông tin giữ lại cho tài khoản chính mới: ${field(sub.ten_hien_thi)} | Chủ TK: ${field(sub.ten_tk)} | NH: ${field(sub.bank_label)} | Ghi chú: ${field(sub.ghi_chu)}.\n` +
+        "Các giá trị cũ vẫn được lưu trong nhật ký. Chỉ xác nhận nếu thông tin giữ lại đúng.\n\n";
+    }
     const confirmed = window.confirm(
       `XÁC NHẬN HOÁN ĐỔI TÀI KHOẢN CHÍNH
 
@@ -815,7 +832,7 @@ ${account(sub)}
 ${account(main)}
 
 ` +
-      "Hai thay đổi được lưu đồng thời. Bạn có đồng ý?"
+      metadataWarning + "Hai thay đổi được lưu đồng thời. Bạn có đồng ý?"
     );
     if (!confirmed) {
       showMsg("Đã hủy hoán đổi. Chưa thay đổi dữ liệu.", "info");
@@ -823,7 +840,7 @@ ${account(main)}
     }
     showMsg("Đang hoán đổi tài khoản chính…", "info");
     const { data: result, error: swapError } = await supabase.rpc(
-      "admin_hoan_doi_tai_khoan_chinh", { p_ids: form.old_ids, p_xac_nhan: preview.snapshot }
+      "admin_hoan_doi_tai_khoan_chinh", { p_ids: form.old_ids, p_xac_nhan: preview.metadata_diff === true ? "V1.1:" + preview.snapshot : preview.snapshot }
     );
     if (swapError) throw swapError;
     if (result?.status !== "swapped" || !result.new_main) {
