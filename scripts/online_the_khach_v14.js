@@ -36,13 +36,24 @@ function fullQR(makh){
 function showCard(makh){
  const canvas=el('canvas'),wrap=el('div','','qr-wrap qr14');canvas.setAttribute('aria-label','Mã QR nhận diện '+makh);
  const card=surface(el('p','THẺ KHÁCH HÀNG THÂN THIẾT','eyebrow'),wrap,el('div',makh,'qr14-phone'),el('p','Đưa mã cho nhân viên quét hoặc đọc số điện thoại khi mua hàng.','muted'));card.classList.add('member','qrcard');
- const options=surface(btn('Mở thông tin khách hàng',()=>{location.href=privateURL;},'primary'),el('p','Điểm và hóa đơn chỉ hiển thị sau khi xác thực chủ thẻ; mã QR này chỉ dùng nhận diện.','muted'),btn('Đổi số điện thoại trên thiết bị',()=>{if(confirm('Thay số điện thoại lưu trên thiết bị này?'))enrollment(makh);}));
+ const options=surface(btn('Mở thông tin khách hàng',()=>{location.href=privateURL;},'primary'),el('p','Điểm và hóa đơn chỉ hiển thị sau khi xác thực chủ thẻ; mã QR này chỉ dùng nhận diện.','muted'));
  try{if(typeof window.QRious!=='function')throw Error();new window.QRious({element:canvas,value:makh,size:360,level:'M',padding:32,background:'white',foreground:'black'});wrap.append(canvas);canvas.onclick=()=>fullQR(makh);card.append(btn('Mở QR toàn màn hình',()=>fullQR(makh),'primary'));const a=el('a','Lưu ảnh QR về điện thoại','qr14-save');a.href=canvas.toDataURL('image/png');a.download='HOANTUYET_2004_THE_KHACH.png';card.append(a);}catch{wrap.append(el('p','Chưa mở được ảnh QR. Bạn có thể đọc số điện thoại cho nhân viên.','muted'));}
  show(card,options);window.dispatchEvent(new Event('ht:the-khach-ready'));active=true;void keepAwake();
 }
-if(params.get('thongtin')==='1'){
- const a=el('a','‹ Về mã QR');a.href=cardURL;document.querySelector('header').append(a);import('./online_the_khach_v13.js?v=142b').catch(()=>show(surface(el('p','Chưa mở được thông tin. Vui lòng kết nối mạng.'),btn('Về mã QR',()=>location.href=cardURL))));
-}else{const stored=read();if(stored)showCard(stored);else enrollment();}
+let allowPrivate=true,allowCard=true,canonical=false;
+if(gio&&navigator.onLine){
+ try{
+  const m=await import('./online_khong_gian_khach_v15c.js?v=15c'),d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});
+  if(d.status==='ok'){canonical=true;document.body.dataset.ht15c='1';try{localStorage.setItem(key,d.makh);localStorage.setItem('ht_v14b_gio',JSON.stringify({makh:d.makh,gio,cs:d.cs||''}));savedGio=gio;}catch{}}
+  else if(d.status!=='legacy'){m.clearSpace15c(gio);allowCard=false;allowPrivate=false;}
+ }catch{allowPrivate=false;allowCard=savedGio===gio&&!!read();}
+}else if(gio){allowPrivate=false;}
+if(gio)window.addEventListener('storage',e=>{if(e.key==='ht_v14b_gio'&&e.newValue!==e.oldValue)location.reload();});
+if(params.get('thongtin')==='1'&&allowPrivate){
+ const a=el('a','‹ Về mã QR');a.href=cardURL;document.querySelector('header').append(a);import('./online_the_khach_v13.js?v=15c').catch(()=>show(surface(el('p','Chưa mở được thông tin. Vui lòng kết nối mạng.'),btn('Về mã QR',()=>location.href=cardURL))));
+}else if(params.get('thongtin')==='1'){show(surface(el('p','Kết nối mạng và mở lại không gian để xem thông tin.'),btn('Về mã QR',()=>location.href=cardURL,'primary')));}
+else{const stored=read();if(allowCard&&stored&&(!gio||savedGio===gio))showCard(stored);else if(gio)show(surface(el('p','Mở lại không gian mua sắm để nhận thẻ. Nhờ shop gửi lời mời nếu cần.','muted'),btn('Về không gian',()=>location.href=back.href,'primary')));else enrollment();}
+if(gio&&canonical)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)import('./online_khong_gian_khach_v15c.js?v=15c').then(async m=>{const d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});if(d.status!=='ok'&&d.status!=='legacy'){m.clearSpace15c(gio);location.reload();}}).catch(()=>{});});
 if('serviceWorker' in navigator&&!params.has('thongtin'))navigator.serviceWorker.register('/the_khach_offline_sw_v14.js',{scope:base}).catch(()=>{});
 
-import('./online_tb_khach_v141b.js?v=142b').then(m=>m.khoiTaoThongBao(gio,{mode:params.get('thongtin')==='1'?'private':'qr'})).catch(()=>{});
+if(allowPrivate&&allowCard)import('./online_tb_khach_v141b.js?v=15c').then(m=>m.khoiTaoThongBao(gio,{mode:params.get('thongtin')==='1'?'private':'qr'})).catch(()=>{});

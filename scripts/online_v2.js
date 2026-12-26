@@ -1,5 +1,6 @@
+import {linkKhach15c,loiMoi15c,copy15c,zalo15c} from './online_loi_moi_v15c.js?v=15c';
 // HOANTUYET ONLINE V2 — SMART AUTH: doc lap phien ban hang/CRM.
-import {mountCRM} from './online_crm_v15b.js?v=15b';
+import {mountCRM} from './online_crm_v15b.js?v=15c';
 import {hubCRMChinhThuc} from './online_ai_search_hub_crm_v12.js?v=14';
 import {taoStockQuickOnline} from './stockQuickPopup_online.js?v=312';
 import {TRANSFER_KEY,DRAFT_KEY} from './gioHangBridge.js?v=3101';
@@ -181,7 +182,8 @@ function resetCart(clone=false){if(busy||!confirmLeave())return false; if(clone&
 $('clear').onclick=$('newCart').onclick=()=>resetCart();$('cloneCart').onclick=()=>resetCart(true);
 $('jumpHistory').onclick=()=>{void ensureHistory().catch(e=>say(e.message,true));if(mobileView.matches)showMobileView('history');else $('historyTitle').scrollIntoView({behavior:'smooth'});};
 $('searchAdvanced').onclick=()=>{if(busy||readOnly)return;if(pendingCodes.length){say('Hãy xử lý danh sách mã đang chờ trước khi tìm thêm.',true);return;}try{sessionStorage.setItem(DRAFT_KEY,JSON.stringify({owner:user.id,manv:user.manv,sessionCs:user.cs,at:Date.now(),cartId,items,title:$('title').value,channel:$('channel').value,branch:$('branch').value,token:shareToken,url:$('url').value,savedSignature,openedUpdatedAt,customerCode:linkedCustomerCode}));allowNavigation=true;location.assign('/timkiemnhanh_v2.html?mode=tuvan');}catch(e){say(e.message,true);}};
-$('previewCart').onclick=()=>{if(changed()){say('Lưu giỏ trước khi xem bản đã gửi.',true);return;}if($('url').value)window.open($('url').value+'&preview=1','_blank','noopener');else say('Chưa có link còn hạn.',true);};
+$('previewCart').onclick=async()=>{if(changed()){say('Lưu giỏ trước khi xem bản đã gửi.',true);return;}if(!$('url').value){say('Chưa có link còn hạn.',true);return;}try{const link=new URL($('url').value).searchParams.get('t'),d=await onlineAPI('khong_gian_preview_v15c',{link});const dialog=document.createElement('dialog');dialog.className='customer-dialog';const h=document.createElement('h2');h.textContent=d.tieu_de||'Không gian mua sắm';const close=document.createElement('button');close.type='button';close.textContent='Đóng';close.onclick=()=>dialog.close();dialog.append(h,close);for(const item of d.items||[]){const line=document.createElement('div'),img=document.createElement('img'),txt=document.createElement('p');img.loading='lazy';img.style.cssText='width:96px;height:auto;float:left;margin:4px 10px 4px 0';img.src='https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/'+encodeURIComponent(item.masp)+'.JPG';txt.textContent=[item.tensp||item.masp,item.size,Number(item.gia_sau_km??item.gia_bao).toLocaleString('vi-VN')+' đ'].filter(Boolean).join(' · ');line.style.cssText='display:flow-root;border-bottom:1px solid #ddd';line.append(img,txt);dialog.append(line);}document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();}catch(e){say(e.message,true);}};
+
 function applyLink(d){openedUpdatedAt=d.updated_at;shareToken=d.share_token;$('url').value=validUrl(d);$('linkInfo').textContent=d.trang_thai==='thu_hoi'?'Đã thu hồi':d.share_token?(d.share_expires_at==='infinity'?'Link không thời hạn':('Hạn link cũ '+new Date(d.share_expires_at).toLocaleString('vi-VN'))):'Chưa có link';}
 async function save({refresh=true,force=false}={}){
  if(readOnly)throw new Error('Giỏ chỉ xem.');if($('customerCode').value!==(linkedCustomerCode||''))throw new Error('Mã KH đang nhập chưa được xác nhận. Bấm Tìm KH hoặc xóa mã đang nhập.');if(!items.length)throw new Error('Giỏ chưa có sản phẩm.');
@@ -426,7 +428,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('.khlookup')&&!
 $('customerFind').onclick=()=>{hideCustomerSuggestions();const k=$('customerCode').value.trim();if(!k)return;if(k.length<10){openCustomerDialog(k);return;}run(async()=>{const c=await onlineAPI('customer_lookup_v2',{makh:k});if(c){setLinkedCustomer(k,c);$('customerCode').blur();}else openCustomerDialog(k);});};
 $('smartInviteClose14b').onclick=()=>{$('smartInvite14b').close();$('smartInviteUrl14b').value='';};
 $('smartInvite14b').addEventListener('close',()=>{$('smartInviteUrl14b').value='';const c=$('smartInviteQR141b');c.getContext('2d')?.clearRect(0,0,c.width,c.height);});
-$('smartInviteCopy14b').onclick=async()=>{try{await navigator.clipboard.writeText($('smartInviteUrl14b').value);$('smartInviteNote14b').textContent='Đã sao chép link.';}catch{$('smartInviteUrl14b').select();$('smartInviteNote14b').textContent='Hãy sao chép link đã chọn.';}};
+$('smartInviteCopy14b').onclick=async()=>{$('smartInviteNote14b').textContent=await copy15c(loiMoi15c($('smartInviteUrl14b').value),$('smartInviteText15c'))?'Đã sao chép lời mời.':'Hãy sao chép lời mời đã chọn.';};
 let smartNew14b=false;
 $('smartSpace14b').onclick=()=>run(async()=>{
  const k=$('customerCode').value.trim();
@@ -439,9 +441,14 @@ $('smartSpace14b').onclick=()=>run(async()=>{
  if(d.status==='revoked'){if(!confirm('Link đã thu hồi hoặc hết hạn. Mở lại không gian với link mới?'))return;d=await onlineAPI('khong_gian_v14b',{...args,mo_lai:true});}
  if(d.status!=='ok')throw Error('Chưa tạo được không gian.');
  if(d.owned!==false||user.admin)await openCart({id:d.id});
- const url=new URL('/hoantuyet_gio_tuvan.html?t='+encodeURIComponent(d.token),location.origin);url.hash='the='+d.moi;
- $('smartInviteUrl14b').value=url.href;$('smartMainUrl142b').value=url.origin+url.pathname+url.search;try{new window.QRious({element:$('smartInviteQR141b'),value:url.href,size:360,level:'M',padding:30});}catch{};$('smartInviteNote14b').textContent='';$('smartInvite14b').showModal();
- try{await navigator.clipboard.writeText(url.href);$('smartInviteNote14b').textContent='Đã sao chép link; gửi riêng cho khách.';}catch{$('smartInviteUrl14b').select();}
+ const url=new URL(linkKhach15c(d));
+ $('smartInviteUrl14b').value=url.href;
+ $('smartInviteZalo15c').onclick=()=>zalo15c(k,url.href,$('smartInviteText15c'),$('smartInviteNote14b'));
+ $('smartInviteText15c').value=loiMoi15c(url.href);
+ $('smartInviteTransfer15c').hidden=!(user.admin&&d.bound);
+ $('smartInviteTransfer15c').onclick=async()=>{if(!confirm('Đã kiểm tra đúng khách? Quyền trên máy cũ sẽ bị thu hồi khi khách nhận lời mời mới.'))return;try{const z=await onlineAPI('khong_gian_v14b',{...args,chuyen_thiet_bi:true});if(z.status!=='ok')throw Error('Chưa cấp được lời mời.');const l=linkKhach15c(z);$('smartInviteUrl14b').value=l;$('smartInviteText15c').value=loiMoi15c(l);$('smartInviteZalo15c').onclick=()=>zalo15c(k,l,$('smartInviteText15c'),$('smartInviteNote14b'));new window.QRious({element:$('smartInviteQR141b'),value:l,size:360,level:'M',padding:30});$('smartInviteTransfer15c').hidden=true;$('smartInviteNote14b').textContent='Đã cấp lời mời chuyển máy, gửi đúng khách.';}catch(e){$('smartInviteNote14b').textContent=e.message;}};
+$('smartMainUrl142b').value=url.origin+url.pathname+url.search;try{new window.QRious({element:$('smartInviteQR141b'),value:url.href,size:360,level:'M',padding:30});}catch{};$('smartInviteNote14b').textContent='';$('smartInvite14b').showModal();
+ $('smartInviteNote14b').textContent=d.moi?'Gửi lời mời riêng cho đúng khách.':'Khách đã có thiết bị; gửi lại link chính.';
 });
 $('customerNew').onclick=()=>{if(!busy)openCustomerDialog($('customerCode').value);};
 $('customerCancel').onclick=()=>{$('customerDialog').close();$('customerCode').value=linkedCustomerCode||'';$('customerNote').textContent='';drawCustomer();};

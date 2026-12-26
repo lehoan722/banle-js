@@ -101,6 +101,7 @@ export function mountCRM({api,user,openLegacy,openSpace,openRoom,openMessages,op
    const metrics=el('div',null,'crm15-profile-metrics');metrics.append(mini('Doanh số',cash(k.tong_chi_tieu)),mini('Điểm thưởng',num(k.diem_hientai)),mini('Lần mua',num(k.so_lan_mua)));head.append(metrics);
    const act=buttons(btn('Mở / gửi link không gian',()=>openSpace(k.makh),'crm15-btn gold'),btn('Đơn online',()=>{orderCustomer=k.makh;orderPage=0;orderMode='sent';show('orders');}));
    if(user.admin)act.append(btn('Hóa đơn POS',()=>openPOS(k.makh),'crm15-btn secondary'));
+   if(d.device_status)head.append(row('Thiết bị',d.device_status));if(d.community_joined!==null&&d.community_joined!==undefined)head.append(row('Cộng đồng Zalo',d.community_joined?'Đã tham gia':'Chưa tham gia'));
    head.append(act);
    const p=section('Hồ sơ mua sắm');const fields=[['chieu_cao','Chiều cao'],['can_nang','Cân nặng'],['size_ao','Size áo'],['size_quan','Size quần'],['size_giay','Size giày'],['form_mac','Kiểu dáng'],['doi_tuong','Mua cho'],['tuoi','Tuổi'],['nhu_cau','Nhu cầu / khoảng giá']];
    for(const [key,label] of fields){let v=d.profile?.[key];if(v!=null&&typeof v==='object')v='—';p.append(row(label,v||'Chưa khai báo'));}

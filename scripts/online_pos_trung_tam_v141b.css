@@ -22,3 +22,6 @@
 .ht-pos141b-note{position:fixed!important;z-index:99998;bottom:68px;right:12px;max-width:min(380px,calc(100vw - 24px));padding:9px 12px;border-radius:8px;color:white;background:#16374c;border:1px solid #bc9d66;box-shadow:0 4px 16px #0004;pointer-events:none;overflow-wrap:anywhere;font-size:14px}
 .ht-pos141b-note[hidden]{display:none!important}
 @media(max-width:600px){.khach-footer-info #khBox{width:132px!important;flex-basis:132px!important}.khach-footer-info #khachhang{width:120px!important}.khach-footer-info .ht-pos141b{height:32px}}
+.ht-pos141b-dialog canvas[hidden]{display:none}
+.ht-pos141b-dialog textarea{color:#192b36;background:#f4f6f8;border:1px solid #bfa36a;border-radius:8px;padding:8px}
+.khach-footer-info .ht-space15c{min-width:0;max-width:none;white-space:nowrap;font-size:12px}

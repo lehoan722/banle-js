@@ -11,7 +11,7 @@ export function khoiTaoThongBao(gio,{mode='home'}={}){
  const card=()=>'/hoantuyet_the_khach.html?'+(gio?'gio='+encodeURIComponent(gio)+'&':'')+'thongtin=1';
  function closeModal(){if(modal){modal.close();modal.remove();modal=null;}}
  async function api(op,args={}){
-  const r=await fetch('/api/online/session',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'the_khach_v13',args:{op,gio:mode==='home'?gio:null,nhan_dien:phone(),rieng_tu:mode==='private',...args}}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
+  const r=await fetch('/api/online/session',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'the_khach_v13',args:{op,gio:gio||null,nhan_dien:phone(),rieng_tu:mode==='private',...args}}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined});
   if(!r.ok)throw Error(String(r.status));return (await r.json()).data;
  }
  function openRequest(p){

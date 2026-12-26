@@ -17,6 +17,7 @@ function render(...children){clearQr();warn.textContent='';main.replaceChildren(
 async function task(b,f){if(requestInProgress)return;requestInProgress=true;b.disabled=true;warn.textContent='';try{await f();}catch(e){warn.textContent=e.message||'Chưa kết nối được shop.';}finally{requestInProgress=false;b.disabled=false;}}
 function goBack(g){back.hidden=!g;if(g)back.href=gioUrl(g);else back.removeAttribute('href');}
 function enrollment(){
+ if(document.body.dataset.ht15c==='1'){render(section(el('p','Mở lại không gian mua sắm hoặc nhờ shop hỗ trợ chuyển máy.','muted')));return;}
  const f=el('form','','surface'),label=el('label','Số điện thoại đã đăng ký tại shop'),phone=el('input');
  phone.type='tel';phone.inputMode='numeric';phone.autocomplete='tel-national';phone.maxLength=10;phone.required=true;phone.pattern='[0-9]{10}';phone.placeholder='10 chữ số';phone.id='makh';label.htmlFor=phone.id;try{const saved=localStorage.getItem('ht_the_nhan_dien_v14');if(/^0[0-9]{9}$/.test(saved||''))phone.value=saved;}catch{}
  const submit=el('button','Tạo mã kích hoạt','primary');submit.type='submit';
@@ -46,7 +47,7 @@ async function showState(d){
  box.append(row);
  if(currentGio&&currentGio!==d.gio){const a=button('Liên kết giỏ đang mở',()=>task(a,async()=>{await api('gan_gio',proof());await showState(await api('trang_thai'));}),'secondary');box.append(a);}
  const logout=button('Đăng xuất / thu hồi thẻ trên thiết bị',()=>{if(confirm('Thu hồi thẻ trên thiết bị này? Để dùng lại, cần shop xác nhận.'))void task(logout,async()=>{await api('logout');state=null;enrollment();});},'danger');
- render(card,box,section(el('p','Mã QR chỉ nhận diện khách hàng ở giai đoạn này, chưa thay thế bước xác nhận sử dụng điểm.','muted'),logout));
+ render(card,box,section(el('p','Mã QR chỉ nhận diện khách hàng, không thay thế bước xác nhận sử dụng điểm.','muted'),...(document.body.dataset.ht15c==='1'?[]:[logout])));
 }
 async function refreshHome(){await showState(await api('trang_thai'));}
 function showQr(){

@@ -1,3 +1,4 @@
+import {popup15c} from './online_loi_moi_v15c.js?v=15c';
 const match=location.pathname.match(/\/(bannv|banlemt)(cs[12])\.html$/i);
 if(match)mount(match[1],match[2]);
 function mount(kind,cs){
@@ -24,17 +25,6 @@ function mount(kind,cs){
   const j=await r.json();if(!r.ok)throw Error(j.error||'Chưa kết nối được shop.');return j.data;
  }
  function stop(){clearTimeout(timer);timer=null;}
- function qrLink(url,code){
-  const d=el('dialog');d.className='ht-pos141b-dialog';
-  const h=el('h2','Không gian mua sắm cá nhân'),p=el('p','Gửi riêng cho đúng khách '+code+'. QR này là lời mời nhận thẻ riêng; link chính dùng chung hai cơ sở.');
-  const c=el('canvas'),i=el('input');i.readOnly=true;i.value=url;i.setAttribute('aria-label','Link nhận thẻ');
-  const copy=el('button','Sao chép link'),z=el('a','Mở Zalo khách'),close=el('button','Đóng'),status=el('p');
-  copy.type=close.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);status.textContent='Đã sao chép. Dán vào cuộc trò chuyện đúng khách.';}catch{i.select();status.textContent='Sao chép link đã chọn.';}};
-  z.href='https://zalo.me/'+code;z.target='_blank';z.rel='noopener noreferrer';close.onclick=()=>d.close();
-  const main=el('input');main.readOnly=true;const u=new URL(url);u.hash='';main.value=u.href;main.setAttribute('aria-label','Link chính');main.onclick=()=>main.select();d.append(h,p,c,el('label','Link chính (không đổi)'),main,el('label','Lời mời nhận thẻ'),i,copy,z,close,status);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});
-  try{new window.QRious({element:c,value:url,size:420,level:'M',padding:32,background:'white',foreground:'black'});}catch{c.hidden=true;}
-  d.showModal();
- }
  async function poll(){
   stop();if(!req)return;
   if(!same(snap(),req.snap)){const old=req;req=null;say('Thông tin hóa đơn đã đổi; yêu cầu cũ không còn áp dụng.','changed');try{await api('huy',{id:old.id,makh:old.snap.makh});}catch{}return;}
@@ -61,13 +51,19 @@ function mount(kind,cs){
    req={...d,snap:s};say('Đã gửi · chờ khách xác nhận. Không khóa nút Lưu.','waiting');void poll();
   }catch(e){say(e.message||'Chưa gửi được thông báo.','error');}finally{busy=false;btn.disabled=false;}
  }
- btn.onclick=async()=>{
-  if(busy)return;const s=snap();if(!/^0[0-9]{9}$/.test(s.makh)){say('Chọn hoặc tạo mã khách trước.','error');kh.focus();return;}
-  if(!staff){await send(s,true);return;}
-  if(!confirm('Tạo / mở không gian cho '+s.makh+'?'))return;
-  busy=true;btn.disabled=true;try{const d=await api('mo',{makh:s.makh});if(d.status!=='ok')throw Error('Không gian đã thu hồi; nhờ quản lý mở lại.');if(kh.value.trim()!==s.makh)throw Error('Khách đã đổi, kiểm tra lại.');const u=new URL('https://hoantuyet.vn/hoantuyet_gio_tuvan.html');u.searchParams.set('t',d.token);u.hash='the='+d.moi;qrLink(u.href,s.makh);say('Đã mở không gian chính.');}
-  catch(e){say(e.message);}finally{busy=false;btn.disabled=false;}
+ const spaceBtn=staff?btn:el('button','Không gian KH');spaceBtn.type='button';spaceBtn.className='ht-pos141b ht-space15c';
+ if(!staff)btn.before(spaceBtn);
+ let spaceBusy=false;
+ const moSpace=async(chuyen=false)=>{
+  const s=snap();if(!/^0[0-9]{9}$/.test(s.makh))throw Error('Chọn hoặc tạo mã khách trước.');
+  const op=staff?'mo':'mo_banle';
+  const d=await api(op,{makh:s.makh,chuyen_thiet_bi:chuyen});
+  if(d.status!=='ok')throw Error('Không gian đã thu hồi; nhờ quản lý mở lại.');
+  if(kh.value.trim()!==s.makh)throw Error('Khách đã đổi, kiểm tra lại.');
+  return d;
  };
+ spaceBtn.onclick=async()=>{if(spaceBusy)return;spaceBusy=true;spaceBtn.disabled=true;try{const code=kh.value.trim();const d=await moSpace();popup15c(d,code,{transfer:()=>{if(kh.value.trim()!==code)throw Error('Khách đã đổi.');return moSpace(true);}});}catch(e){if(staff)say(e.message);else{note.textContent=e.message;note.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>note.hidden=true,5500);}}finally{spaceBusy=false;spaceBtn.disabled=false;}};
+ if(!staff)btn.onclick=async()=>{if(busy)return;const s=snap();if(!/^0[0-9]{9}$/.test(s.makh)){say('Chọn hoặc tạo mã khách trước.','error');return;}await send(s,true);};
  if(staff)window.addEventListener('ht:khachhangmoi:saved',e=>{if(/^0[0-9]{9}$/.test(e.detail?.makh||'')){say('Khách mới đã lưu. Bấm Thẻ KH / không gian để gửi thẻ.');}});
  if(!staff){
   const readConfig=()=>api('cau_hinh').then(c=>{config=c;if(!req&&!resultSnap)btn.title=c.bat?'Tự động từ '+fmt(c.nguong)+'; gửi thủ công từ 1 điểm':'Tự động tắt; gửi thủ công từ 1 điểm';}).catch(()=>{config=null;});

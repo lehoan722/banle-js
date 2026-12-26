@@ -1,4 +1,4 @@
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=141b1';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=15c';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v17.js?v=18';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=18';
@@ -63,7 +63,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  function notify(list){if(document.hidden)return;lastAlert=Math.max(lastAlert,Number(getLocal(alertKey))||0);const fresh=list.filter(m=>m.sender==='staff'&&Number(m.id)>Math.max(lastAlert,serverRead));if(!fresh.length)return;const last=fresh[fresh.length-1];lastAlert=Number(last.id);putLocal(alertKey,lastAlert);toastText.textContent=String(last.body||'').slice(0,180);toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{toast.hidden=true;},8500);if(soundOn&&isBeepUnlocked())try{playAlertBeep();}catch{} }
  function markRead(){if(!ready||!canRead()||latestStaff<=serverRead||ackBusy)return;ackBusy=true;ackTarget=latestStaff;api('read',{tin_nhan_da_doc_id:ackTarget}).then(d=>apply(d)).catch(()=>{}).finally(()=>{ackBusy=false;});}
  messages.addEventListener('scroll',()=>{updateBadge();markRead();},{passive:true});
- window.addEventListener('storage',e=>{if(e.key===alertKey)lastAlert=Math.max(lastAlert,Number(e.newValue)||0);});
+ window.addEventListener('storage',e=>{if(document.body.dataset.ht15c==='1'&&e.key==='ht_v14b_gio'){try{if(JSON.parse(e.newValue||'null')?.gio!==token){document.body.replaceChildren();location.reload();}}catch{document.body.replaceChildren();location.reload();}}if(e.key===alertKey)lastAlert=Math.max(lastAlert,Number(e.newValue)||0);});
  const viewport=window.visualViewport;function fitViewport(){const offset=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0;chat.style.setProperty('--ht112-ban-phim',offset+'px');chat.style.setProperty('--ht112-chieu-cao',(viewport?.height||window.innerHeight)+'px');chat.style.setProperty('--ht313-top',(viewport?.offsetTop||0)+'px');chat.style.setProperty('--ht313-left',(viewport?.offsetLeft||0)+'px');chat.style.setProperty('--ht313-width',(viewport?.width||window.innerWidth)+'px');}viewport?.addEventListener('resize',fitViewport);viewport?.addEventListener('scroll',fitViewport);window.addEventListener('resize',fitViewport);fitViewport();
  
  // Khong con checkbox tren giao dien chinh. Thong bao ngan, co tuy chon tat; giu lua chon phien cu.
@@ -75,9 +75,9 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
    try{await ensure();const d=await api('ma_ghep_v17');window.alert('Mã thiết bị '+d.ma+' (10 phút). Chỉ đưa mã này cho nhân viên Hoàn Tuyết. Sau khi shop duyệt hãy tải lại trang.');}
    catch(e){status.textContent=e.message;}
  },'secondary');
- privacy.append(khoiPhuc);
+ if(document.body.dataset.ht15c!=='1')privacy.append(khoiPhuc);
  privacy.append(el('p','Số đo và size bạn tự cung cấp trong tin nhắn có thể được lưu vào thông tin tư vấn của phòng. Bạn có thể đề nghị sửa qua tin nhắn hoặc xóa bằng nút bên dưới. Nếu mua hộ, hãy nói rõ trước khi gửi số đo.'));
- privacy.append(btn('Kết thúc phiên trên thiết bị này',()=>{if(confirm('Kết thúc phiên? Để xem lại hội thoại cũ, bạn cần liên hệ shop xác nhận thiết bị.')){try{localStorage.removeItem(storageKey);localStorage.removeItem(alertKey);}catch{}location.reload();}},'secondary'));
+ if(document.body.dataset.ht15c!=='1')privacy.append(btn('Kết thúc phiên trên thiết bị này',()=>{if(confirm('Kết thúc phiên? Để xem lại hội thoại cũ, bạn cần liên hệ shop xác nhận thiết bị.')){try{localStorage.removeItem(storageKey);localStorage.removeItem(alertKey);}catch{}location.reload();}},'secondary'));
  itemsRoot.before(root);
  privacy.append(btn('Xóa thông tin tư vấn size',async()=>{if(!confirm('Xóa thông tin tư vấn size của phiên này?'))return;try{await ensure();apply(await api('ho_so',{ho_so:{}}));status.textContent='Đã xóa hồ sơ tư vấn.';}catch(e){status.textContent=e.message;}},'secondary'));
  const ton=taoTrangThaiTon({root,itemsRoot,products,kiemTra:async masps=>{await ensure();return request('ton_kho_goi_y_v32',{masps});},hoi:(code,size)=>openChat(code,'Shop kiểm tra giúp tôi size '+size+' nhé.')});
@@ -102,7 +102,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  async function request(op,payload={}){
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_favorites','ss_purchased','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
   try{const res=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'tuong_tac_khach_v211',args:{token,secret,op,payload}}),signal:controller.signal});
-  const out=await res.json().catch(()=>({}));if(!res.ok){const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
+  const out=await res.json().catch(()=>({}));if(!res.ok){if(res.status===403&&document.body.dataset.ht15c==='1'&&/Không gian không còn quyền|mở lại trang chủ/i.test(out.error||'')){document.body.replaceChildren();location.reload();}const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
  }
  function remember(){try{localStorage.setItem(storageKey,secret);}catch{status.textContent='Trình duyệt không lưu phiên; hội thoại có thể mất khi tải lại.';}}
  function drawFav(){for(const [code,buttons] of controls)for(const b of buttons){const on=favorites.has(code);b.setAttribute('aria-pressed',String(on));b.textContent=on?'♥ Đã thích':'♡ Yêu thích';}}
