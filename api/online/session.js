@@ -399,10 +399,16 @@ export default async function handler(req, res) {
             const {posTrungTam}=await import('../../lib/online_trung_tam_v141b.js');
             return res.status(200).json({data:await posTrungTam(client,await identity(req,client,true),req.body.args||{})});
         }
+        if (action === 'khong_gian_khach_v15c') {const {khoiTao}=await import('../../lib/online_khong_gian_v15c.js');return res.status(200).json({data:await khoiTao(req,res,client,req.body.args||{})});}
+        if (action === 'khong_gian_preview_v15c') {const {preview}=await import('../../lib/online_khong_gian_v15c.js');return res.status(200).json({data:await preview(client,await docPhienOnlineV2(req,client),req.body.args?.link)});}
         if (action === 'khong_gian_khach_v14b') {const {khongGianKhach}=await import('../../lib/online_khong_gian_v14b.js');return res.status(200).json({data:await khongGianKhach(req,client,req.body.args||{})});}
         if (action === 'the_khach_nhan_dien_v14') {const {theKhachNhanDien}=await import('../../lib/online_the_khach_v14.js');return res.status(200).json({data:await theKhachNhanDien(req,client,req.body.args||{})});}
         if (action === 'the_khach_v13') {const {theKhach}=await import('../../lib/online_the_khach_v13.js');return res.status(200).json({data:await theKhach(req,res,client,req.body.args||{})});}
-        if (action === 'tuong_tac_khach_v211') return res.status(200).json({data:await xuLyTuongTacKhach(client,req.body.args||{},{hubProduction:originChinhThucHub(req)})});
+        if (action === 'tuong_tac_khach_v211') {
+            const a=req.body.args||{}, {quyenTuongTac}=await import('../../lib/online_khong_gian_v15c.js');
+            const verifiedBam=await quyenTuongTac(req,client,a);
+            return res.status(200).json({data:await xuLyTuongTacKhach(client,a,{hubProduction:originChinhThucHub(req),verifiedBam,recheck:verifiedBam?()=>quyenTuongTac(req,client,a):null})});
+        }
         if (action === 'dang_nhap_online_v2') return res.status(200).json({data:await dangNhapOnlineV2(req,res,client,createClient)});
         if (action === 'khoi_phuc_online_v2') return res.status(200).json({data:await khoiPhucPhienOnlineV2(req,client)});
         if (action === 'dang_xuat_online_v2') return res.status(200).json({data:await xoaPhienOnlineV2(req,res,client)});
