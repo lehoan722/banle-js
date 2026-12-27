@@ -1,4 +1,4 @@
-const CACHE='ht-smartshop-public-images-v14a',TTL=86400000;
+const CACHE='ht-smartshop-public-images-v14a',TTL=7*86400000;
 const allowed=u=>/^https:\/\/rddjrmbyftlcvrgzlyby\.supabase\.co\/storage\/v1\/(?:object|render\/image)\/public\/anhsanpham\/[^/?#]+\.JPG(?:\?width=440&height=586&quality=75&resize=contain)?$/i.test(u);
 const tickets=new WeakMap(),callbacks=new WeakMap();let serial=0;
 const controller=()=>navigator.serviceWorker?.controller?.scriptURL?.endsWith('/online_anh_sw_v14b.js');

@@ -501,7 +501,7 @@ async function start(verified){
   roleNote.textContent=roleNote.hidden?'':user.trusted&&user.admin?'Đã khôi phục phiên thiết bị; xóa vĩnh viễn cần đăng xuất và đăng nhập email Admin.':user.kind==='nv_admin'?'Đã xác minh Admin Auth; sử dụng đúng chủ sở hữu giỏ lịch sử. Xóa vĩnh viễn chỉ qua đăng nhập email Admin.':'Tài khoản có cờ Admin trong danh mục nhân viên nhưng chưa có quyền Admin Online riêng.';
   $('online-account-bar').hidden=false;
   $('onlinePointSettings141b').hidden=!user.admin;$('onlineDayAI').hidden=!user.admin; $('onlineDayAI').onclick=async()=>{try{const {dayAI}=await import('./online_day_ai.js?v=19');if(user?.admin)await dayAI({api:onlineAPI});}catch(e){say(e.message,true);}};
-  $('onlineSmartSettings').hidden=!user.admin;$('onlineSmartSettings').onclick=async()=>{try{if(!user?.admin)return;const {moCaiDatSmartShop}=await import('./online_smartshop_cai_dat_v12.js?v=121');if(user?.admin)await moCaiDatSmartShop({api:onlineAPI});}catch(e){say(e.message,true);}};
+  $('onlineSmartSettings').hidden=!user.admin;$('onlineSmartSettings').onclick=async()=>{try{if(!user?.admin)return;const {moCaiDatSmartShop}=await import('./online_smartshop_cai_dat_v12.js?v=16');if(user?.admin)await moCaiDatSmartShop({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('onlineMemberCard').hidden=false;$('onlineMemberCard').onclick=async()=>{try{const {moQuanLyTheKhach}=await import('./online_the_khach_nhan_vien_v13.js?v=14a');if(user)moQuanLyTheKhach({api:onlineAPI,admin:user.admin});}catch(e){say(e.message,true);}};
   $('onlineSettings').hidden=!user.admin; $('onlineSettings').onclick=async()=>{try{const {moCaiDatOnline}=await import('./online_cai_dat.js?v=hub16');if(user?.admin)await moCaiDatOnline({api:onlineAPI});}catch(e){say(e.message,true);}};
   $('branch').value=user.cs;
@@ -516,7 +516,7 @@ async function start(verified){
   if(params.has('room')){mode15('chat');showMobileView('chat',false);}
   if(user.admin){$('historyAdmin').hidden=!user.can_delete_carts;$('filterOwner').add(new Option('Tất cả nhân viên','all'));$('filterOwner').value='all';$('filterBranch').value='';}
   // Khong cho tai CDN, lich su, danh sach NV chan man hinh chinh.
-  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=15b').then(({khoiTaoTuongTacNhanVien})=>{
+  const endModule=auditBegin('ui.chat.module_import');import('./online_tuong_tac_nhan_vien_v211.js?v=16').then(({khoiTaoTuongTacNhanVien})=>{
     endModule();if(!user)return;const chat=khoiTaoTuongTacNhanVien({api:onlineAPI,user,sb:null,getCartId:()=>cartId,openStockQuick,themBanNhapHub,onCRMRows:r=>crm15?.refreshRows(r),onCRMProfile:makh=>crm15?.showProfile(makh)});chat15=chat;if(pendingChat15){const p=pendingChat15;pendingChat15=null;if($('app').dataset.crmMode==='chat')crmChat15(p.id,p.filter);}
     void moRealtimeOnline().then(client=>{if(user&&client)chat?.setRealtimeClient(client);});
   }).catch(e=>{endModule(false);console.error('Online interaction',e);$('phongTuVanPanel').append(document.createTextNode('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.'));if($('app').dataset.crmMode==='chat'){crm15?.resume();say('Không tải được module tư vấn. Kiểm tra các tệp cập nhật.',true);}});

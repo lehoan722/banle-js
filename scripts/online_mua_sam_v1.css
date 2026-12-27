@@ -47,3 +47,6 @@
 .ht-ss12-page .ht-ss-home .ht-ss-quota{background:#253a4d;color:#f7e9cb;border-radius:8px}
 .ht-ss12-page .ht-ss-home .ht-ss-quota.warn{background:#664122;color:#fff3d5}
 .ht-ss12-page[data-ss-theme=light] .ht-ss-home .ht-ss-quota{background:#e7edf3;color:#1d3446}
+
+/* V16: sentinel for progressive loading; group header spans both columns. */
+.ht-ss16-sentinel{height:2px;min-height:2px}.ht-ss-cards>[data-ss16-group]{grid-column:1/-1;margin:8px 0 2px}

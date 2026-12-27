@@ -43,7 +43,7 @@ function showCard(makh){
 let allowPrivate=true,allowCard=true,canonical=false;
 if(gio&&navigator.onLine){
  try{
-  const m=await import('./online_khong_gian_khach_v15c.js?v=15c'),d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});
+  const m=await import('./online_khong_gian_khach_v15c.js?v=16'),d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});
   if(d.status==='ok'){canonical=true;document.body.dataset.ht15c='1';try{localStorage.setItem(key,d.makh);localStorage.setItem('ht_v14b_gio',JSON.stringify({makh:d.makh,gio,cs:d.cs||''}));savedGio=gio;}catch{}}
   else if(d.status!=='legacy'){m.clearSpace15c(gio);allowCard=false;allowPrivate=false;}
  }catch{allowPrivate=false;allowCard=savedGio===gio&&!!read();}
@@ -53,7 +53,7 @@ if(params.get('thongtin')==='1'&&allowPrivate){
  const a=el('a','‹ Về mã QR');a.href=cardURL;document.querySelector('header').append(a);import('./online_the_khach_v13.js?v=15c').catch(()=>show(surface(el('p','Chưa mở được thông tin. Vui lòng kết nối mạng.'),btn('Về mã QR',()=>location.href=cardURL))));
 }else if(params.get('thongtin')==='1'){show(surface(el('p','Kết nối mạng và mở lại không gian để xem thông tin.'),btn('Về mã QR',()=>location.href=cardURL,'primary')));}
 else{const stored=read();if(allowCard&&stored&&(!gio||savedGio===gio))showCard(stored);else if(gio)show(surface(el('p','Mở lại không gian mua sắm để nhận thẻ. Nhờ shop gửi lời mời nếu cần.','muted'),btn('Về không gian',()=>location.href=back.href,'primary')));else enrollment();}
-if(gio&&canonical)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)import('./online_khong_gian_khach_v15c.js?v=15c').then(async m=>{const d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});if(d.status!=='ok'&&d.status!=='legacy'){m.clearSpace15c(gio);location.reload();}}).catch(()=>{});});
+if(gio&&canonical)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)import('./online_khong_gian_khach_v15c.js?v=16').then(async m=>{const d=await m.api15c('khong_gian_khach_v15c',{op:'status',link:gio});if(d.status!=='ok'&&d.status!=='legacy'){m.clearSpace15c(gio);location.reload();}}).catch(()=>{});});
 if('serviceWorker' in navigator&&!params.has('thongtin'))navigator.serviceWorker.register('/the_khach_offline_sw_v14.js',{scope:base}).catch(()=>{});
 
 if(allowPrivate&&allowCard)import('./online_tb_khach_v141b.js?v=15c').then(m=>m.khoiTaoThongBao(gio,{mode:params.get('thongtin')==='1'?'private':'qr'})).catch(()=>{});
