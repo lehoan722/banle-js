@@ -1,9 +1,10 @@
+import {goiYSize181,soDoTuSize181,loiGio181,locSoDoGoiY181} from './online_size_v181.js?v=181';
 import {chiaSeCuaHang,moTheV17} from './online_mua_sam_mo_v17.js?v=17';
 import {taoBoNhoV16} from './online_bo_nho_v16.js?v=16';
 import {choNhanThe} from './online_khong_gian_khach_v14b.js?v=14b';
 import {huyAnhDem,taiAnhDem} from './online_anh_dem_v14.js?v=16';
 import {nutNhom,nutLon,apDungGiaoDien,anhSanPham,ganTem,anhGoc} from './online_smartshop_giao_dien_v12.js?v=16';
-import {theGon,phongAnh} from './online_giao_dien_v17.js?v=18';
+import {theGon,phongAnh} from './online_giao_dien_v181.js?v=181';
 const el=(tag,t='',cls='')=>{const x=document.createElement(tag);x.textContent=t;if(cls)x.className=cls;return x;};
 const btn=(t,f,cls='')=>{const x=el('button',t,cls);x.type='button';x.onclick=f;return x;};
 const money=x=>Number.isFinite(Number(x))&&x!=null?Number(x).toLocaleString('vi-VN')+' đ':'Hỏi shop';
@@ -117,6 +118,13 @@ export function khoiTaoMuaSam({row,root,floating,request,ask,chatHeader,chatOpen
  function select(options){const s=el('select');for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o);}return s;}
  function number(placeholder){const x=el('input');x.type='number';x.inputMode='numeric';x.placeholder=placeholder;return x;}
  function fromProfile(k,v){const s=String(v||'').toUpperCase(),letters=['S','M','L','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL'];return valid(s)?s:k==='quan'&&Number(s)>=28&&Number(s)<=37?String(Number(s)+10):letters.includes(s)?String(38+letters.indexOf(s)):'';}
+ let sizeRules=null,sizeRulesAt=0,sizeRulesPending=null;
+ function getSizeRules(){
+  if(sizeRules&&Date.now()-sizeRulesAt<60000)return Promise.resolve(sizeRules);
+  if(sizeRulesPending)return sizeRulesPending;
+  sizeRulesPending=request('ss_size_rules').then(d=>{if(!d?.noi_dung)throw Error('Chưa tải được cấu hình size');sizeRules=d.noi_dung;sizeRulesAt=Date.now();return sizeRules;}).finally(()=>sizeRulesPending=null);
+  return sizeRulesPending;
+ }
  function filters(g,item,sale){
   if(loading)return;go(item.name);const f=el('form','','ht-ss-fields ht18-fields'),h=profile||{};
   f.noValidate=true;const hint=el('p',g.kind==='phukien'?'Chọn tiêu chí nếu muốn lọc thêm.':g.kind==='giay'?'Chọn size giày thường dùng.':'Chọn size hoặc nhập chiều cao và cân nặng.','ht18-filter-hint');
@@ -124,9 +132,35 @@ export function khoiTaoMuaSam({row,root,floating,request,ask,chatHeader,chatOpen
   const size=select([['','Theo số đo / chọn size'],...Array.from({length:11},(_,i)=>[String(38+i),labelSize(g.kind,String(38+i))])]);
   if(g.kind==='giay')size.options[0].textContent='Chọn size giày';
   const tall=number('VD: 170'),weight=number('VD: 70'),save=el('input');save.type='checkbox';save.checked=true;
-  function prefill(){const self=who.value==='self';size.value=self?fromProfile(g.kind,h['size_'+g.kind]):'';tall.value=self?h.chieu_cao||'':'';weight.value=self?h.can_nang||'':'';save.checked=self;save.disabled=!self;}
+  const apparel=!['giay','phukien'].includes(g.kind);
+  let cfg=null,estimatedTall=false,estimatedWeight=false,mode='profile',timer=null;
+  const hintDefault=hint.textContent;
+  const value=x=>x.value===''?NaN:Number(x.value);
+  function estimateStyle(){tall.classList.toggle('ht181-estimated',estimatedTall);weight.classList.toggle('ht181-estimated',estimatedWeight);}
+  function forward(){
+   if(!apparel||!cfg)return;
+   const list=goiYSize181(cfg,value(tall),value(weight));
+   if(list.length){size.value=list[0];hint.textContent='Size gợi ý: '+size.selectedOptions[0]?.textContent+(estimatedTall||estimatedWeight?' · Có số đo tham khảo.':' · Có thể đổi size.');}
+   else if(mode==='measure'){size.value='';hint.textContent=hintDefault;}
+  }
+  function inverse(){
+   if(!apparel||!cfg||!size.value)return;
+   const oldTall=value(tall),oldWeight=value(weight);
+   const r=soDoTuSize181(cfg,size.value,estimatedTall?NaN:oldTall,estimatedWeight?NaN:oldWeight);
+   if(!r){hint.textContent='Chưa có số đo tương ứng trong bảng size. Vẫn tìm theo size đã chọn.';return;}
+   // Keep an unchanged real measurement real; all derived values are estimates.
+   estimatedTall=estimatedTall||oldTall!==r.chieu_cao;estimatedWeight=estimatedWeight||oldWeight!==r.can_nang;
+   tall.value=String(r.chieu_cao);weight.value=String(r.can_nang);estimateStyle();
+   hint.textContent=(estimatedTall||estimatedWeight)?'Số đo tham khảo theo size đã chọn. Có thể sửa theo số đo thật.':'Size đã chọn · Số đo hiện tại phù hợp.';
+  }
+  function prefill(){clearTimeout(timer);const self=who.value==='self';mode='profile';estimatedTall=false;estimatedWeight=false;size.value=self?fromProfile(g.kind,h['size_'+g.kind]):'';tall.value=self?h.chieu_cao||'':'';weight.value=self?h.can_nang||'':'';save.checked=self;save.disabled=!self;hint.textContent=hintDefault;estimateStyle();if(apparel&&cfg){if(!size.value){forward();}else if(!tall.value||!weight.value)inverse();else hint.textContent='Size đã lưu trong hồ sơ. Sửa số đo để cập nhật size gợi ý.';}}
+  function measured(which){if(!apparel)return;if(which==='tall')estimatedTall=false;else estimatedWeight=false;estimateStyle();mode='measure';size.value='';clearTimeout(timer);timer=setTimeout(forward,180);}
+  tall.addEventListener('input',()=>measured('tall'));weight.addEventListener('input',()=>measured('weight'));
+  size.addEventListener('change',()=>{clearTimeout(timer);mode=size.value?'size':'measure';if(size.value){inverse();}else{forward();}});
   who.onchange=prefill;prefill();if(g.kind!=='phukien')f.append(field('Size muốn tìm',size));
-  if(g.kind!=='giay'&&g.kind!=='phukien')f.append(field('Chiều cao (cm)',tall),field('Cân nặng (kg)',weight));
+  if(apparel){f.append(field('Chiều cao (cm)',tall),field('Cân nặng (kg)',weight));
+   void getSizeRules().then(c=>{cfg=c;if(mode==='size'||mode==='profile'&&size.value&&(!tall.value||!weight.value))inverse();else if(mode==='measure'||!size.value)forward();else if(mode==='profile')hint.textContent='Size đã lưu trong hồ sơ. Sửa số đo để cập nhật size gợi ý.';}).catch(()=>{hint.textContent='Chưa tải được bảng size. Vẫn có thể chọn size hoặc tìm theo số đo.';});
+  }
   const mau=select([['','Tất cả màu'],...(menu?.colors||[]).map(c=>[c.code,c.name])]),form=select([['','Tất cả kiểu dáng'],['BO','Ôm'],['VUA','Vừa'],['RONG','Rộng']]),min=number('Từ giá'),max=number('Đến giá');
   f.append(field('Màu sắc',mau));if(g.kind!=='phukien')f.append(field('Kiểu dáng',form));f.append(field('Từ giá (đ)',min),field('Đến giá (đ)',max));if(g.kind!=='phukien')f.append(field('Lưu size / số đo của tôi vào hồ sơ',save));
   const formBox=el('section','','ht18-filter-box');formBox.append(hint,f);main.append(formBox);
@@ -137,11 +171,12 @@ export function khoiTaoMuaSam({row,root,floating,request,ask,chatHeader,chatOpen
   function invalid(message,control){setExpanded(true);note.textContent=message;control?.focus({preventScroll:true});return false;}
   function submit(){
    if(loading)return;
+   clearTimeout(timer);if(mode==='measure')forward();
    const q={gid:g.id,code:item.code,size:g.kind==='phukien'?'0':size.value,chieu_cao:['giay','phukien'].includes(g.kind)?'':tall.value,can_nang:['giay','phukien'].includes(g.kind)?'':weight.value,mau:mau.value,form:form.value,min:min.value,max:max.value,sale,self:who.value==='self',save:who.value==='self'&&save.checked};
    const error=kiemTraBoLocV18(g.kind,q);if(error)return invalid(error.message,({size,tall,weight,min})[error.field]);
    const low=q.min===''?0:Number(q.min),high=q.max===''?100000000:Number(q.max);
    summary.textContent=[q.size&&g.kind!=='phukien'?'Size '+size.selectedOptions[0]?.textContent:!q.size&&q.chieu_cao?q.chieu_cao+' cm / '+q.can_nang+' kg':'',q.mau?mau.selectedOptions[0]?.textContent:'',q.form?form.selectedOptions[0]?.textContent:'',q.min||q.max?money(low)+' – '+(q.max?money(high):'không giới hạn'):''].filter(Boolean).join(' · ')||'Tất cả mẫu phù hợp';
-   toggle.disabled=false;setExpanded(false);gallery.apply(q);
+   toggle.disabled=false;setExpanded(false);gallery.apply(locSoDoGoiY181(q,estimatedTall,estimatedWeight));
   }
   f.onsubmit=e=>{e.preventDefault();submit();};f.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){e.preventDefault();submit();}});
   gallery=results(item,{onError:()=>setExpanded(true),applyButton:apply});
@@ -224,11 +259,26 @@ export function khoiTaoMuaSam({row,root,floating,request,ask,chatHeader,chatOpen
   for(const p of arr){const line=el('div','','ht-ss12-orderline'),photo=el('div','','ht-ss12-orderphoto');photo.dataset.ssCode=code(p.masp);photo.dataset.ssSize=String(p.size||'');
    if(has(p.masp)){const im=el('img');const u=anhSanPham(im,p,config);im.onclick=()=>phongAnh(u,p.masp);photo.append(im);ganTem(photo,{gia_bao:p.gia_bao,gia_sau_km:p.gia});}
    else photo.append(btn('Xem ảnh',()=>run(async()=>{const x=await request('ss_reopen',{v16:true,masp:p.masp,size:p.size});if(update(x)!==false){const im=el('img');const u=anhSanPham(im,p,config);im.onclick=()=>phongAnh(u,p.masp);photo.replaceChildren(im);}}),'secondary'));
-   const info=el('div','','ht-ss12-orderinfo');info.append(el('strong',p.ten||p.masp),el('small',p.masp+' · Size '+p.size),el('span',labelState[p.tinh_trang]||'Kiểm tra khi chốt','ht-ss12-stock'),el('b',money(Number(p.gia)*Number(p.so_luong||1))));
+   const info=el('div','','ht-ss12-orderinfo');info.append(el('strong',p.ten||p.masp),el('small',p.masp+' · Size '+p.size),el('span',labelState[p.tinh_trang]||'Kiểm tra khi chốt','ht-ss12-stock'+(p.tinh_trang!=='con_hang'?' ht181-stock-warning':'')),el('b',money(Number(p.gia)*Number(p.so_luong||1))));
    const qty=el('div','','ht-ss12-qty'),n=Number(p.so_luong||1);
-   const change=sl=>run(async()=>{await request('ss_select',{masp:p.masp,size:p.size,so_luong:sl});drawDraft(await request('ss_draft'));});
+   const warning=el('div','','ht181-item-warning');warning.hidden=true;warning.setAttribute('role','alert');
+   const warn=t=>{warning.textContent=t;warning.hidden=false;};
+   async function changeItem(payload){
+    if(loading)return;warning.hidden=true;
+    await run(async()=>{
+     try{await request('ss_select',payload);}catch(e){warn(loiGio181(e));return;}
+     try{drawDraft(await request('ss_draft'));}catch{warn('Đã gửi thay đổi, chưa tải lại được giỏ. Hãy mở lại giỏ hàng để kiểm tra.');}
+    });
+   }
+   const change=sl=>changeItem({masp:p.masp,size:p.size,so_luong:sl});
    qty.append(btn('−',()=>change(n-1),'secondary'),el('span',String(n)),btn('+',()=>change(Math.min(10,n+1)),'secondary'),btn('Xóa',()=>change(0),'secondary'));info.append(qty);
-   if(String(p.size)!=='0'){const changeSize=select(Array.from({length:11},(_,i)=>[String(38+i),'Size '+(38+i)]));changeSize.value=String(p.size);changeSize.setAttribute('aria-label','Đổi size '+p.masp);const change=btn('Đổi size',()=>{if(changeSize.value===String(p.size))return;void run(async()=>{await request('ss_select',{masp:p.masp,size:changeSize.value,size_cu:String(p.size),so_luong:n});drawDraft(await request('ss_draft'));});},'secondary');const r=el('div','','ht-ss12-qty');r.append(changeSize,change);info.append(r);}
+   if(String(p.size)!=='0'){
+    const edit=el('details','','ht181-size-edit');edit.append(el('summary','Đổi size'));
+    const changeSize=select(Array.from({length:11},(_,i)=>[String(38+i),'Size '+(38+i)]));changeSize.value=String(p.size);changeSize.setAttribute('aria-label','Đổi size '+p.masp);
+    const applySize=btn('Áp dụng',()=>{if(changeSize.value===String(p.size))return;void changeItem({masp:p.masp,size:changeSize.value,size_cu:String(p.size),so_luong:n});},'secondary');
+    const r=el('div','','ht-ss12-qty');r.append(changeSize,applySize);edit.append(r);info.append(edit);
+   }
+   info.append(warning);
    line.append(photo,info);wrap.append(line);
   }
   const total=el('div','','ht-ss12-total');total.append(el('span','Tổng tiền hàng'),el('strong',money(sum)));wrap.append(total,el('small','Có thể sử dụng điểm tối đa 5% ('+money(Math.floor(sum*.05))+') theo số dư đã xác thực. Tích thêm 2% khi hoàn thành giao dịch. Chưa trừ điểm, chưa giữ hàng.'));
