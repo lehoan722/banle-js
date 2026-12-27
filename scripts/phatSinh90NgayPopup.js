@@ -436,7 +436,7 @@ async function fetchSaleInvoices(masp, ngay, direction) {
   const rows = [];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase.from("hoadon_banle")
-      .select("sohd,ngay,diadiem,loaihd,manv,created_at,kiem_nhapkho")
+      .select("sohd,ngay,diadiem,loaihd,manv,created_at,ghichu,kiem_nhapkho")
       .in("sohd", ids.slice(i, i + 100)).eq("ngay", ngay).eq("diadiem", coso);
     if (error) throw error;
     for (const h of data || []) {
@@ -444,7 +444,7 @@ async function fetchSaleInvoices(masp, ngay, direction) {
       if (!saleTypes.has(type)) continue;
       const item = groups.get(h.sohd);
       if (!item) continue;
-      rows.push({ ...item, manv: h.manv, created_at: h.created_at, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, loaihd: h.loaihd, diadiem: h.diadiem, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
+      rows.push({ ...item, manv: h.manv, created_at: h.created_at, ghichu: h.ghichu, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, loaihd: h.loaihd, diadiem: h.diadiem, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
     }
   }
   return rows.sort((a,b) => a.sohd.localeCompare(b.sohd, "vi", {numeric:true}));
@@ -457,7 +457,7 @@ async function boSungThongTinHoaDon(rows) {
   for (let i = 0; i < ids.length; i += 100) {
     try {
       const { data, error } = await supabase.from("hoadon_banle")
-        .select("sohd,created_at,kiem_nhapkho,loaihd,diadiem").in("sohd", ids.slice(i, i + 100));
+        .select("sohd,created_at,ghichu,kiem_nhapkho,loaihd,diadiem").in("sohd", ids.slice(i, i + 100));
       if (error) throw error;
       for (const h of data || []) headers.set(h.sohd, h);
     } catch (err) {
@@ -466,7 +466,7 @@ async function boSungThongTinHoaDon(rows) {
   }
   return rows.map(r => {
     const h = headers.get(r.sohd);
-    return { ...r, created_at: h?.created_at, kiem_nhapkho: h?.kiem_nhapkho, loaihd: h?.loaihd || r.loaihd, diadiem: h?.diadiem || r.diadiem, thongtin_hd_ok: !!h };
+    return { ...r, created_at: h?.created_at, ghichu: h?.ghichu, kiem_nhapkho: h?.kiem_nhapkho, loaihd: h?.loaihd || r.loaihd, diadiem: h?.diadiem || r.diadiem, thongtin_hd_ok: !!h };
   });
 }
 
@@ -650,7 +650,7 @@ async function open(maspRaw) {
           (isSale && total !== num(button.dataset.qty) ? `<div class="ps90-detail-warn">Số tổng hợp: ${esc(button.dataset.qty)}; tìm được: ${esc(String(total))}. Cần đối chiếu loại chứng từ, quyền đọc và sổ chi tiết tồn.</div>` : "") +
           rows.map(r => `<div class="ps90-detail-row"><strong>${esc(r.sohd)}</strong>` +
             `<div class="ps90-detail-small">${esc(vnDate(r.ngay))} · ${esc(gioHoaDon(r.created_at))}${isPurchase ? ` · ${esc(String(r.coso || "").toUpperCase())} · NCC: ${esc(r.nhacc || "—")}` : ""} · NV: ${esc(r.manv || "—")} · SL: ${esc(String(r.qty))}${isSale && r.sizeText ? ` · Size: ${esc(r.sizeText)}` : ""}</div>` +
-            `<div class="ps90-detail-note"><strong>Ghi chú:</strong> ${esc(r.thongtin_hd_ok ? (String(r.kiem_nhapkho ?? "").trim() || "Không có") : "Không đọc được thông tin bổ sung")}</div>` +
+            `<div class="ps90-detail-note"><strong>Ghi chú:</strong> ${esc(r.thongtin_hd_ok ? (String(r.ghichu ?? "").trim() || "Không có") : "Không đọc được thông tin bổ sung")}</div>` +
             invoiceOpenLink(r) + "</div>").join("");
       }
       move();
