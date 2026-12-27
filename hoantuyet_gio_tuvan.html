@@ -31,7 +31,7 @@ document.getElementById('album-image-close').addEventListener('click',closeLarge
 viewer.addEventListener('click',e=>{if(e.target===viewer)closeLargeImage();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!viewer.hidden)closeLargeImage();});
 function showLargeImage(src,title){fullImg.src=src;fullImg.alt=title;document.getElementById('album-image-caption').textContent=title;viewer.hidden=false;document.body.classList.add('album-modal-open');document.getElementById('album-image-close').focus();}
-const {resolveEntry,renderPublic}=await import('/scripts/online_mua_sam_mo_v17.js?v=17');
+const {resolveEntry,renderPublic}=await import('/scripts/online_mua_sam_mo_v17.js?v=19a2');
 const status=document.getElementById('status');let id=new URLSearchParams(location.search).get('t');
 const preview14b=new URLSearchParams(location.search).get('preview')==='1';
 let entry;try{entry=await resolveEntry(id,preview14b);}catch(e){entry={action:'error'};status.textContent=e.message+' · Tải lại trang để thử.';}
@@ -78,7 +78,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
       const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
       card.append(img,code,price,note);document.getElementById('items').append(card);
     }
-    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=19a1');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=19a2');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
     if(!preview14b&&access?.status!=='guest')void import('./scripts/online_tb_khach_v141b.js?v=15c').then(m=>m.khoiTaoThongBao(id)).catch(()=>{});
   }
 }
