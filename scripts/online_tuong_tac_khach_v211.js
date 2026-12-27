@@ -1,6 +1,6 @@
 import {tachHanhDong19a} from './online_ai_hanh_dong_v19a.js?v=19a';
-import {maBoNho} from './online_bo_nho_v16.js?v=16';
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a1';
+import {maBoNho} from './online_bo_nho_v16.js?v=19a2';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a2';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v181.js?v=181';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=19a1';
@@ -103,7 +103,10 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  let requestChain=Promise.resolve();
  function api(op,payload={}){const task=requestChain.then(()=>request(op,payload));requestChain=task.catch(()=>{});return task;}
  async function request(op,payload={}){
-  if(op==='read')payload={...payload,mau_shop_phien:muaSam.mauShopPhien()};
+  if(['start','read'].includes(op)){
+   const source=new URLSearchParams(location.search).get('mau');
+   payload={...payload,...(op==='read'?{mau_shop_phien:muaSam.mauShopPhien()}:{}),...(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(source||'')?{mau_shop_nhan:source}:{})};
+  }
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_favorites','ss_purchased','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
   try{const res=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'tuong_tac_khach_v211',args:{token,secret,op,payload}}),signal:controller.signal});
   const out=await res.json().catch(()=>({}));if(!res.ok){if(res.status===403&&document.body.dataset.ht15c==='1'&&/Không gian không còn quyền|mở lại trang chủ/i.test(out.error||'')){document.body.replaceChildren();location.reload();}const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
@@ -132,7 +135,13 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  function drawAI(d){aiState=d;const enabled=!!(d.ai_san_sang&&d.ai_toan_shop&&d.ai_gio_duoc_phep&&d.ai_bat);const agreed=!!d.ai_khach_dong_y;aiPanel.hidden=!(enabled||agreed||['can_nhan_vien','het_han_muc'].includes(d.ai_trang_thai));aiChoice.hidden=!enabled||agreed;aiHuman.hidden=!agreed&&!enabled;aiChoice.disabled=aiChoiceBusy;aiHuman.disabled=aiChoiceBusy;aiNote.textContent=enabled&&!agreed?'Tư vấn AI: nếu bật, số đo và size bạn tự cung cấp trong tin nhắn có thể được lưu vào hồ sơ tư vấn của phiên này. Câu hỏi, số đo và một phần hội thoại có thể được gửi tới Gemini của Google để hỗ trợ tư vấn. Bạn có thể xóa hồ sơ hoặc chỉ nhắn nhân viên.':enabled&&agreed?(d.ai_trang_thai==='dang_xu_ly'?'Trợ lý AI đang kiểm tra và trả lời…':'Trợ lý AI Hoàn Tuyết đang hỗ trợ. Giá và size cần shop xác nhận trước khi mua.'):'Nhân viên Hoàn Tuyết tiếp tục hỗ trợ bạn. Bạn có thể tắt quyền sử dụng AI của phiên này.';}
  async function chonAi(value){if(aiChoiceBusy)return;aiChoiceBusy=true;aiChoice.disabled=aiHuman.disabled=true;try{await ensure();await api('ai_chon',{dong_y:value});await poll();if(value)chatStatus.textContent='Đã bật tư vấn AI. Gửi câu hỏi mới để được hỗ trợ.';else chatStatus.textContent='Đã chọn nhắn nhân viên.';}catch(e){chatStatus.textContent=e.message;}finally{aiChoiceBusy=false;if(aiState)drawAI(aiState);}}
  function kickAI(d){const list=d.messages||[];const last=list[list.length-1];if(!d.ai_san_sang||!d.ai_toan_shop||!d.ai_gio_duoc_phep||!d.ai_bat||!d.ai_khach_dong_y||!last||last.sender!=='customer'||aiBusy||[...outbox.values()].some(v=>v.state==='sending')||document.hidden)return;const id=Number(last.id);if(id===aiLastId&&Date.now()-aiLastAttempt<12000)return;aiLastId=id;aiLastAttempt=Date.now();aiBusy=true;void request('ai_xu_ly',{}).then(()=>{if(started&&!document.hidden)void poll();}).catch(()=>{}).finally(()=>{aiBusy=false;});}
- function apply(d){const last=d.messages?.at(-1);const ident=String(last?.id||'');if(d.ai_trang_thai==='dang_xu_ly'&&ident!==aiStatusId){aiStatusId=ident;aiStatusSince=Date.now();}else if(d.ai_trang_thai!=='dang_xu_ly')aiStatusId='';photo.hidden=d.anh_chat_v17!==true;muaSam.setPhoto(d.anh_chat_v17===true);muaSam.update(d.smartshop);void muaSam.ready();drawAI(d);ton.capNhat(d.ho_so_tu_van||{});started=true;remember();analytics=!!d.analytics;consent.textContent=analytics?'Tắt thống kê lượt xem':'Bật thống kê lượt xem';staffRead=Number(d.tin_khach_da_doc_id)||0;typingUntil=Date.parse(d.shop_dang_nhap_den)||0;displayTyping();void connectRealtime(d.kenh_bao_tin);favorites=new Set(d.favorites||[]);drawFav();const list=d.messages||[];serverRead=Number(d.tin_nhan_da_doc_id)||0;serverCount=Number(d.so_tin_chua_doc)||0;drawMessages(list);latestStaff=lastStaffId;ready=true;
+ function apply(d){const last=d.messages?.at(-1);const ident=String(last?.id||'');if(d.ai_trang_thai==='dang_xu_ly'&&ident!==aiStatusId){aiStatusId=ident;aiStatusSince=Date.now();}else if(d.ai_trang_thai!=='dang_xu_ly')aiStatusId='';photo.hidden=d.anh_chat_v17!==true;muaSam.setPhoto(d.anh_chat_v17===true);const applied=muaSam.update(d.smartshop);
+ if(applied!==false&&['ok','invalid'].includes(d.smartshop?.mau_shop_nhan)){
+  const u=new URL(location.href);u.searchParams.delete('mau');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+  if(d.smartshop.mau_shop_nhan==='invalid')status.textContent='Bộ mẫu shop gửi không còn hiệu lực. Nhờ shop gửi lại mẫu.';
+ }else if(d.smartshop?.mau_shop_nhan==='retry')status.textContent='Chưa nhận được bộ mẫu shop gửi. Đang tự thử lại…';
+ if(d.smartshop?.mau_shop_nhan==='ok')status.textContent='';
+ void muaSam.ready();drawAI(d);ton.capNhat(d.ho_so_tu_van||{});started=true;remember();analytics=!!d.analytics;consent.textContent=analytics?'Tắt thống kê lượt xem':'Bật thống kê lượt xem';staffRead=Number(d.tin_khach_da_doc_id)||0;typingUntil=Date.parse(d.shop_dang_nhap_den)||0;displayTyping();void connectRealtime(d.kenh_bao_tin);favorites=new Set(d.favorites||[]);drawFav();const list=d.messages||[];serverRead=Number(d.tin_nhan_da_doc_id)||0;serverCount=Number(d.so_tin_chua_doc)||0;drawMessages(list);latestStaff=lastStaffId;ready=true;
  if(serverCount>0)notify(list);
  updateBadge();markRead();if(analytics){enableTracking();}else stopTracking();kickAI(d);}
  async function ensure(){if(started)return;if(starting)return starting;starting=(async()=>{apply(await api('start',{dang_xem:!document.hidden,chinh_sach_ai:'v33'}));lastPollAt=Date.now();})().finally(()=>{starting=null;});return starting;}

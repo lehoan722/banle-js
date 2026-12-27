@@ -6,6 +6,7 @@ const btn=(s,f,c='')=>{const b=el('button',s,c);b.type='button';b.onclick=f;retu
 const url='/muasam',privatePath='/hoantuyet_gio_tuvan.html',uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export function selectEntry(r,link,invite,proof,acceptInvite=false){
  if(!r.enabled)return {action:link?'old':'public',link,enabled:false};
+ if(r.album===true&&uuid.test(link||'')&&!invite&&!(r.status==='public'&&proof))return {action:'receive',link:r.link||null,mau:link,enabled:true};
  if(r.status==='member')return {action:'old',link:r.link,strip:link!==r.link||invite,enabled:true};
  if(r.status==='guest'){
   if(invite&&link!==r.link&&acceptInvite)return {action:'old',link,invite:true,enabled:true};
@@ -16,8 +17,18 @@ export function selectEntry(r,link,invite,proof,acceptInvite=false){
 }
 export async function resolveEntry(link,preview){
  if(preview)return {action:'old',link};
- const r=await call('resolve'),invite=/^[a-f0-9]{64}$/.test(new URLSearchParams(location.hash.slice(1)).get('the')||'');
+ const invite=/^[a-f0-9]{64}$/.test(new URLSearchParams(location.hash.slice(1)).get('the')||'');
+ const pending=new URLSearchParams(location.search).get('mau');
+ const candidate=!invite&&uuid.test(pending||'')?pending:link;
  let proof=false;try{proof=/^[a-f0-9]{64}$/.test(localStorage.getItem('ht211_guest_'+link)||'');}catch{}
+ const r=await call('resolve',!invite&&uuid.test(candidate||'')?{link:candidate}:{});
+ if(r.enabled&&r.album===true&&!invite&&!(r.status==='public'&&proof&&!pending)){
+  const entry=selectEntry(r,candidate,false,false);
+  const dest=entry.link|| (await call('start')).link;
+  if(!uuid.test(dest||''))throw Error('Chưa mở được không gian nhận mẫu. Vui lòng thử lại.');
+  history.replaceState(null,'',privatePath+'?t='+encodeURIComponent(dest)+'&mau='+encodeURIComponent(candidate));
+  return {action:'old',link:dest,enabled:true};
+ }
  const accept=r.enabled&&r.status==='guest'&&invite&&link!==r.link&&confirm('Shop gửi lời mời nhận thẻ riêng cho bạn? Chọn OK để nhận thẻ, hoặc Hủy để giữ không gian hiện tại.');
  const result=selectEntry(r,link,invite,proof,accept);
  if(result.action==='old'&&result.link&&(link!==result.link||result.strip))history.replaceState(null,'',privatePath+'?t='+encodeURIComponent(result.link));

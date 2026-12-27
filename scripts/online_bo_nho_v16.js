@@ -5,7 +5,7 @@ export function theAnToan(c){
  const masp=code(c?.masp);if(!masp||masp.length>100)return null;
  const text=(x,n=120)=>String(x??'').slice(0,n);
  const num=x=>x!=null&&Number.isFinite(Number(x))?Number(x):null;
- return {masp,ten:text(c.ten||masp),nhom:text(c.nhom||c.nhom_v17,100),nhom_ten:text(c.nhom_ten),size:text(c.size,8),size_hien_thi:text(c.size_hien_thi,30),gia_bao:num(c.gia_bao),gia_sau_km:num(c.gia_sau_km),giam_pct20:num(c.giam_pct20),tinh_trang:'hoi_shop'};
+ return {masp,...(c.mau_chia_se_v19a2===true?{mau_chia_se_v19a2:true}:{}),ten:text(c.ten||masp),nhom:text(c.nhom||c.nhom_v17,100),nhom_ten:text(c.nhom_ten),size:text(c.size,8),size_hien_thi:text(c.size_hien_thi,30),gia_bao:num(c.gia_bao),gia_sau_km:num(c.gia_sau_km),giam_pct20:num(c.giam_pct20),tinh_trang:'hoi_shop'};
 }
 export function gopAnhCuoi(old,cards,limit=MAX){
  const map=new Map();for(const raw of [...old,...cards]){const c=theAnToan(raw);if(c){map.delete(c.masp);map.set(c.masp,c);}}
