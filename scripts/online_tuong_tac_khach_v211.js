@@ -1,9 +1,9 @@
 import {tachHanhDong19a} from './online_ai_hanh_dong_v19a.js?v=19a';
 import {maBoNho} from './online_bo_nho_v16.js?v=16';
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a1';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v181.js?v=181';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
-import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=18';
+import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=19a1';
 import {taoKenhBaoTin,taoTheSanPham} from './online_kenh_bao_tin.js?v=21313a1'
 import {xemChiTietTinNhan} from './online_the_san_pham_v21313a.js?v=21313a1';
 import {playAlertBeep,unlockBeepAudio,isBeepUnlocked} from './soundBeep.js';
@@ -84,6 +84,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  privacy.append(btn('Xóa thông tin tư vấn size',async()=>{if(!confirm('Xóa thông tin tư vấn size của phiên này?'))return;try{await ensure();apply(await api('ho_so',{ho_so:{}}));status.textContent='Đã xóa hồ sơ tư vấn.';}catch(e){status.textContent=e.message;}},'secondary'));
  const ton=taoTrangThaiTon({root,itemsRoot,products,kiemTra:async masps=>{await ensure();return request('ton_kho_goi_y_v32',{masps});},hoi:(code,size)=>openChat(code,'Shop kiểm tra giúp tôi size '+size+' nhé.')});
  const muaSam=khoiTaoMuaSam({row,root,floating,albumRoot:itemsRoot,cacheKey:maBoNho(token,secret),request:async(op,payload)=>{await ensure();return request(op,payload);},
+ onAlbumChanged:()=>{ton.capNhatMau();observer?.disconnect();observer=null;for(const t of timers.values())clearTimeout(t);timers.clear();if(analytics)enableTracking();},onAlbumZoom:m=>queue('zoom',m),
  ask:c=>openChat(null,"Shop tư vấn giúp tôi mã "+c.masp+(c.size?" size "+c.size:"")+" nhé."),
  chatHeader:chatHead,chatOpen:()=>openChat(),home:()=>{chat.hidden=true;updateBadge();},
  quickSend:body=>enqueueSend('send',{body,client_id:crypto.randomUUID()},body,null),
@@ -102,6 +103,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  let requestChain=Promise.resolve();
  function api(op,payload={}){const task=requestChain.then(()=>request(op,payload));requestChain=task.catch(()=>{});return task;}
  async function request(op,payload={}){
+  if(op==='read')payload={...payload,mau_shop_phien:muaSam.mauShopPhien()};
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_favorites','ss_purchased','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
   try{const res=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'tuong_tac_khach_v211',args:{token,secret,op,payload}}),signal:controller.signal});
   const out=await res.json().catch(()=>({}));if(!res.ok){if(res.status===403&&document.body.dataset.ht15c==='1'&&/Không gian không còn quyền|mở lại trang chủ/i.test(out.error||'')){document.body.replaceChildren();location.reload();}const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}

@@ -13,9 +13,20 @@ async function load(im,url,t){
 }
 const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){observer.unobserve(e.target);const f=callbacks.get(e.target);callbacks.delete(e.target);f?.();}},{rootMargin:'240px'}):null;
 export function huyAnhDem(im){tickets.delete(im);callbacks.delete(im);observer?.unobserve(im);im.removeAttribute('src');im.removeAttribute('crossorigin');}
-export function taiAnhDem(im,url,full=url,priority=false){
+let waiting;
+function choDemAnh(){
+ if(controller()||!navigator.serviceWorker)return Promise.resolve();
+ if(!waiting)waiting=new Promise(resolve=>{
+  const sw=navigator.serviceWorker;
+  const done=()=>{clearTimeout(timer);sw.removeEventListener('controllerchange',done);resolve();};
+  const timer=setTimeout(done,1600);sw.addEventListener('controllerchange',done,{once:true});
+  if(controller())done();
+ });
+ return waiting;
+}
+export function taiAnhDem(im,url,full=url,priority=false,waitForWorker=false){
  huyAnhDem(im);im.dataset.ht14Src=url;im.dataset.ht14Full=full;const t=++serial;tickets.set(im,t);let current=url,retried=false;
  im.onerror=()=>{if(!valid(im,t))return;if(im.crossOrigin==='anonymous'){im.removeAttribute('crossorigin');im.src=current;return;}if(!retried&&current!==full){retried=true;current=full;void load(im,full,t);return;}im.onerror=null;huyAnhDem(im);im.classList.add('ss12-noimage');};
- const run=()=>void load(im,current,t);
+ const run=()=>{if(waitForWorker&&!controller())void choDemAnh().then(()=>load(im,current,t));else void load(im,current,t);};
  if(observer&&!priority){callbacks.set(im,run);observer.observe(im);}else{if(priority)im.fetchPriority='high';requestAnimationFrame(run);}
 }
