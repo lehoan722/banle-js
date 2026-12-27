@@ -1,5 +1,5 @@
 import {maBoNho} from './online_bo_nho_v16.js?v=16';
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=17';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=18';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v17.js?v=18';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=18';
@@ -82,7 +82,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  itemsRoot.before(root);
  privacy.append(btn('Xóa thông tin tư vấn size',async()=>{if(!confirm('Xóa thông tin tư vấn size của phiên này?'))return;try{await ensure();apply(await api('ho_so',{ho_so:{}}));status.textContent='Đã xóa hồ sơ tư vấn.';}catch(e){status.textContent=e.message;}},'secondary'));
  const ton=taoTrangThaiTon({root,itemsRoot,products,kiemTra:async masps=>{await ensure();return request('ton_kho_goi_y_v32',{masps});},hoi:(code,size)=>openChat(code,'Shop kiểm tra giúp tôi size '+size+' nhé.')});
- const muaSam=khoiTaoMuaSam({row,root,albumRoot:itemsRoot,cacheKey:maBoNho(token,secret),request:async(op,payload)=>{await ensure();return request(op,payload);},
+ const muaSam=khoiTaoMuaSam({row,root,floating,albumRoot:itemsRoot,cacheKey:maBoNho(token,secret),request:async(op,payload)=>{await ensure();return request(op,payload);},
  ask:c=>openChat(null,"Shop tư vấn giúp tôi mã "+c.masp+(c.size?" size "+c.size:"")+" nhé."),
  chatHeader:chatHead,chatOpen:()=>openChat(),home:()=>{chat.hidden=true;updateBadge();},
  quickSend:body=>enqueueSend('send',{body,client_id:crypto.randomUUID()},body,null),
