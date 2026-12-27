@@ -83,6 +83,7 @@ export function mountCRM({api,user,openLegacy,openSpace,openRoom,openMessages,op
   const w=el('article',null,'crm15-order');w.append(el('strong',o.tieu_de||o.makh||'Đơn online'),el('small',[o.makh,o.diadiem?.toUpperCase(),stamp(o.luc),'Mã '+String(o.ma_don).slice(0,8)].filter(Boolean).join(' · ')));
   w.append(el('span',o.status==='nhap'?'Đang chọn · chưa gửi':o.status==='da_doi_chieu'?'Đã đối chiếu hóa đơn POS':'Đã gửi · chưa đối chiếu POS','crm15-state'));
   const d=el('details');d.append(el('summary',(o.items?.length||0)+' dòng sản phẩm · Xem chi tiết'),lineItems(o.items));if(o.sohd)d.append(row('Hóa đơn POS',o.sohd));w.append(d);
+  if(o.lien_he?.phone)w.append(el('strong','Liên hệ: '+(o.lien_he.ten||'')+' · '+o.lien_he.phone),el('small','Số điện thoại khách tự khai · Chưa xác minh thẻ'));
   const a=buttons(btn('Mở hội thoại / xử lý đơn',()=>openRoom(o.phong_id)));if(code(o.makh))a.append(btn('Hồ sơ khách',()=>showProfile(o.makh),'crm15-btn secondary'));w.append(a);return w;
  }
  async function orders(){

@@ -77,3 +77,32 @@ export async function moTheV17(link){
  }
  await draw();
 }
+
+// Checkout for a guest: contact claim does NOT grant membership, balance or invoice access.
+export async function lienHeDatHang19a(link){
+ const d=await call('status',{link});
+ if(d.status==='confirmed')return true;
+ if(activeDialog?.open)return false;
+ return new Promise(resolve=>{
+  let accepted=false;
+  const dialog=el('dialog','','ht17-member-dialog');activeDialog=dialog;
+  dialog.addEventListener('close',()=>{dialog.remove();activeDialog=null;resolve(accepted);},{once:true});
+  const name=el('input'),phone=el('input'),check=el('input'),label=el('label'),note=el('p');
+  name.placeholder='Tên khách hàng';name.maxLength=120;name.autocomplete='name';name.value=d.name||'';name.setAttribute('aria-label','Tên khách hàng');
+  phone.placeholder='Số điện thoại';phone.type='tel';phone.maxLength=10;phone.autocomplete='tel';phone.value=d.phone||'';phone.setAttribute('aria-label','Số điện thoại');
+  check.type='checkbox';label.append(check,document.createTextNode(' Tôi xác nhận thông tin liên hệ này để shop xử lý đơn.'));
+  const ok=btn('Tiếp tục đặt hàng',async()=>{
+   const n=name.value.trim(),p=phone.value.trim();
+   if(!n||n.length>120||!/^0\d{9}$/.test(p)||!check.checked){note.textContent='Nhập tên, số điện thoại 10 số và tích xác nhận.';return;}
+   ok.disabled=true;try{
+    if(d.status!=='pending'||d.name!==n||d.phone!==p){
+     const r=await call('register',{link,name:n,phone:p,confirm:true});
+     if(r.status!=='confirmed'&&(r.status!=='pending'||r.phone!==p||r.name!==n))throw Error('Chưa lưu được liên hệ. Vui lòng thử lại.');
+    }
+    accepted=true;dialog.close();
+   }catch(e){note.textContent=e.message;ok.disabled=false;}
+  });
+  dialog.append(el('h2','Thông tin nhận đơn'),el('p','Shop dùng tên và số điện thoại để liên lạc về đơn này. Không cấp quyền thẻ thành viên hoặc trừ điểm tự động.'),name,phone,label,ok,btn('Hủy',()=>dialog.close(),'ht17-share'),note);
+  document.body.append(dialog);dialog.showModal();
+ });
+}
