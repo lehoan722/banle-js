@@ -1,128 +1,86 @@
-<!DOCTYPE html>
-<html lang="vi">
+<!doctype html><html lang="vi" style="background:#111c2b"><head><meta charset="utf-8"/><meta name="referrer" content="no-referrer"/><meta name="viewport" content="width=device-width,initial-scale=1"/><link rel="stylesheet" href="./scripts/online_tuong_tac_v211.css?v=211vn"><link rel="stylesheet" href="./scripts/online_thong_bao_khach_v2112.css?v=2112vn"><link rel="stylesheet" href="./scripts/online_hoi_thoai_v2113.css?v=2113"><link rel="stylesheet" href="./scripts/online_nhu_cau_v212.css?v=32a"><title>Mua sắm cá nhân - Hoàn Tuyết</title><style>body{font-family:Arial,sans-serif;margin:0;color:#1e293b;background:#f3f5f7}header{background:#153f6c;color:#fff;padding:10px;text-align:center}main{max-width:1080px;margin:auto;padding:15px}h1{font-size:20px;margin:8px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:15px}.card{padding:12px;background:white;border-radius:12px;box-shadow:0 2px 7px #ddd}.card img{width:100%;height:300px;object-fit:contain}.price{font-size:19px;color:#a21b28;font-weight:bold}.desc{color:#526277}#status{font-weight:bold;text-align:center;margin:35px}
+.card img{cursor:zoom-in}
+body.album-modal-open{overflow:hidden}
+#album-image-viewer[hidden]{display:none!important}
+#album-image-viewer{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px}
+#album-image-viewer img{max-width:96vw;max-height:calc(100dvh - 105px);height:auto;width:auto;object-fit:contain}
+.album-image-top{width:100%;display:flex;align-items:center;justify-content:space-between;color:white;font-size:17px;font-weight:bold;gap:10px}
+#album-image-close{border:0;border-radius:8px;background:#fff;color:#111;font-size:18px;padding:12px;cursor:pointer}
+@media(max-width:600px){main{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card{padding:8px;overflow-wrap:anywhere}.card img{height:180px}.card h3{font-size:14px}.price{font-size:16px}.desc{font-size:12px}}
+.old-price{color:#64748b;font-weight:normal;font-size:.82em;margin-right:4px}.price{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline}</style><link rel="stylesheet" href="./scripts/online_ai_tu_van_v2131.css?v=21312">
+<link rel="stylesheet" href="./scripts/online_the_san_pham_v21313a.css?v=21313b">
+<link rel="stylesheet" href="./scripts/online_giao_dien_toan_man_hinh.css?v=21313b">
+<link rel="stylesheet" href="./scripts/online_gon_v17.css?v=18"><link rel="stylesheet" href="./scripts/online_mua_sam_v1.css?v=16"><link rel="stylesheet" href="/scripts/online_trung_tam_v141b.css?v=142b"><link rel="preload" as="image" href="./anh_nhom_smartshop/nhom_lon_0.webp"><link rel="preload" as="image" href="./anh_nhom_smartshop/nhom_lon_2.webp"><script src="./scripts/zaloConfig.js"></script><link rel="stylesheet" href="/scripts/online_mua_sam_mo_v17.css?v=17"></head><body class="ht-ss12-page ss12-sparkle ss12-sale-fx" data-ss-theme="navy"><script>
+try{const c=JSON.parse(localStorage.getItem('ht_ss121_style')||'null');if(c&&['navy','dark','light'].includes(c.theme)){document.body.dataset.ssTheme=c.theme;document.body.classList.toggle('ss12-sparkle',c.sparkle!==false);document.body.classList.toggle('ss12-sale-fx',c.sale_effect!==false);if(/^smartshop-v12\/[a-f0-9-]{36}\.webp$/.test(c.background||''))document.body.style.setProperty('--ss12-bg-image','url("https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/'+c.background+'")');document.documentElement.style.background=c.theme==='light'?'#f1f4f7':c.theme==='dark'?'#131313':'#111c2b';}}catch{}
+</script><header><h2 class="ht-ss12-brand">HOÀNTUYẾT</h2><div class="ht-ss12-subtitle">SINCE 2004</div></header><main><h1 id="title"></h1><p class="desc">Giá và tình trạng hàng được kiểm tra lại khi chọn mua.</p><p id="ht14b-invite-status" role="status" hidden></p><p id="status">Đang mở không gian mua sắm…</p><section id="ht141b-tb" hidden aria-live="polite"></section><section id="ht14-home-preview"><h2 id="ht14-home-preview-title" class="ht-ss12-cat-title">Khám phá bộ sưu tập</h2><div id="ht14-home-preview-grid" class="ht-ss-group-grid ht-ss12-home-cats" aria-busy="true"><div class="ht-ss12-skeleton" aria-label="Đang tải nhóm hàng"></div><div class="ht-ss12-skeleton" aria-hidden="true"></div></div></section><div class="grid" id="items"></div></main>
+<div id="album-image-viewer" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" hidden>
+  <div class="album-image-top"><span id="album-image-caption"></span><button id="album-image-close" type="button">✕ Đóng</button></div>
+  <img id="album-image-full" alt="Ảnh sản phẩm lớn" />
+</div>
+<script type="module">
+import {phongAnh} from "./scripts/online_giao_dien_v17.js?v=18";
+import {nutNhom} from "./scripts/online_smartshop_giao_dien_v12.js?v=16";
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+// Public anon key, khong phai service_role. Chinh duong dan/anon key dang dung trong AuthModule.
+const endpoint='https://rddjrmbyftlcvrgzlyby.supabase.co';
+const anon='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJkZGpybWJ5ZnRsY3ZyZ3pseWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDY3NjU4MDQsImV4cCI6MjA2MjM0MTgwNH0.-0xtqxn6b9OBz4unTTvJ4klxizWhHa1iSuYGm7cOYTM';
+const viewer=document.getElementById('album-image-viewer');
+const fullImg=document.getElementById('album-image-full');
+function closeLargeImage(){viewer.hidden=true;fullImg.removeAttribute('src');document.body.classList.remove('album-modal-open');}
+document.getElementById('album-image-close').addEventListener('click',closeLargeImage);
+viewer.addEventListener('click',e=>{if(e.target===viewer)closeLargeImage();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!viewer.hidden)closeLargeImage();});
+function showLargeImage(src,title){fullImg.src=src;fullImg.alt=title;document.getElementById('album-image-caption').textContent=title;viewer.hidden=false;document.body.classList.add('album-modal-open');document.getElementById('album-image-close').focus();}
+const {resolveEntry,renderPublic}=await import('/scripts/online_mua_sam_mo_v17.js?v=17');
+const status=document.getElementById('status');let id=new URLSearchParams(location.search).get('t');
+const preview14b=new URLSearchParams(location.search).get('preview')==='1';
+let entry;try{entry=await resolveEntry(id,preview14b);}catch(e){entry={action:'error'};status.textContent=e.message+' · Tải lại trang để thử.';}
+if(entry.link)id=entry.link;
+if(entry.action==='public'){renderPublic(entry.enabled);}else if(entry.action!=='error'){
+// Display public category thumbnails immediately from the last valid menu, but never enable navigation before authorization.
+if(!preview14b&&id)try{
+ const saved=JSON.parse(localStorage.getItem('ht_v14b_gio')||'null');
+ const key='ht_ss15c_menu_'+(saved?.gio===id?saved.cs||'legacy':'legacy');
+ const c=JSON.parse(localStorage.getItem(key)||'null');
+ if(c&&Date.now()-c.at<86400000&&Array.isArray(c.groups)){
+  const grid=document.getElementById('ht14-home-preview-grid');grid.replaceChildren();
+  for(const [j,g] of c.groups.entries()){const b=nutNhom(g,null,c.giaodien?.config||{},null,j<2);b.setAttribute('aria-disabled','true');b.tabIndex=-1;grid.append(b);}
+ }
+}catch{}
 
-  <title>Shop Hoàn Tuyết - Men Fashion</title>
-  <meta name="description" content="Shop Hoàn Tuyết - Thời trang nam, giày dép, phụ kiện nam tại Thái Nguyên." />
+const {open15c,explain15c}=await import('./scripts/online_khong_gian_khach_v15c.js?v=16');
+const kg14b=import('./scripts/online_khong_gian_khach_v14b.js?v=14b');
+if(!preview14b)void kg14b.then(m=>m.dangKyDemAnh()).catch(()=>{});
+if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ.';}else{
+  let data=null,error=null,access=null;
+  try{access=await open15c(id,{preview:preview14b});if(['ok','preview','guest'].includes(access.status))data=access.album;
+   else if(access.status==='legacy'){if(!preview14b)await (await kg14b).khoiTaoNhanThe(id);
+  try{const r=await fetch(endpoint+'/rest/v1/rpc/online_v2_xem_gio',{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+anon,'Content-Type':'application/json'},body:JSON.stringify({p_token:id}),cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(18000):undefined});if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();}catch(e){error=e;}
+  if(!data&&!preview14b){try{const d=await (await kg14b).apiKhongGian('empty',{link:id});if(d){data=d;error=null;}}catch{}}
 
-  <link rel="stylesheet" href="home.css" />
-</head>
-
-<body>
-  <div class="top-bar">
-    <div>SHOP HOÀN TUYẾT | MEN FASHION</div>
-    <div>
-      <a href="tel:0835190402">GỌI NGAY</a>
-      <a href="#stores">TÌM CỬA HÀNG</a>
-      <a href="https://app.hoantuyet.vn" target="_blank">ĐĂNG NHẬP HỆ THỐNG</a>
-    </div>
-  </div>
-
-  <header class="header">
-    <div class="logo">HOÀN TUYẾT</div>
-
-    <nav class="menu">
-      <a href="#">TRANG CHỦ</a>
-      <a href="#products">ÁO</a>
-      <a href="#products">QUẦN</a>
-      <a href="#products">GIÀY DÉP</a>
-      <a href="#products">PHỤ KIỆN</a>
-      <a href="#sale">KHUYẾN MÃI</a>
-    </nav>
-
-    <button class="menu-toggle" onclick="toggleMenu()">☰</button>
-  </header>
-
-  <section class="hero" id="heroSlider">
-    <div class="hero-content">
-      <p class="sub-title">MEN FASHION</p>
-      <h1>HOÀN TUYẾT</h1>
-      <h2>Phong cách nam giới hiện đại</h2>
-      <p>
-        Thời trang nam, giày dép và phụ kiện được chọn lọc theo phong cách lịch sự,
-        trẻ trung, dễ mặc hằng ngày.
-      </p>
-
-      <div class="hero-buttons">
-        <a class="btn primary" href="#products">Xem sản phẩm</a>
-        <a class="btn secondary" href="https://zalo.me/" target="_blank">Chat Zalo</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="categories" id="products">
-    <h2>Danh mục nổi bật</h2>
-
-    <div class="category-grid">
-      <div class="category-card">
-        <div class="category-img">ÁO NAM</div>
-        <h3>Áo nam</h3>
-        <p>Áo thun, polo, sơ mi, áo khoác.</p>
-      </div>
-
-      <div class="category-card">
-        <div class="category-img">QUẦN NAM</div>
-        <h3>Quần nam</h3>
-        <p>Quần âu, kaki, jean, short.</p>
-      </div>
-
-      <div class="category-card">
-        <div class="category-img">GIÀY DÉP</div>
-        <h3>Giày dép</h3>
-        <p>Giày da, sandal, dép nam.</p>
-      </div>
-
-      <div class="category-card">
-        <div class="category-img">PHỤ KIỆN</div>
-        <h3>Phụ kiện</h3>
-        <p>Ví, thắt lưng, túi, phụ kiện nam.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="sale-section" id="sale">
-    <div>
-      <p class="sub-title">ƯU ĐÃI TẠI SHOP</p>
-      <h2>Quét mã - nhận ưu đãi - tích điểm khách hàng</h2>
-      <p>
-        Khách hàng có thể đăng ký thông tin, tích điểm mua hàng và nhận thông báo
-        khuyến mãi từ Shop Hoàn Tuyết.
-      </p>
-    </div>
-
-    <a class="btn primary" href="/dangky.html">Đăng ký khách hàng</a>
-  </section>
-
-  <section class="stores" id="stores">
-    <h2>Hệ thống cửa hàng</h2>
-
-    <div class="store-card">
-      <h3>Cơ sở 1</h3>
-      <p><b>Shop Hoàn Tuyết - Cơ sở 1</b></p>
-      <p>Số nhà 540, đường Ba Tháng 2, phường Tích Lương, tỉnh Thái Nguyên</p>
-      <a href="tel:0916747401">Gọi cơ sở 1</a>
-    </div>
-
-    <div class="store-card">
-      <h3>Cơ sở 2</h3>
-      <p><b>Shop Hoàn Tuyết - Cơ sở 2</b></p>
-      <p>Số nhà 561, đường Lương Ngọc Quyến, phường Phan Đình Phùng, tỉnh Thái Nguyên</p>
-      <a href="tel:0835190402">Gọi cơ sở 2</a>
-    </div>
-
-  </section>
-
-  <footer class="footer">
-    <h2>SHOP HOÀN TUYẾT</h2>
-    <p>Men Fashion - Thời trang nam</p>
-    <p>© 2026 Shop Hoàn Tuyết. All rights reserved.</p>
-  </footer>
-
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="home.js"></script>
-</body>
-
-</html>
+   }else{status.textContent=explain15c(access.status);}
+  }catch(e){error=e;}
+  if(!error&&!data&&!preview14b&&entry.enabled!==false){renderPublic(true);}else if(error||!data){document.getElementById('ht14-home-preview').hidden=true;if(!access||access.status==='legacy'||error)status.textContent=error?'Không tải được album. Vui lòng tải lại trang.':'Album không tồn tại, đã bị thu hồi hoặc đã hết hạn.';}else{
+    status.hidden=true;
+    if(access?.status==='guest'){document.body.dataset.ht17Guest='1';document.body.dataset.ht15cCs=access.cs||'';}
+    if(access?.status==='ok'){document.body.dataset.ht15c='1';document.body.dataset.ht15cCs=access.cs||'';document.body.dataset.ht15cJoined=access.joined?'1':'0';}
+    document.getElementById('title').textContent=data.tieu_de||'Giỏ tư vấn';
+    for(const p of (data.items||[])){
+      const card=document.createElement('article');card.className='card';card.dataset.ht211Masp=p.masp;
+      const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=p.tensp||p.masp;
+      img.dataset.ssSrc='https://rddjrmbyftlcvrgzlyby.supabase.co/storage/v1/object/public/anhsanpham/'+encodeURIComponent(p.masp)+'.JPG';if(new URLSearchParams(location.search).get('preview')==='1')img.src=img.dataset.ssSrc;else img.hidden=true;
+      img.title='Bấm để xem ảnh lớn';img.addEventListener('click',()=>phongAnh(img.dataset.ssSrc,p.masp)); 
+      img.onerror=()=>{if(!img.getAttribute('src'))return;img.style.display='none';const note=document.createElement('p');note.textContent='Sản phẩm chưa có ảnh';card.prepend(note);};
+      const h=document.createElement('h3');h.textContent=p.tensp||p.masp;
+      const code=document.createElement('div');code.className='desc';code.textContent='Mã: '+p.masp+(p.size?' · Size: '+p.size:'');
+      const price=document.createElement('p');price.className='price';const gross=Number(p.gia_bao),net=Number(p.gia_sau_km??p.gia_bao);const fmt=n=>n.toLocaleString('vi-VN')+' đ';
+      if(net<gross){const old=document.createElement('del');old.className='old-price';old.textContent=fmt(gross);price.append(old,document.createTextNode(' '));}const final=document.createElement('span');final.textContent=fmt(net);price.append(final);
+      const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
+      card.append(img,code,price,note);document.getElementById('items').append(card);
+    }
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=17');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
+    if(!preview14b&&access?.status!=='guest')void import('./scripts/online_tb_khach_v141b.js?v=15c').then(m=>m.khoiTaoThongBao(id)).catch(()=>{});
+  }
+}
+}
+</script></body></html>
