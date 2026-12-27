@@ -1,5 +1,5 @@
 import {maBoNho} from './online_bo_nho_v16.js?v=16';
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=16';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=17';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v17.js?v=18';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=18';
@@ -76,9 +76,9 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
    try{await ensure();const d=await api('ma_ghep_v17');window.alert('Mã thiết bị '+d.ma+' (10 phút). Chỉ đưa mã này cho nhân viên Hoàn Tuyết. Sau khi shop duyệt hãy tải lại trang.');}
    catch(e){status.textContent=e.message;}
  },'secondary');
- if(document.body.dataset.ht15c!=='1')privacy.append(khoiPhuc);
+ if(document.body.dataset.ht15c!=='1'&&document.body.dataset.ht17Guest!=='1')privacy.append(khoiPhuc);
  privacy.append(el('p','Số đo và size bạn tự cung cấp trong tin nhắn có thể được lưu vào thông tin tư vấn của phòng. Bạn có thể đề nghị sửa qua tin nhắn hoặc xóa bằng nút bên dưới. Nếu mua hộ, hãy nói rõ trước khi gửi số đo.'));
- if(document.body.dataset.ht15c!=='1')privacy.append(btn('Kết thúc phiên trên thiết bị này',()=>{if(confirm('Kết thúc phiên? Để xem lại hội thoại cũ, bạn cần liên hệ shop xác nhận thiết bị.')){try{localStorage.removeItem(storageKey);localStorage.removeItem(alertKey);}catch{}location.reload();}},'secondary'));
+ if(document.body.dataset.ht15c!=='1'&&document.body.dataset.ht17Guest!=='1')privacy.append(btn('Kết thúc phiên trên thiết bị này',()=>{if(confirm('Kết thúc phiên? Để xem lại hội thoại cũ, bạn cần liên hệ shop xác nhận thiết bị.')){try{localStorage.removeItem(storageKey);localStorage.removeItem(alertKey);}catch{}location.reload();}},'secondary'));
  itemsRoot.before(root);
  privacy.append(btn('Xóa thông tin tư vấn size',async()=>{if(!confirm('Xóa thông tin tư vấn size của phiên này?'))return;try{await ensure();apply(await api('ho_so',{ho_so:{}}));status.textContent='Đã xóa hồ sơ tư vấn.';}catch(e){status.textContent=e.message;}},'secondary'));
  const ton=taoTrangThaiTon({root,itemsRoot,products,kiemTra:async masps=>{await ensure();return request('ton_kho_goi_y_v32',{masps});},hoi:(code,size)=>openChat(code,'Shop kiểm tra giúp tôi size '+size+' nhé.')});
@@ -171,5 +171,5 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  setInterval(()=>{if(!document.hidden&&started&&Date.now()-lastPollAt>=(realtime?.healthy?10000:4500))void poll();},1000);setInterval(()=>{if(!document.hidden)void flush();},5000);
  window.addEventListener('pagehide',()=>{rtClosed=true;realtime?.dong();realtime=null;});window.addEventListener('pageshow',()=>{rtClosed=false;if(started){void connectRealtime(rtKey);void poll();}});window.addEventListener('focus',()=>{if(started)void poll();});
  // Tao phien khi vao gio, ke ca chua bam chat, de hien dien va luot xem hoat dong.
- if(!document.hidden)ensure().catch(e=>{status.textContent=e.message;rtState(false);});
+ if(!document.hidden)ensure().then(()=>{try{const a=JSON.parse(sessionStorage.getItem('ht_ss17_intent')||'null');sessionStorage.removeItem('ht_ss17_intent');if(a?.link===token)void muaSam.moTheoY(a);}catch{}}).catch(e=>{status.textContent=e.message;rtState(false);});
 }

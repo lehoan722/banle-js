@@ -1,3 +1,4 @@
+import {renderGuests} from './online_crm_khach_v17.js?v=17';
 // CRM V1.5B. No customer tokens, localStorage, direct DB access or extra polling.
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;};
 const btn=(text,fn,cls='crm15-btn')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
@@ -50,6 +51,7 @@ export function mountCRM({api,user,openLegacy,openSpace,openRoom,openMessages,op
   const f=el('form',null,'crm15-search');const search=el('button','Tìm khách','crm15-btn');search.type='submit';f.append(kw,search);f.onsubmit=e=>{e.preventDefault();customerKeyword=kw.value.trim();customerPage=0;show('customers');};
   const header=top('Trung tâm khách hàng','Quản lý mua sắm, tư vấn và đơn hàng trên cùng một hồ sơ.');
   const welcome=el('div',null,'crm15-welcome');welcome.append(header,f,btn('＋ Tạo / mở không gian khách hàng',()=>openSpace(),'crm15-btn gold'));
+  if(user.admin)welcome.append(btn('Khách online / Cửa hàng công khai',()=>show('guests'),'crm15-btn secondary'));
   const stats=el('div',null,'crm15-metrics');
   for(const [label,val,fn] of [['Chưa đọc',snapshot?groups.filter(x=>x.unread).length:'—',()=>openMessages('unread')],['Đang mua sắm',snapshot?groups.filter(x=>x.online).length:'—',()=>openMessages('online')],['Cần hỗ trợ',snapshot?groups.filter(x=>x.needs).length:'—',()=>{filter='needs';show('care');}],['Đơn khách gửi','Xem đơn',()=>{orderCustomer=null;orderPage=0;orderMode='sent';show('orders');}]]){const b=btn('',fn,'crm15-metric');b.append(el('small',label),el('strong',val));stats.append(b);}
   const recent=section('Khách hàng gần đây');recent.append(el('p',snapshot?'Gộp theo mã khách từ tối đa 100 không gian được cấp quyền. Cập nhật '+stamp(lastRefresh):'Đang đợi dữ liệu hội thoại…','crm15-muted'));
@@ -128,7 +130,7 @@ export function mountCRM({api,user,openLegacy,openSpace,openRoom,openMessages,op
   const list=section('Khách hàng cần theo dõi');const data=groups.filter(x=>filter==='all'||x[filter]);for(const r of data)list.append(customerCard(r));if(!data.length)list.append(empty(snapshot?'Không có khách phù hợp.':'Đang đợi dữ liệu hội thoại…'));
   content.replaceChildren(head,select,list);
  }
- function show(key='home'){if(!live)return;seq++;view=key;returnCRM();clear();active(key);if(key==='home')home();else if(key==='customers')void customers();else if(key==='orders')void orders();else if(key==='care')care();window.scrollTo(0,0);}
+ function show(key='home'){if(!live)return;seq++;view=key;returnCRM();clear();active(key);if(key==='home')home();else if(key==='customers')void customers();else if(key==='orders')void orders();else if(key==='care')care();else if(key==='guests'&&user.admin)void renderGuests({api,content,openRoom});window.scrollTo(0,0);}
  function refreshRows(rows){if(!live)return;snapshot=Array.isArray(rows)?rows.slice():[];lastRefresh=Date.now();if(app.dataset.crmMode==='crm'&&view==='home'&&!content.contains(document.activeElement))home();else if(app.dataset.crmMode==='crm'&&view==='care'&&!content.contains(document.activeElement))care();}
  function resume(){if(view==='profile'&&profileCode)void showProfile(profileCode);else show(view);}
  window.addEventListener('ht-online-v2-het-phien',()=>{live=false;seq++;snapshot=null;content.replaceChildren();root.hidden=true;},{once:true});

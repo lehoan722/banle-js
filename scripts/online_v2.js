@@ -1,6 +1,6 @@
 import {linkKhach15c,loiMoi15c,copy15c,zalo15c} from './online_loi_moi_v15c.js?v=15c';
 // HOANTUYET ONLINE V2 — SMART AUTH: doc lap phien ban hang/CRM.
-import {mountCRM} from './online_crm_v15b.js?v=15c';
+import {mountCRM} from './online_crm_v15b.js?v=17';
 import {hubCRMChinhThuc} from './online_ai_search_hub_crm_v12.js?v=14';
 import {taoStockQuickOnline} from './stockQuickPopup_online.js?v=312';
 import {TRANSFER_KEY,DRAFT_KEY} from './gioHangBridge.js?v=3101';

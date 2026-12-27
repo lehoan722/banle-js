@@ -1,0 +1,9 @@
+.ht17-public{margin:12px 0;padding:14px;background:#172a3b;border:1px solid #42576a;border-radius:16px;color:#fff}
+.ht17-public-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ht17-public-grid button,.ht17-share,.ht17-member-dialog button{border:1px solid #496478;border-radius:10px;background:#1c4056;color:#fff;min-height:44px;padding:9px;font-size:15px;cursor:pointer}
+.ht17-public-grid button{min-height:84px}
+.ht17-share{width:100%;margin-top:8px}.ht17-note{color:#dcc38d;min-height:1em}
+.ht17-member-dialog{background:#142333;color:#f5f7fa;border:1px solid #b99c61;border-radius:16px;width:min(90vw,420px);max-height:85dvh;padding:20px;overflow:auto}
+.ht17-member-dialog::backdrop{background:#0009}.ht17-member-dialog h2{color:#e7ca91;margin-top:0}
+.ht17-member-dialog input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;min-height:46px;margin:10px 0;border:1px solid #6b8292;border-radius:8px;padding:10px;background:#fff;color:#132534;font-size:16px}
+.ht17-member-dialog label{display:block;margin:12px 0}.ht17-member-dialog canvas{display:block;max-width:100%;margin:16px auto;background:white}.ht17-member-dialog a{color:#e6ce98}.ht17-code{font-size:24px;letter-spacing:2px;color:#f0d69e}
