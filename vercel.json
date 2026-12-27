@@ -27,6 +27,7 @@
     }
   ],
   "rewrites": [
+    {"source": "/muasam", "destination": "/hoantuyet_gio_tuvan.html"},
     {
       "source": "/api/zalo/callback",
       "destination": "/api/zalo?__zalo_action=callback"
