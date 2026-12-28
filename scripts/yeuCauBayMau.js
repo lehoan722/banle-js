@@ -1,3 +1,4 @@
+import { bmFetch, openBayMauV22 } from "./bayMauV22.js?v=20261228-v22";
 // Module YÊU CẦU BÀY MẪU cho trang Tìm kiếm nhanh.
 // Chỉ hiện nút BM; dữ liệu chỉ được tải và popup chỉ mở khi người dùng bấm nút.
 
@@ -35,7 +36,7 @@ function addStyles() {
       display:flex;align-items:flex-start;justify-content:center;padding:8px 6px;
     }
     #${OVERLAY_ID} .ybm-box{
-      width:min(860px,calc(100vw - 12px));height:70vh;height:70dvh;
+      width:min(830px,calc(100vw - 12px));height:70vh;height:70dvh;
       max-height:70vh;max-height:70dvh;background:#f7e0b3;border-radius:8px;
       box-shadow:0 8px 28px rgba(0,0,0,.34);overflow:hidden;
       display:flex;flex-direction:column;font-size:16px;color:#172033;
@@ -607,20 +608,24 @@ async function openFromButton(button) {
   button.disabled = true;
   showLoadingPopup();
   try {
-    const tasks = await loadTasks();
-    if (!tasks.length) {
-      removePopup();
-      alert("Hiện tại không có yêu cầu bày mẫu sản phẩm.");
-      return;
-    }
-    showPopup(tasks);
+    const { supabase, diadiem } = moduleContext;
+    const manv = getCurrentStaffCode();
+    const initial = await bmFetch(supabase, diadiem, manv, 'mt');
+    document.getElementById(OVERLAY_ID)?.remove();
+    const handle = openBayMauV22({supabase,diadiem,manv,mode:'mt',initial,
+      onStock:(masp,anchor)=>{
+        const code=String(masp||'').trim().toUpperCase();
+        if(typeof window.stockQuickPopup==='function')window.stockQuickPopup(code);
+        else window.StockQuick?.showFor?.(anchor,code);
+      },
+      onClose:()=>{popupOpen=false;currentToggleClose=null;}
+    });
+    currentToggleClose = handle.close;
   } catch (error) {
     removePopup();
     console.error("Lỗi tải yêu cầu bày mẫu:", error);
     alert("Không tải được yêu cầu bày mẫu: " + (error?.message || error));
-  } finally {
-    button.disabled = false;
-  }
+  } finally { button.disabled = false; }
 }
 
 export function moYeuCauBayMau() {

@@ -1,3 +1,4 @@
+import { bmEnforceBeforeChamCong } from "./bayMauV22.js?v=20261228-v22";
 // scripts/chamcong.js
 
 // Dùng chung cơ chế đăng nhập như trang Up ảnh nhanh
@@ -458,7 +459,7 @@ function pickTaskImage(kind = "before") {
             border-radius: 14px;
             padding: 18px;
             width: 92%;
-            max-width: 360px;
+            max-width: 330px;
             text-align: center;
             font-family: Arial, sans-serif;
         `;
@@ -1209,34 +1210,14 @@ function showBayMauPopupChamCong(tasks, { diadiem, manv }) {
 // Hàm ép người dùng xử lý bày mẫu trước khi chấm công
 async function enforceBayMauBeforeChamCong({ diadiem }) {
     const manv = localStorage.getItem("manv");
-    if (!manv) return;
-
-    while (true) {
-        const tasks = await fetchBayMauTasksForChamCong({ diadiem, manv });
-        if (!tasks.length) {
-            // Không còn nhiệm vụ nào → cho vào chấm công luôn
-            return;
+    const sp = await ensureSupabase();
+    return bmEnforceBeforeChamCong({supabase:sp,diadiem,manv,
+        onStock:(masp,anchor)=>{
+            if(typeof window.stockQuickPopup==="function") window.stockQuickPopup(masp);
+            else window.StockQuick?.showFor?.(anchor,masp);
         }
-
-        // Chỉ chặn theo các dòng chưa bày mẫu & chưa có ghi chú
-        const needAction = tasks.filter((t) => !t.baymau_by && !t.baymau_note);
-        if (!needAction.length) {
-            // Tất cả dòng đã có người bày hoặc có ghi chú → cho qua
-            return;
-        }
-
-        const ok = await showBayMauPopupChamCong(needAction, { diadiem, manv });
-        if (!ok) {
-            // Nếu lưu bị lỗi thì dừng, tránh kẹt vòng lặp
-            return;
-        }
-
-        // Sau khi lưu thành công, vòng while sẽ gọi lại RPC,
-        // nếu vẫn còn dòng chưa bày + chưa ghi chú thì lại hiện popup tiếp.
-    }
+    });
 }
-
-
 
 // ====== CHẶN TAN CA KHI CÒN ĐẶT HÀNG KHẨN CẤP ======
 
@@ -1349,7 +1330,7 @@ function showUrgentOrdersPopupChamCong(rows, { diadiem, manv }) {
         body.style.cssText = "flex:1;overflow:auto;background:#fff;padding:8px;";
 
         const table = document.createElement("table");
-        table.style.cssText = "width:100%;border-collapse:collapse;min-width:760px;";
+        table.style.cssText = "width:100%;border-collapse:collapse;min-width:730px;";
         table.innerHTML = `
             <thead>
                 <tr style="background:#fca5a5;position:sticky;top:0;z-index:2;">
@@ -3584,7 +3565,8 @@ function attachChamCongButtons(diadiem) {
             // Chỉ nhắc bày mẫu cho các sự kiện KHÁC VÀO CA
 
             if (su_kien !== "VAOCA") {
-                await enforceBayMauBeforeChamCong({ diadiem });
+                const bayMauOk = await enforceBayMauBeforeChamCong({ diadiem });
+                if (!bayMauOk) return;
             }
 
             // 4b) CHỈ TAN CA THỦ CÔNG: bắt buộc xử lý hết Đặt hàng khẩn cấp
