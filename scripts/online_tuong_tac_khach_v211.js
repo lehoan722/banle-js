@@ -1,6 +1,6 @@
 import {tachHanhDong19a} from './online_ai_hanh_dong_v19a.js?v=19a';
 import {maBoNho} from './online_bo_nho_v16.js?v=19a2';
-import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a2';
+import {khoiTaoMuaSam} from './online_mua_sam_v1.js?v=19a4';
 import {anhKhach,theGon,anhThamChieu} from './online_giao_dien_v181.js?v=181';
 import {taoLichSu,nhomTheSanPham,canNhanVien,tenNguonAI} from './online_lich_su_hoi_thoai.js?v=18';
 import {taoTrangThaiTon} from './online_nhu_cau_v212.js?v=19a1';

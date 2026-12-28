@@ -50,3 +50,12 @@
 
 /* V16: sentinel for progressive loading; group header spans both columns. */
 .ht-ss16-sentinel{height:2px;min-height:2px}.ht-ss-cards>[data-ss16-group]{grid-column:1/-1;margin:8px 0 2px}
+
+/* V1.9A.4: full-width purchase action on shop album, keep same cart API. */
+.ht-ss12-album .ht19-album-size{display:block;width:100%;min-height:40px;font-size:14px;border:1px solid #a5b8c6;border-radius:7px;background:#f7fafc;color:#193447;padding:6px}
+.ht-ss12-album .ht19-album-actions .ht-ss-card-actions{grid-template-columns:1fr 1fr;gap:5px}
+.ht-ss12-album .ht19-album-actions [data-ss-album-buy]{grid-column:1/-1;grid-row:1;min-height:44px!important;font-size:15px!important;font-weight:700;background:#196896;color:white}
+.ht-ss12-album .ht19-album-actions [data-ss-album-buy][aria-pressed=true]{background:#d7f0e1;color:#1d6549}
+.ht-ss12-album .ht19-buy-status{margin:3px 0;font-size:13px;font-weight:600;color:#206442;overflow-wrap:anywhere}
+.ht-ss12-album .ht19-buy-status:empty{display:none}
+.ht-ss12-album .ht19-buy-status.ht19-buy-error{color:#a9162c;background:#fff0f1;border-radius:5px;padding:6px}

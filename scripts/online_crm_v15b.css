@@ -94,3 +94,42 @@
 }
 
 .crm15-btn.danger{background:#78373b;color:#fff;border-color:#a65c5e}.crm15-btn.danger:disabled{opacity:.5}.crm15-person .crm15-actions input[type=checkbox]{width:20px;height:20px;flex:0 0 auto;accent-color:#d8bf8b}
+
+/* SMART CRM WORKSPACE V1.9A.4 */
+.ht15b-admin #onlineAccountTools{display:none;flex-basis:100%;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.ht15b-admin #mobileAccountToggle[aria-expanded=true]+#onlineAccountTools{display:grid}
+.crm19-settings-group{background:#20394b;border:1px solid #486475;border-radius:9px;padding:10px;min-width:0}
+.crm19-settings-group summary,.crm19-fold summary{cursor:pointer;color:#f0d8a4;font-weight:700;line-height:1.4}
+.crm19-settings-group .crm15-actions{margin:8px 0 0;overflow-wrap:anywhere}
+.crm19-settings-group button{white-space:normal}
+#crm19GlobalAI{flex:1 0 100%;min-width:0}
+#crm19GlobalAI .ht211-status{color:#d8e5ee}
+.crm19-fold[open] summary{margin-bottom:12px}
+.crm19-guest{border-top:1px solid #435b6a;padding:12px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
+.crm19-guest h3{flex:1 0 100%;margin:0}.crm19-guest p{margin:0;color:#c9d8e2;font-size:14px}
+.crm19-guest label{display:flex;align-items:center;gap:5px}
+.crm19-guest input[type=checkbox]{width:21px;height:21px;min-height:0;accent-color:#debf84}
+.crm19-guest .crm15-actions{margin:0}
+.crm19-unread{position:absolute;right:6px;top:3px;background:#ae283c;color:#fff;border-radius:12px;padding:1px 5px;font-size:11px}
+.crm15-tab{position:relative}
+.crm19-chat-short{display:flex;flex-wrap:wrap;gap:5px}
+.crm19-chat-short button{font-size:13px;min-height:38px}
+#phongTuVanPanel .ht313-staff-head h3{font-size:17px!important}
+@media(min-width:761px){
+ .ht15b-admin:has(#app[data-crm-mode=crm]:not([hidden])) main{max-width:1600px;padding-left:210px}
+ .ht15b-admin #app:is([data-crm-mode=crm],[data-crm-mode=chat]) .crm15-nav{position:fixed;left:12px;top:148px;bottom:auto;width:178px;display:flex;flex-direction:column;gap:5px;z-index:95001;margin:0}
+ .ht15b-admin #app:is([data-crm-mode=crm],[data-crm-mode=chat]) .crm15-tab{flex-direction:row;justify-content:flex-start;gap:9px;min-height:48px;padding:10px!important;text-align:left}
+ .ht15b-admin.ht313-nhan-vien-mo-chat #app[data-crm-mode=chat] .crm15-nav{top:12px}
+ .ht15b-admin #app[data-crm-mode=chat] #phongTuVanPanel.ht313-dang-mo{left:calc(var(--ht313-left,0px) + 202px);width:calc(var(--ht313-width,100vw) - 202px)}
+ .ht15b-admin #app[data-crm-mode=crm] .crm15-metrics{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+}
+@media(max-width:760px){
+ .ht15b-admin #onlineAccountTools{grid-template-columns:1fr}
+ .crm19-guest p{flex:1 0 100%}
+ .crm19-chat-short button{flex:1;padding:6px}
+ .crm15-content .crm15-actions{gap:5px}
+}
+
+.ht15b-admin #onlineAccountTools [hidden],.crm19-unread[hidden]{display:none!important}
+.ht15b-admin #onlineAccountTools .crm19-settings-group .crm15-actions{display:flex}
+@media(min-width:761px) and (max-height:470px){.ht15b-admin #app:is([data-crm-mode=crm],[data-crm-mode=chat]) .crm15-nav{top:4px;max-height:calc(100dvh - 8px);overflow:auto}}

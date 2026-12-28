@@ -9,7 +9,7 @@ import {playAlertBeep,unlockBeepAudio,setupBeepUnlockOnce,isBeepUnlocked} from '
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 const labelDate=t=>new Date(t).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-export function khoiTaoTuongTacNhanVien({api,user,sb,getCartId,openStockQuick,themBanNhapHub,onCRMRows,onCRMProfile}){
+export function khoiTaoTuongTacNhanVien({api,user,sb,getCartId,openStockQuick,themBanNhapHub,onCRMRows,onCRMProfile,onCRMOrders,onCRMCart}){
  const root=document.getElementById('phongTuVanPanel');if(!root||root.dataset.mounted)return;root.dataset.mounted='1';root.classList.add('ht313-trung-tam');
  const auditBegin=n=>window.HTOnlineAudit?.begin(n)||(()=>{});const auditPaint=n=>window.HTOnlineAudit?.paint(n);
  const call=(op,room=null,payload={})=>api('tuong_tac_nhan_vien_v211',{op,room,payload});
@@ -79,11 +79,14 @@ export function khoiTaoTuongTacNhanVien({api,user,sb,getCartId,openStockQuick,th
  const hub=hubCRMChinhThuc()&&themBanNhapHub?taoGoiYHubCRM({api,openStockQuick,themBanNhap:themBanNhapHub,getContext:()=>detailVerified&&!closed&&root.classList.contains('ht313-da-chon')&&root.classList.contains('ht313-dang-mo')&&lastDetail?.hub_crm_bat===true&&lastDetail?.is_open&&lastDetail.id===current?{room:current,gio_id:lastDetail.gio_id,co_so:String(lastDetail.diadiem||'').toLowerCase(),version,messages:lastDetail.messages}:null}):null;
 
 
- const toolBar=el('div','','ht-ss-staff-tools');sendTools.querySelector('summary').textContent='⚡ Gửi mẫu / trả lời nhanh';toolBar.append(sendTools,...(hub?[hub.panel]:[]));right.append(roomHead,roomInfo,messages,jump,typing,toolBar,form,messageStatus);split.append(left,right);root.append(split);
+ const toolBar=el('div','','ht-ss-staff-tools');
+ const crmShort=el('div','','ht211-row crm19-chat-short');
+ crmShort.append(button('Bộ mẫu / soạn ảnh',()=>{if(detailVerified&&lastDetail?.id===current&&lastDetail.gio_id)onCRMCart?.(lastDetail.gio_id);},'secondary'),button('Hồ sơ',()=>{if(detailVerified&&lastDetail?.id===current&&/^0[0-9]{9}$/.test(lastDetail.makh||''))onCRMProfile?.(lastDetail.makh);else alert('Khách chưa có mã. Xem Hồ sơ khách hàng trong hội thoại.');},'secondary'),button('Đơn hàng',()=>{if(detailVerified&&lastDetail?.id===current)onCRMOrders?.(lastDetail.makh,current);},'secondary'));
+ toolBar.append(crmShort);sendTools.querySelector('summary').textContent='⚡ Gửi mẫu / trả lời nhanh';toolBar.append(sendTools,...(hub?[hub.panel]:[]));right.append(roomHead,roomInfo,messages,jump,typing,toolBar,form,messageStatus);split.append(left,right);root.append(split);
  messages.before(taiCu);
  const bar=el('div',undefined,'ht313-staff-head');const heading=root.querySelector('h3');const close=button('Về trung tâm',()=>closeWorkspace(),'secondary');bar.append(heading,close);root.prepend(bar);
- const settings=el('details',undefined,'ht313-tuy-chon ht313-cai-dat');settings.append(el('summary','Cài đặt AI / âm thanh / thông báo'),toggle,test,rtLabel,aiGlobal,guide);left.prepend(top,status,settings);
- const moreFilters=el('details',undefined,'ht-v31-filters');moreFilters.append(el('summary','Bộ lọc / cài đặt'),refresh,filter,onlineFilter,locPhong,settings);left.insertBefore(moreFilters,wrap);left.insertBefore(search,top);const scopeHint=el('small','Một dòng mỗi giỏ · tối đa 100 giỏ gần nhất được cấp quyền.','ht-v31-scope');left.insertBefore(scopeHint,wrap);
+ const settings=el('details',undefined,'ht313-tuy-chon ht313-cai-dat');settings.append(el('summary','Âm thanh / kết nối'),toggle,test,rtLabel,guide);const globalHost=document.getElementById('crm19GlobalAI');if(globalHost){globalHost.append(aiGlobal);globalHost.closest('details')?.addEventListener('toggle',()=>{if(globalHost.closest('details')?.open)void loadAIConfig();});}else settings.append(aiGlobal);left.prepend(top,status,settings);
+ const moreFilters=el('details',undefined,'ht-v31-filters');moreFilters.append(el('summary','Bộ lọc khác'),refresh,filter,onlineFilter,settings);left.insertBefore(locPhong,wrap);left.insertBefore(moreFilters,wrap);left.insertBefore(search,top);const scopeHint=el('small','Một dòng mỗi giỏ · tối đa 100 giỏ gần nhất được cấp quyền.','ht-v31-scope');left.insertBefore(scopeHint,wrap);
  const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
  function preview(r){const x=previewCache.get(r.id);if(x&&(r.last_message_id?String(x.id)===String(r.last_message_id):x.activity===r.last_activity))return x.text;const raw=r.last_message_text??r.last_message_body??r.last_body??r.tin_nhan_cuoi;return typeof raw==='string'&&raw.trim()?raw.trim():null;}
  const nav=document.querySelector('.appnav a[href="#phongTuVanPanel"]');
