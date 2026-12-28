@@ -100,20 +100,16 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  function sendTyping(value){if(!started||document.hidden)return;void request('typing',{value}).catch(()=>{});}
  input.addEventListener('input',()=>{if(!input.value.trim()){clearTimeout(typingTimer);typingAt=0;sendTyping(false);return;}if(Date.now()-typingAt>=4000){typingAt=Date.now();sendTyping(true);}clearTimeout(typingTimer);typingTimer=setTimeout(()=>{typingAt=0;sendTyping(false);},4500);});
  setInterval(displayTyping,1000);
- let requestChain=Promise.resolve(),sessionRedirect=false;
+ let requestChain=Promise.resolve();
  function api(op,payload={}){const task=requestChain.then(()=>request(op,payload));requestChain=task.catch(()=>{});return task;}
  async function request(op,payload={}){
-  if(sessionRedirect)throw Object.assign(Error('Không gian đã kết thúc.'),{status:403});
   if(['start','read'].includes(op)){
    const source=new URLSearchParams(location.search).get('mau');
    payload={...payload,...(op==='read'?{mau_shop_phien:muaSam.mauShopPhien()}:{}),...(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(source||'')?{mau_shop_nhan:source}:{})};
   }
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),op==='gui_anh_v17'?48000:op==='ai_xu_ly'?29000:['ss_search','ss_all','ss_favorites','ss_purchased','ss_draft','ss_reopen','ss_submit'].includes(op)?35000:12000);
   try{const res=await fetch('/api/online/session',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({action:'tuong_tac_khach_v211',args:{token,secret,op,payload}}),signal:controller.signal});
-  const out=await res.json().catch(()=>({}));if(!res.ok){if(res.status===403&&document.body.dataset.ht17Guest==='1'&&/Không gian không còn quyền/i.test(out.error||'')){
-    sessionRedirect=true;try{localStorage.removeItem(storageKey);localStorage.removeItem(alertKey);sessionStorage.removeItem('ht_ss17_intent');}catch{}
-    document.body.replaceChildren();location.replace('/muasam');
-   }else if(res.status===403&&document.body.dataset.ht15c==='1'&&/Không gian không còn quyền|mở lại trang chủ/i.test(out.error||'')){sessionRedirect=true;document.body.replaceChildren();location.reload();}const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
+  const out=await res.json().catch(()=>({}));if(!res.ok){if(res.status===403&&document.body.dataset.ht15c==='1'&&/Không gian không còn quyền|mở lại trang chủ/i.test(out.error||'')){document.body.replaceChildren();location.reload();}const e=new Error(out.error||'Không kết nối được shop.');e.status=res.status;throw e;}return out.data;}finally{clearTimeout(timer);}
  }
  function remember(){try{localStorage.setItem(storageKey,secret);}catch{status.textContent='Trình duyệt không lưu phiên; hội thoại có thể mất khi tải lại.';}}
  function drawFav(){for(const [code,buttons] of controls)for(const b of buttons){const on=favorites.has(code);b.setAttribute('aria-pressed',String(on));b.textContent=on?'♥ Đã thích':'♡ Yêu thích';}}
@@ -185,7 +181,7 @@ export function khoiTaoTuongTacKhach({token,itemsRoot,products,endpoint,anon,pre
  async function changeConsent(){if(consentBusy)return;consentBusy=true;consent.disabled=true;try{await ensure();const want=!analytics;const d=await api('consent',{value:want});apply(d);if(!want){sentVisit=false;seen.clear();}status.textContent=want?'Đã bật thống kê tương tác.':'Đã tắt và xóa dữ liệu xem ảnh của phiên này.';}catch(e){status.textContent=e.message;}finally{consent.disabled=false;consentBusy=false;}}
  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(typingTimer);typingAt=0;void flush();observer?.disconnect();observer=null;for(const t of timers.values())clearTimeout(t);timers.clear();}else{if(!started){ensure().catch(e=>{status.textContent=e.message;});return;}if(analytics)enableTracking();void poll();markRead();}});
  setInterval(()=>{if(!document.hidden&&started&&Date.now()-lastPollAt>=(realtime?.healthy?10000:4500))void poll();},1000);setInterval(()=>{if(!document.hidden)void flush();},5000);
- window.addEventListener('pagehide',()=>{rtClosed=true;realtime?.dong();realtime=null;});window.addEventListener('pageshow',()=>{if(sessionRedirect){location.replace('/muasam');return;}rtClosed=false;if(started){void connectRealtime(rtKey);void poll();}});window.addEventListener('focus',()=>{if(started)void poll();});
+ window.addEventListener('pagehide',()=>{rtClosed=true;realtime?.dong();realtime=null;});window.addEventListener('pageshow',()=>{rtClosed=false;if(started){void connectRealtime(rtKey);void poll();}});window.addEventListener('focus',()=>{if(started)void poll();});
  // Tao phien khi vao gio, ke ca chua bam chat, de hien dien va luot xem hoat dong.
  if(!document.hidden)ensure().then(()=>{try{const a=JSON.parse(sessionStorage.getItem('ht_ss17_intent')||'null');sessionStorage.removeItem('ht_ss17_intent');if(a?.link===token)void muaSam.moTheoY(a);}catch{}}).catch(e=>{status.textContent=e.message;rtState(false);});
 }
