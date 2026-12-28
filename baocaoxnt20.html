@@ -9,7 +9,7 @@
     <script type="module" src="scripts/supabaseClient.js"></script>
     <script src="scripts/stockQuickPopup.js?v=20261017-v6"></script>
 
-    <script type="module" src="./scripts/baocaoxnt20.js?v=20261220-v6-lop-popup1"></script>
+    <script type="module" src="./scripts/baocaoxnt20.js?v=20261228-v6-multi-nhom-1"></script>
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/handsontable/14.3.0/handsontable.full.min.css" />
     <script src="https://cdn.jsdelivr.net/npm/handsontable@14.3.0/dist/handsontable.full.min.js"></script>
@@ -1003,6 +1003,49 @@
             z-index: 9000 !important;
         }
 
+
+        /* Chỉ áp dụng cho popup chọn nhiều nhóm hàng của XNT20 */
+        #popupSearch[data-multi-nhom="1"] {
+            width: min(480px, 96vw);
+            min-width: 0;
+        }
+        #popupSearch[data-multi-nhom="1"] #popupSearchInput {
+            width: calc(100% - 12px);
+            box-sizing: border-box;
+            font-size: 15px;
+        }
+        #popupSearch[data-multi-nhom="1"] #popupSearchClose { display: none; }
+        #xnt20NhomActions:not([hidden]) {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            padding: 9px 10px;
+            border-bottom: 1px solid #ddd;
+        }
+        #xnt20NhomSelected { flex: 1 1 100%; overflow-wrap: anywhere; max-height: 80px; overflow: auto; }
+        #xnt20NhomActions button { cursor: pointer; padding: 6px 12px; }
+        #xnt20NhomDone { margin-left: auto; background: #2196ed; border: 1px solid #1685d5; color: white; border-radius: 4px; }
+        #popupSearch[data-multi-nhom="1"] #popupSearchList { max-height: min(360px, 52vh); }
+        #popupSearchList .xnt20-nhom-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 12px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+        }
+        #popupSearchList .xnt20-nhom-row:hover { background: #e3f0ff; }
+        #popupSearchList .xnt20-nhom-row:has(input:checked) { background: #e5f3ff; }
+        #popupSearchList .xnt20-nhom-row input {
+            width: 17px;
+            height: 17px;
+            flex: 0 0 17px;
+            margin: 0;
+            cursor: pointer;
+        }
+
 </style>
 </head>
 
@@ -1035,8 +1078,8 @@
                         <button onclick="clearInput('nhanvienInput')">✖</button>
                     </span>
                     <span class="input-popup-group">
-                        <input id="nhomhangInput" placeholder="Nhóm hàng">
-                        <button onclick="openPopupSearch('nhomhang')">🔍</button>
+                        <input id="nhomhangInput" placeholder="Nhóm hàng" title="Chọn nhiều nhóm hàng bằng kính lúp, hoặc nhập các mã cách nhau bằng dấu phẩy">
+                        <button onclick="openPopupSearch('nhomhang')" title="Chọn nhiều nhóm hàng">🔍</button>
                         <button onclick="clearInput('nhomhangInput')">✖</button>
                     </span>
                     <span class="input-popup-group">
@@ -1151,7 +1194,12 @@
         <div id="popupSearch">
             <div style="padding:6px 10px;border-bottom:1px solid #eee;background:#f8fafd;">
                 <input id="popupSearchInput" type="text" placeholder="Nhập từ khóa tìm kiếm..." autofocus>
-                <button onclick="closePopupSearch()" style="float:right;background:#e57373;color:#fff;">Đóng</button>
+                <button id="popupSearchClose" onclick="closePopupSearch()" style="float:right;background:#e57373;color:#fff;">Đóng</button>
+            </div>
+            <div id="xnt20NhomActions" hidden>
+                <span id="xnt20NhomSelected" aria-live="polite"></span>
+                <button type="button" id="xnt20NhomClear">Bỏ chọn tất cả</button>
+                <button type="button" id="xnt20NhomDone">Xong</button>
             </div>
             <div id="popupSearchList"></div>
         </div>
