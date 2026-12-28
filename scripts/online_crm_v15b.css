@@ -92,3 +92,5 @@
  .crm15-profile-metrics{gap:4px}.crm15-stat{padding:8px 6px}
  .ht15b-admin.ht313-nhan-vien-mo-chat:has(#phongTuVanPanel.ht313-da-chon) .crm15-nav,.ht15b-admin.online-modal-open .crm15-nav,.ht15b-admin.ht313a-modal-open .crm15-nav{visibility:hidden}
 }
+
+.crm15-btn.danger{background:#78373b;color:#fff;border-color:#a65c5e}.crm15-btn.danger:disabled{opacity:.5}.crm15-person .crm15-actions input[type=checkbox]{width:20px;height:20px;flex:0 0 auto;accent-color:#d8bf8b}
