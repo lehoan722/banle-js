@@ -313,13 +313,27 @@ function getDSMasp() {
 
 
 
+// Mã nhóm được lưu dưới dạng danh sách phân cách bằng dấu phẩy ở ô lọc.
+function tachNhomXNT20(value) {
+    return [...new Set(String(value || '').split(',').map(v => v.trim()).filter(Boolean))];
+}
+function ghiNhomXNT20(groups) {
+    const el = document.getElementById('nhomhangInput');
+    if (!el) return;
+    const value = tachNhomXNT20(groups.join(',')).join(', ');
+    if (el.value !== value) {
+        el.value = value;
+        currentPage = 1;
+    }
+    el.title = value || 'Chọn nhiều nhóm hàng bằng kính lúp';
+}
 function buildParams(page = 1) {
     return {
         tu_ngay: val("tuNgay") || null,
         den_ngay: val("denNgay") || null,
         p_dsmsp: getDSMasp(),
         p_diadiem_filter: val("diadiemSelect") || null,
-        p_nhomhang_filter: val("nhomhangInput") || null,
+        p_nhomhang_filter: tachNhomXNT20(val("nhomhangInput")).join(", ") || null,
         p_chungloai_filter: val("chungloaiInput") || null,
         p_mausac_filter: val("mausacInput") || null,
         p_size_filter: val("sizeInput") || null,
@@ -839,12 +853,12 @@ function updatePagingBar() {
     document.getElementById("btnPrev").disabled = currentPage <= 1;
     document.getElementById("btnNext").disabled = currentPage >= totalPages;
 }
-window.prevPage = async function () { if (currentPage > 1) { currentPage--; await taiBaoCaoXNT(); } };
-window.nextPage = async function () { const max = Math.max(1, Math.ceil(totalRows / pageSize)); if (currentPage < max) { currentPage++; await taiBaoCaoXNT(); } };
+window.prevPage = async function () { if (!xnt20LoadPromise && currentPage > 1) { currentPage--; await taiBaoCaoXNT(false); } };
+window.nextPage = async function () { const max = Math.max(1, Math.ceil(totalRows / pageSize)); if (!xnt20LoadPromise && currentPage < max) { currentPage++; await taiBaoCaoXNT(false); } };
 window.gotoPage = async function () {
     const n = Number(document.getElementById("gotoPage").value || "1");
     const max = Math.max(1, Math.ceil(totalRows / pageSize));
-    if (n >= 1 && n <= max) { currentPage = n; await taiBaoCaoXNT(); }
+    if (!xnt20LoadPromise && n >= 1 && n <= max) { currentPage = n; await taiBaoCaoXNT(false); }
 };
 
 // ===================== LOAD DATA =====================
@@ -871,13 +885,17 @@ async function fetchSummary(params) {
 
 // XNT20 V6 CHUAN: 1 RPC trả về cùng lúc DỮ LIỆU TRANG + TOTAL ROWS + SUMMARY TOÀN BỘ.
 // Metadata duoc lap lai tren moi dong; client chi doc dong dau roi loai khoi rows render.
-async function fetchPageBundleXNT20(params) {
+async function fetchSinglePageBundleXNT20(params, strict = false) {
     // XNT20 trả đúng 1 JSONB nên không bị Supabase/PostgREST cắt response tại 1000 rows.
     const { data, error } = await supabase.rpc("baocaoxnt20_bundle_v1", params);
     if (error) throw error;
 
     // Scalar jsonb thuong ve truc tiep object; giu fallback neu client tra array 1 phan tu.
     const payload = Array.isArray(data) ? (data[0] || {}) : (data || {});
+    if (strict && (!Array.isArray(payload.rows) || payload.total_rows == null ||
+        !Number.isSafeInteger(Number(payload.total_rows)) || Number(payload.total_rows) < 0)) {
+        throw new Error('RPC XNT20 trả về dữ liệu không hợp lệ cho nhóm ' + params.p_nhomhang_filter);
+    }
     const rows = Array.isArray(payload.rows)
         ? payload.rows.filter(r => r && r.masp && String(r.masp).trim() !== '')
         : [];
@@ -897,6 +915,88 @@ async function fetchPageBundleXNT20(params) {
         ton_cs2: Number(sm.ton_cs2 || 0)
     };
     return { rows, totalRows: Number(payload.total_rows || 0), summary };
+}
+
+// RPC V1 chỉ nhận một mã nhóm. Không truyền chuỗi nhiều nhóm trực tiếp xuống DB.
+// Thứ tự toàn báo cáo = thứ tự nhóm được chọn, trong từng nhóm giữ thứ tự RPC.
+// Lấy count/summary cho MỌI nhóm; chỉ lấy nhiều dòng nếu nhóm giao với trang cần xem.
+async function fetchPageBundleXNT20(params) {
+    const groups = tachNhomXNT20(params.p_nhomhang_filter);
+    if (groups.length <= 1) {
+        return fetchSinglePageBundleXNT20({ ...params, p_nhomhang_filter: groups[0] || null });
+    }
+    let skipped = Number(params.p_offset || 0);
+    let remaining = Number(params.p_limit);
+    let totalRows = 0;
+    const rows = [];
+    const summary = {};
+    for (const group of groups) {
+        // Khi chưa biết số dòng của nhóm, lấy metadata ở offset 0.
+        // Không phụ thuộc RPC có trả metadata ở offset vượt số dòng hay không.
+        const groupParams = { ...params, p_nhomhang_filter: group };
+        let bundle = await fetchSinglePageBundleXNT20({
+            ...groupParams, p_offset: 0, p_limit: remaining > 0 && skipped === 0 ? remaining : 1
+        }, true);
+        if (remaining > 0 && skipped > 0 && skipped < bundle.totalRows) {
+            const page = await fetchSinglePageBundleXNT20({
+                ...groupParams, p_offset: skipped, p_limit: remaining
+            }, true);
+            if (page.totalRows !== bundle.totalRows) throw new Error('Dữ liệu nhóm ' + group + ' vừa thay đổi. Vui lòng tải lại.');
+            bundle = page;
+        }
+        totalRows += bundle.totalRows;
+        for (const [key, value] of Object.entries(bundle.summary)) {
+            summary[key] = (summary[key] || 0) + value;
+        }
+        if (remaining > 0) {
+            if (skipped >= bundle.totalRows) {
+                skipped -= bundle.totalRows;
+            } else {
+                const expected = Math.min(remaining, bundle.totalRows - skipped);
+                if (bundle.rows.length !== expected) {
+                    throw new Error('Dữ liệu nhóm ' + group + ' không khớp số dòng tổng hợp. Vui lòng tải lại.');
+                }
+                rows.push(...bundle.rows);
+                remaining -= bundle.rows.length;
+                skipped = 0;
+            }
+        }
+    }
+    const keys = rows.map(row => JSON.stringify([row.masp, params.p_tonghop_size ? null : row.size]));
+    if (new Set(keys).size !== keys.length) throw new Error('Dữ liệu trùng mã/size. Vui lòng kiểm tra danh mục nhóm hàng.');
+    return { rows, totalRows, summary };
+}
+
+// Dùng cho xuất Excel và chuyển dữ liệu sang các trang gợi ý khi chọn nhiều nhóm.
+// Tải lần lượt theo nhóm, chia batch JSON như XNT20 hiện có; không tải lại count của
+// các nhóm khác ở mỗi batch, không gọi RPC count/paged cũ bị giới hạn số dòng.
+async function fetchAllXNT20Groups(params, batchSize = 5000, onProgress = () => {}) {
+    const groups = tachNhomXNT20(params.p_nhomhang_filter);
+    const rows = [];
+    const seen = new Set();
+    for (let i = 0; i < groups.length; i++) {
+        const group = groups[i];
+        let total = null;
+        let offset = 0;
+        do {
+            onProgress(i + 1, groups.length, group, offset);
+            const bundle = await fetchSinglePageBundleXNT20({
+                ...params, p_nhomhang_filter: group, p_limit: batchSize, p_offset: offset
+            }, true);
+            if (total === null) total = bundle.totalRows;
+            if (bundle.totalRows !== total || bundle.rows.length !== Math.min(batchSize, total - offset)) {
+                throw new Error('Dữ liệu nhóm ' + group + ' thay đổi hoặc thiếu dòng. Vui lòng tải lại.');
+            }
+            for (const row of bundle.rows) {
+                const key = JSON.stringify([row.masp, params.p_tonghop_size ? null : row.size]);
+                if (seen.has(key)) throw new Error('Dữ liệu trùng mã/size giữa các nhóm. Vui lòng kiểm tra danh mục nhóm hàng và tải lại.');
+                seen.add(key);
+                rows.push(row);
+            }
+            offset += bundle.rows.length;
+        } while (offset < total);
+    }
+    return rows;
 }
 
 // ===================== CHỐNG DEADLOCK / GỌI TRÙNG XNT20 =====================
@@ -980,7 +1080,7 @@ async function ensureXnt20Fresh(maxLoops = XNT20_REFRESH_MAX_LOOPS) {
 }
 
 
-window.taiBaoCaoXNT = function () {
+window.taiBaoCaoXNT = function (resetPage = true) {
     // Nếu auto-load đang chạy mà người dùng bấm Xem báo cáo, dùng luôn request đang có,
     // KHÔNG tạo thêm một chuỗi refresh + bundle mới.
     if (xnt20LoadPromise) {
@@ -988,6 +1088,7 @@ window.taiBaoCaoXNT = function () {
         return xnt20LoadPromise;
     }
 
+    if (resetPage) currentPage = 1;
     xnt20LoadPromise = (async () => {
         const loading = document.getElementById('loadingMsg');
         const t0 = performance.now();
@@ -1011,11 +1112,16 @@ window.taiBaoCaoXNT = function () {
             // Nếu đang ở trang >1 nhưng bộ lọc mới làm trang đó không còn dữ liệu, tự quay về trang 1.
             if (!bundle.rows.length && currentPage > 1) {
                 currentPage = 1;
-                params = buildParams(1);
+                params = { ...params, p_offset: 0 };
                 stage = 'BUNDLE_XNT20_PAGE1';
                 bundle = await fetchPageBundleXNT20(params);
             }
 
+            if (tachNhomXNT20(val('nhomhangInput')).join(', ') !== (params.p_nhomhang_filter || '')) {
+                currentPage = 1;
+                if (loading) loading.textContent = 'Nhóm hàng đã thay đổi. Bấm Xem báo cáo để tải theo lựa chọn mới.';
+                return;
+            }
             totalRows = Number(bundle.totalRows || 0);
             const rows = bundle.rows || [];
 
@@ -1067,31 +1173,39 @@ window.xuatExcelToanBoXNT20 = async function () {
         await ensureXnt20Fresh();
 
         const base = buildParams(1);
-        const firstParams = { ...base, p_limit: batchSize, p_offset: 0 };
-        if (loading) loading.textContent = "Đang tải dữ liệu Excel: lượt 1...";
-        const first = await fetchPageBundleXNT20(firstParams);
-        const total = Number(first.totalRows || 0);
-        const totalBatches = Math.max(1, Math.ceil(total / batchSize));
-        const all = new Array(totalBatches);
-        all[0] = first.rows || [];
+        let rows, total;
+        if (tachNhomXNT20(base.p_nhomhang_filter).length > 1) {
+            rows = await fetchAllXNT20Groups(base, batchSize, (i, n, group, offset) => {
+                if (loading) loading.textContent = `Đang tải Excel nhóm ${group} (${i}/${n}), ${offset} dòng...`;
+            });
+            total = rows.length;
+        } else {
+            const firstParams = { ...base, p_limit: batchSize, p_offset: 0 };
+            if (loading) loading.textContent = "Đang tải dữ liệu Excel: lượt 1...";
+            const first = await fetchPageBundleXNT20(firstParams);
+            total = Number(first.totalRows || 0);
+            const totalBatches = Math.max(1, Math.ceil(total / batchSize));
+            const all = new Array(totalBatches);
+            all[0] = first.rows || [];
 
-        // 2 luong la du nhanh va nhe DB hon 3 luong cu.
-        let nextBatch = 2;
-        async function worker() {
-            while (true) {
-                const b = nextBatch++;
-                if (b > totalBatches) return;
-                const offset = (b - 1) * batchSize;
-                if (loading) loading.textContent = `Đang tải dữ liệu Excel: ${Math.min(b,totalBatches)}/${totalBatches}...`;
-                const bundle = await fetchPageBundleXNT20({ ...base, p_limit: batchSize, p_offset: offset });
-                all[b - 1] = bundle.rows || [];
+            // 2 luong la du nhanh va nhe DB hon 3 luong cu.
+            let nextBatch = 2;
+            async function worker() {
+                while (true) {
+                    const b = nextBatch++;
+                    if (b > totalBatches) return;
+                    const offset = (b - 1) * batchSize;
+                    if (loading) loading.textContent = `Đang tải dữ liệu Excel: ${Math.min(b,totalBatches)}/${totalBatches}...`;
+                    const bundle = await fetchPageBundleXNT20({ ...base, p_limit: batchSize, p_offset: offset });
+                    all[b - 1] = bundle.rows || [];
+                }
             }
-        }
-        if (totalBatches > 1) {
-            await Promise.all([worker(), worker()]);
-        }
+            if (totalBatches > 1) {
+                await Promise.all([worker(), worker()]);
+            }
 
-        const rows = all.flat();
+            rows = all.flat();
+        }
         if (!rows.length) {
             alert("Không có dữ liệu để xuất Excel.");
             return;
@@ -1160,6 +1274,88 @@ window.copyBang = function () {
 // ===================== POPUP TÌM KIẾM (PORT từ XNT15, đã tinh gọn) =====================
 window.currentPopupType = null;
 
+let xnt20NhomList = null;
+let xnt20NhomRequest = 0;
+function updateNhomPopupXNT20() {
+    const selected = tachNhomXNT20(val('nhomhangInput'));
+    const el = document.getElementById('xnt20NhomSelected');
+    if (el) el.textContent = selected.length
+        ? `Đã chọn ${selected.length} nhóm: ${selected.join(', ')}`
+        : 'Chưa chọn nhóm — báo cáo tất cả nhóm hàng';
+}
+function renderNhomPopupXNT20(keyword = '') {
+    const list = document.getElementById('popupSearchList');
+    if (!list || !xnt20NhomList) return;
+    const normalized = value => String(value || '').toLocaleUpperCase('vi-VN')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D');
+    const term = normalized(keyword.trim());
+    const selected = new Set(tachNhomXNT20(val('nhomhangInput')));
+    list.replaceChildren();
+    const fragment = document.createDocumentFragment();
+    for (const group of xnt20NhomList) {
+        const code = String(group.manhom ?? '').trim();
+        const title = code + (group.tennhom ? ' - ' + group.tennhom : '');
+        if (!code || !normalized(title).includes(term)) continue;
+        const row = document.createElement('label');
+        row.className = 'xnt20-nhom-row';
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = selected.has(code);
+        chk.addEventListener('change', () => {
+            const groups = new Set(tachNhomXNT20(val('nhomhangInput')));
+            if (chk.checked) groups.add(code); else groups.delete(code);
+            ghiNhomXNT20([...groups]);
+            updateNhomPopupXNT20();
+        });
+        row.append(chk, document.createTextNode(title));
+        fragment.append(row);
+    }
+    if (!fragment.childNodes.length) list.textContent = 'Không có nhóm hàng phù hợp';
+    else list.append(fragment);
+    updateNhomPopupXNT20();
+}
+async function loadNhomPopupXNT20() {
+    const token = ++xnt20NhomRequest;
+    xnt20NhomList = null;
+    const list = document.getElementById('popupSearchList');
+    list.textContent = 'Đang tải danh mục nhóm hàng...';
+    updateNhomPopupXNT20();
+    try {
+        const groups = new Map();
+        const batch = 500;
+        for (let offset = 0; ; offset += batch) {
+            const { data, error } = await supabase.from('dmnhomhang')
+                .select('manhom, tennhom').order('manhom').range(offset, offset + batch - 1);
+            if (token !== xnt20NhomRequest || window.currentPopupType !== 'nhomhang') return;
+            if (error) throw error;
+            for (const group of data || []) {
+                const code = String(group.manhom ?? '').trim();
+                if (code && !groups.has(code)) groups.set(code, group);
+            }
+            if (!data || data.length < batch) break;
+        }
+        xnt20NhomList = [...groups.values()];
+        const typed = tachNhomXNT20(val('nhomhangInput'));
+        const keyword = val('popupSearchInput').trim();
+        if (typed.length === 1 && typed[0] === keyword && !groups.has(typed[0])) {
+            const exact = [...groups.keys()].find(code => code.toUpperCase() === typed[0].toUpperCase());
+            ghiNhomXNT20(exact ? [exact] : []);
+        }
+        renderNhomPopupXNT20(val('popupSearchInput'));
+    } catch (error) {
+        if (token === xnt20NhomRequest && window.currentPopupType === 'nhomhang') {
+            list.textContent = 'Lỗi tải danh mục: ' + (error?.message || error);
+        }
+    }
+}
+document.getElementById('xnt20NhomClear')?.addEventListener('click', () => {
+    ghiNhomXNT20([]);
+    updateNhomPopupXNT20();
+    renderNhomPopupXNT20(val('popupSearchInput'));
+});
+document.getElementById('xnt20NhomDone')?.addEventListener('click', () => window.closePopupSearch());
+document.getElementById('nhomhangInput')?.addEventListener('input', () => { currentPage = 1; });
+
 // Mở popup + nạp danh sách (trống => show ~100-500 dòng đầu)
 window.openPopupSearch = function (type, keyword = "") {
     window.currentPopupType = type;
@@ -1168,17 +1364,24 @@ window.openPopupSearch = function (type, keyword = "") {
     const list = document.getElementById('popupSearchList');
     if (!popup || !input || !list) return alert("Thiếu phần tử popupSearch trong HTML!");
 
+    ++xnt20NhomRequest;
+    const isNhom = type === 'nhomhang';
+    popup.dataset.multiNhom = isNhom ? '1' : '0';
+    document.getElementById('xnt20NhomActions').hidden = !isNhom;
     popup.style.display = 'block';
-    input.value = keyword || "";
+    input.value = isNhom && tachNhomXNT20(keyword).length > 1 ? '' : (keyword || "");
     input.focus();
 
     // Nếu không có keyword -> hiện nhanh danh sách đầu tiên
-    searchPopup(keyword || "");
+    if (isNhom) loadNhomPopupXNT20();
+    else searchPopup(keyword || "");
 };
 
 window.closePopupSearch = function () {
     const popup = document.getElementById('popupSearch');
     if (popup) popup.style.display = 'none';
+    ++xnt20NhomRequest;
+    window.currentPopupType = null;
 };
 
 // ESC để đóng
@@ -1199,7 +1402,8 @@ document.addEventListener('click', (e) => {
 document.getElementById('popupSearchInput')?.addEventListener('input', () => {
     const keyword = document.getElementById('popupSearchInput').value.trim();
     // Cho phép trống để hiển thị danh sách đầu
-    searchPopup(keyword);
+    if (window.currentPopupType === "nhomhang") renderNhomPopupXNT20(keyword);
+    else searchPopup(keyword);
 });
 
 // Gán phím Enter trên các input ngoài trang để mở popup
@@ -1289,6 +1493,7 @@ async function searchPopup(keyword) {
         let q = supabase.from('dmkhachhang').select('makh, tenkh').eq('la_ncc', true).limit(500);
         if (keyword) q = q.or(`makh.ilike.%${keyword}%,tenkh.ilike.%${keyword}%`);
         const { data, error } = await q;
+        if (window.currentPopupType !== type) return;
         if (error) { list.innerHTML = `<i>Lỗi: ${error.message}</i>`; return; }
         renderPopupList(data, 'khachhang', 'makh', ', tenkh');
         return;
@@ -1328,6 +1533,7 @@ async function searchPopup(keyword) {
     }
 
     const { data, error } = await query;
+    if (window.currentPopupType !== type) return;
     if (error) { list.innerHTML = `<i>Lỗi: ${error.message}</i>`; return; }
 
     // ---- CHỈ áp dụng riêng cho Nhân viên: hiển thị TÊN, không lộ mã ----
@@ -1378,7 +1584,17 @@ window.selectPopupValue = function (type, value, label = '') {
 
 
 // Xoá nhanh 1 input bất kỳ
-window.clearInput = function (id) { const el = document.getElementById(id); if (el) el.value = ''; };
+window.clearInput = function (id) {
+    if (id === 'nhomhangInput') {
+        ghiNhomXNT20([]);
+        if (window.currentPopupType === 'nhomhang') {
+            updateNhomPopupXNT20();
+            renderNhomPopupXNT20(val('popupSearchInput'));
+        }
+        return;
+    }
+    const el = document.getElementById(id); if (el) el.value = '';
+};
 
 
 
@@ -1686,19 +1902,30 @@ window.moTrangChuyenKho = async () => {
     // 2) BẮT BUỘC ép lấy theo size (không gộp)
     const p = { ...p0, p_tonghop_size: false };
 
-    // 3) Đếm + lấy toàn bộ dữ liệu theo size
-    const countParams = buildCountParams(p);
-    const { data: cntData, error: cntErr } = await supabase.rpc('baocaoxnt20_count_v1', countParams);
-    if (cntErr) { alert('Lỗi COUNT: ' + cntErr.message); return; }
-    const total = Number(cntData || 0);
+    let all;
+    if (tachNhomXNT20(p.p_nhomhang_filter).length > 1) {
+        try {
+            await ensureXnt20Fresh();
+            all = await fetchAllXNT20Groups(p);
+        } catch (error) {
+            alert('Không mở được Gợi ý chuyển kho: ' + (error?.message || error));
+            return;
+        }
+    } else {
+        // 3) Đếm + lấy toàn bộ dữ liệu theo size
+        const countParams = buildCountParams(p);
+        const { data: cntData, error: cntErr } = await supabase.rpc('baocaoxnt20_count_v1', countParams);
+        if (cntErr) { alert('Lỗi COUNT: ' + cntErr.message); return; }
+        const total = Number(cntData || 0);
 
-    const pageSize = 10000;
-    const all = [];
-    for (let offset = 0; offset < total; offset += pageSize) {
-        const pageParams = { ...p, p_limit: pageSize, p_offset: offset };
-        const { data, error } = await supabase.rpc('baocaoxnt20_paged_v1', pageParams);
-        if (error) { alert('Lỗi Paged: ' + error.message); return; }
-        all.push(...(data || []));
+        const pageSize = 10000;
+        all = [];
+        for (let offset = 0; offset < total; offset += pageSize) {
+            const pageParams = { ...p, p_limit: pageSize, p_offset: offset };
+            const { data, error } = await supabase.rpc('baocaoxnt20_paged_v1', pageParams);
+            if (error) { alert('Lỗi Paged: ' + error.message); return; }
+            all.push(...(data || []));
+        }
     }
 
     // 4) Đẩy dữ liệu & filter sang
@@ -1717,16 +1944,22 @@ window.moTrangGoiYNhapBu = async () => {
         // 2) Ép tổng hợp theo MÃ (không tách size) cho nhu cầu nhập bù
         const p = { ...p0, p_tonghop_size: true };
 
-        // 3) Đếm tổng số dòng
-        const totalRows = await fetchCount(p);
+        let all;
+        if (tachNhomXNT20(p.p_nhomhang_filter).length > 1) {
+            await ensureXnt20Fresh();
+            all = await fetchAllXNT20Groups(p);
+        } else {
+            // 3) Đếm tổng số dòng
+            const totalRows = await fetchCount(p);
 
-        // 4) Lấy toàn bộ dữ liệu (gộp size) theo trang
-        const pageSizeAll = 10000;
-        const all = [];
-        for (let offset = 0; offset < totalRows; offset += pageSizeAll) {
-            const pageParams = { ...p, p_limit: pageSizeAll, p_offset: offset };
-            const page = await fetchPaged(pageParams);
-            all.push(...(page || []));
+            // 4) Lấy toàn bộ dữ liệu (gộp size) theo trang
+            const pageSizeAll = 10000;
+            all = [];
+            for (let offset = 0; offset < totalRows; offset += pageSizeAll) {
+                const pageParams = { ...p, p_limit: pageSizeAll, p_offset: offset };
+                const page = await fetchPaged(pageParams);
+                all.push(...(page || []));
+            }
         }
 
         // 5) Lưu dataset & filter vào sessionStorage để trang mới đọc
