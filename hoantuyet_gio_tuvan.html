@@ -31,10 +31,11 @@ document.getElementById('album-image-close').addEventListener('click',closeLarge
 viewer.addEventListener('click',e=>{if(e.target===viewer)closeLargeImage();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!viewer.hidden)closeLargeImage();});
 function showLargeImage(src,title){fullImg.src=src;fullImg.alt=title;document.getElementById('album-image-caption').textContent=title;viewer.hidden=false;document.body.classList.add('album-modal-open');document.getElementById('album-image-close').focus();}
-const {resolveEntry,renderPublic}=await import('/scripts/online_mua_sam_mo_v17.js?v=19a2');
+const {resolveEntry,renderPublic}=await import('/scripts/online_mua_sam_mo_v17.js?v=19a3');
 const status=document.getElementById('status');let id=new URLSearchParams(location.search).get('t');
 const preview14b=new URLSearchParams(location.search).get('preview')==='1';
-let entry;try{entry=await resolveEntry(id,preview14b);}catch(e){entry={action:'error'};status.textContent=e.message+' · Tải lại trang để thử.';}
+function showEntryError(msg){status.hidden=false;status.replaceChildren(document.createTextNode(msg+' '));const retry=document.createElement('button');retry.type='button';retry.textContent='Thử lại';retry.onclick=()=>location.reload();const home=document.createElement('a');home.href='/muasam';home.textContent='Về không gian của tôi';home.style.marginLeft='12px';status.append(retry,home);document.getElementById('ht14-home-preview').hidden=true;}
+let entry;try{entry=await resolveEntry(id,preview14b);}catch(e){entry={action:'error'};showEntryError(e.message);}
 if(entry.link)id=entry.link;
 if(entry.action==='public'){renderPublic(entry.enabled);}else if(entry.action!=='error'){
 // Display public category thumbnails immediately from the last valid menu, but never enable navigation before authorization.
@@ -60,11 +61,12 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
 
    }else{status.textContent=explain15c(access.status);}
   }catch(e){error=e;}
-  if(!error&&!data&&!preview14b&&entry.enabled!==false){renderPublic(true);}else if(error||!data){document.getElementById('ht14-home-preview').hidden=true;if(!access||access.status==='legacy'||error)status.textContent=error?'Không tải được album. Vui lòng tải lại trang.':'Album không tồn tại, đã bị thu hồi hoặc đã hết hạn.';}else{
+  if(!error&&!data&&!preview14b&&entry.enabled!==false){renderPublic(true);}else if(error||!data){document.getElementById('ht14-home-preview').hidden=true;if(!access||access.status==='legacy'||error)showEntryError(error?'Không tải được album.':'Album không tồn tại, đã bị thu hồi hoặc đã hết hạn.');else showEntryError(explain15c(access.status));}else{
     status.hidden=true;
     if(access?.status==='guest'){document.body.dataset.ht17Guest='1';document.body.dataset.ht15cCs=access.cs||'';}
     if(access?.status==='ok'){document.body.dataset.ht15c='1';document.body.dataset.ht15cCs=access.cs||'';document.body.dataset.ht15cJoined=access.joined?'1':'0';}
     document.getElementById('title').textContent=data.tieu_de||'Giỏ tư vấn';
+    if(entry.degraded){status.hidden=false;status.textContent='Đã mở không gian của bạn. Chưa kiểm tra được link mới; bạn có thể mở lại link bộ mẫu sau.';}
     for(const p of (data.items||[])){
       const card=document.createElement('article');card.className='card';card.dataset.ht211Masp=p.masp;
       const img=document.createElement('img');img.loading='lazy';img.decoding='async';img.alt=p.tensp||p.masp;
@@ -78,7 +80,7 @@ if(!id||!/^[a-f0-9-]{36}$/i.test(id)){status.textContent='Link không hợp lệ
       const note=document.createElement('p');note.className='desc';note.textContent=p.ghichu||'';
       card.append(img,code,price,note);document.getElementById('items').append(card);
     }
-    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=19a2');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
+    try{const {khoiTaoTuongTacKhach}=await import('./scripts/online_tuong_tac_khach_v211.js?v=19a3');khoiTaoTuongTacKhach({token:id,itemsRoot:document.getElementById('items'),products:data.items||[],endpoint,anon,preview:new URLSearchParams(location.search).get('preview')==='1'});}catch(e){console.error('Online interaction',e);}
     if(!preview14b&&access?.status!=='guest')void import('./scripts/online_tb_khach_v141b.js?v=15c').then(m=>m.khoiTaoThongBao(id)).catch(()=>{});
   }
 }
