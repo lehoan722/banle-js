@@ -1,3 +1,4 @@
+// V2.2.1: Lưu khi đóng popup, giữ nguyên RPC V2.2.
 // V2.2: dùng chung giữa popup BM và chấm công. Không tự chạy truy vấn khi mở trang.
 export function bmMaGoc(code) {
     return String(code || '').trim().toUpperCase().replace(/(?:_HUY)+$/, '');
@@ -46,8 +47,8 @@ function styles() {
     .htbm22-panel thead th{position:sticky;top:0;z-index:2;background:#eae6df;vertical-align:top;font-weight:700}
     .htbm22-panel th input,.htbm22-panel th select,.htbm22-panel td select{box-sizing:border-box;width:100%;font:inherit;min-height:34px;border:1px solid #aaa;border-radius:3px;background:white;color:#111;margin-top:4px}
     .htbm22-panel th input:focus,.htbm22-panel select:focus{outline:2px solid #1587bd}
-    .htbm22-panel input[type=checkbox]{width:23px;height:23px;cursor:pointer;accent-color:#127cb7;vertical-align:middle}
-    .htbm22-panel .htbm22-check{text-align:center;width:70px}.htbm22-panel .htbm22-code{color:#075f9f;font-weight:800;cursor:pointer;text-decoration:underline}
+    .htbm22-panel input[type=checkbox]{display:block;width:100%;height:48px;margin:0;box-sizing:border-box;cursor:pointer;accent-color:#127cb7;vertical-align:middle}
+    .htbm22-panel .htbm22-check{text-align:center;width:78px;padding:3px 4px}.htbm22-panel .htbm22-check input[type=checkbox]{width:100%;height:48px;min-height:48px}.htbm22-panel .htbm22-check input:disabled{cursor:default}.htbm22-panel thead .htbm22-check input[type=checkbox]{height:40px;min-height:40px;margin-top:4px}.htbm22-panel tr.htbm22-draft td{box-shadow:inset 0 -2px #c79b30}.htbm22-panel .htbm22-pending{font-weight:bold;color:#895500}.htbm22-panel .htbm22-code{color:#075f9f;font-weight:800;cursor:pointer;text-decoration:underline}
     .htbm22-panel tr.htbm22-old td{background:#ffe0df}.htbm22-panel tr.htbm22-today td{background:#fff5d9}.htbm22-panel tr.htbm22-processed td{background:#e3f4e6}.htbm22-panel tr.htbm22-selected td{background:#fff0a7}
     .htbm22-panel tr.htbm22-pred td{background:#dceefe!important}.htbm22-panel .htbm22-huy{font-weight:bold;color:#a72020}.htbm22-panel .htbm22-time{font-weight:700;font-variant-numeric:tabular-nums}
     .htbm22-time[data-state=pred],.htbm22-time[data-state=pred_done]{color:#1565a0}.htbm22-time[data-state=urgent]{background:#ffe1bb;color:#805500}.htbm22-time[data-state=overdue],.htbm22-time[data-state=huy]{color:#a72020}
@@ -57,10 +58,16 @@ function styles() {
     `;document.head.append(s);
 }
 // Mở một bảng có bộ lọc cột. mode nv chỉ nhận các việc của NV + admin chưa xử lý từ SQL.
-// Mọi thay đổi đều được lưu ngay; không tích rồi chờ đóng, tránh tính quá hạn do lưu muộn.
+// Bản nháp chỉ tồn tại trong popup; chỉ gửi RPC khi đóng / Xong.
 export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose, onStock}) {
     styles();
     let data=initial, rows=[...data.rows], viewMode=mode, page=1, busy=false, closed=false, selectedId=null;
+    const drafts=new Map(), idOf=r=>String(r.id_ct);
+    const baseline=r=>({done:!!r.baymau_by,note:r.note_status||'',check:!!r.baymau_admin_confirm_by});
+    const desired=r=>drafts.get(idOf(r))||baseline(r);
+    let selectAll=null;
+    const warning=e=>{if(drafts.size||busy){e.preventDefault();e.returnValue='';}};
+    globalThis.addEventListener?.('beforeunload',warning);
     let serverBase = Date.parse(data.server_now), perfBase=performance.now();
     const now=()=>Number.isFinite(serverBase)?serverBase+performance.now()-perfBase:Date.now();
     const overlay=el('div','htbm22-overlay');overlay.id=mode==='nv'?'baymau-cc-overlay':'ht-bm-v22-overlay';
@@ -68,12 +75,12 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     const header=el('div','htbm22-head');const title=el('div','htbm22-title');header.append(title);
     const refresh=el('button',null,'Làm mới'), clear=el('button',null,'Xóa bộ lọc');
     const history=el('button',null,'Lịch sử');if(mode==='mt'&&data.is_admin)header.append(history);
-    const close=el('button','htbm22-close',mode==='nv'?'Xong / Tan ca':'Đóng ×');
+    const close=el('button','htbm22-close',mode==='nv'?'Lưu / Tan ca':'Lưu & Đóng ×');
     header.append(refresh,clear,close);panel.append(header);
     const body=el('div','htbm22-body');panel.append(body);
     const table=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');table.append(thead,tbody);thead.append(head);body.append(table);
     const cols=[['Bày mẫu',null,'72px'],['Mã SP / Size','masp','27%'],['NV bán','nv','20%'],['Ghi chú','note','28%'],['Thời hạn','time','23%']];
-    if(mode==='mt'&&data.is_admin)cols.push(['QL',null,'68px']);
+    if(mode==='mt'&&data.is_admin)cols.push(['QL',null,'78px']);
     const filters={};
     for(const [label,key,width] of cols){
         const th=el('th',key?'':'htbm22-check',label);th.style.width=width;
@@ -85,10 +92,20 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
             f.setAttribute('aria-label','Lọc '+label);filters[key]=f;th.append(f);
             f.addEventListener(key==='note'||key==='time'?'change':'input',()=>{page=1;render();});
         }
+        if(label==='QL'){
+            selectAll=el('input');selectAll.type='checkbox';
+            selectAll.setAttribute('aria-label','QL tích tất cả dòng có ghi chú hợp lệ theo bộ lọc');
+            selectAll.title='Tích/bỏ tất cả dòng đủ điều kiện trong bộ lọc, kể cả trang khác';
+            selectAll.onchange=()=>{if(busy||viewMode==='history')return;const checked=selectAll.checked;
+                for(const r of filtered().filter(canConfirm)) stage(r,{check:checked},false);
+                draftMessage();render();
+            };
+            th.append(selectAll);
+        }
         head.append(th);
     }
     const footer=el('div','htbm22-foot'),status=el('span','htbm22-msg');footer.append(status);
-    const confirmAll=el('button',null,'QL xác nhận dòng đã lọc');if(mode==='mt'&&data.is_admin)footer.append(confirmAll);
+    const undo=el('button',null,'Bỏ thay đổi chưa lưu');footer.append(undo);
     const prev=el('button',null,'◀'),pageInfo=el('span'),next=el('button',null,'▶');footer.append(prev,pageInfo,next);panel.append(footer);document.body.append(overlay);
     const message=(s,err=false)=>{status.textContent=s;status.dataset.error=String(err);};
     const getRows=()=>rows.filter(r=>{
@@ -103,52 +120,122 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
             && (n==='all'||(n==='legacy'?!!r.baymau_note&&!r.note_status:n===''?!r.baymau_note:n===r.note_status))
             && (t==='all'||(t==='soon'?tm==='urgent':t==='pred'?['pred','pred_done'].includes(tm):tm===t));
     });
-    function setBusy(v){busy=v;for(const b of [close,refresh,clear,history,confirmAll])b.disabled=v;tbody.querySelectorAll('input,select,button').forEach(x=>x.disabled=v||x.dataset.lock==='1');}
-    function merge(updated){const map=new Map(updated.map(x=>[String(x.id_ct),x]));rows=rows.map(r=>map.has(String(r.id_ct))?{...r,...map.get(String(r.id_ct))}:r);}
-    async function act(ids,action){
+    function canConfirm(r){
+        const d=desired(r);
+        return viewMode==='mt' && data.is_admin && !r.predicted && !r.baymau_admin_confirm_by
+            && !r.baymau_by && !d.done && ['Hết','Không thấy'].includes(d.note);
+    }
+    function stage(r,delta,redraw=true){
         if(busy||closed||viewMode==='history')return;
-        setBusy(true);
-        try{
-            const changed=await bmSave(supabase,diadiem,manv,ids,action);merge(changed);
-            message('Đã lưu '+ids.length+' dòng.');
-        }catch(error){
-            message('Lỗi lưu: '+(error?.message||error),true);
-            alert('Không lưu được bày mẫu: '+(error?.message||error));
-        }finally{setBusy(false);render();}
+        const base=baseline(r), d={...desired(r),...delta};
+        if(d.done){d.note=base.note;d.check=base.check;}
+        if(!d.note)d.check=base.check;
+        if(d.done===base.done&&d.note===base.note&&d.check===base.check)drafts.delete(idOf(r));
+        else drafts.set(idOf(r),d);
+        if(redraw){draftMessage();render();}
+    }
+    function draftMessage(){
+        message(drafts.size?'Chờ lưu '+drafts.size+' dòng. Có thể sửa; bấm Lưu & Đóng để ghi dữ liệu.'
+            :(data.active?'Chọn rồi đóng để lưu.':'Chưa bật 30 phút. Chọn rồi đóng để lưu.'));
+    }
+    function setBusy(v){
+        busy=v;
+        for(const b of [close,refresh,clear,history,undo,prev,next,...Object.values(filters)])b.disabled=v;
+        if(selectAll)selectAll.disabled=v;
+        tbody.querySelectorAll('input,select,button').forEach(x=>x.disabled=v||x.dataset.lock==='1');
+    }
+    function mergeOne(id,result){
+        rows=rows.map(r=>idOf(r)===id?{...r,...result,id_ct:r.id_ct}:r);
+        const r=rows.find(r=>idOf(r)===id), d=drafts.get(id);
+        if(r&&d){const b=baseline(r);if(b.done===d.done&&b.note===d.note&&b.check===d.check)drafts.delete(id);}
+    }
+    function applied(result,action){
+        return action==='done'?!!result.baymau_by:action==='confirm'?!!result.baymau_admin_confirm_by:
+          result.note_status===(action==='het'?'Hết':'Không thấy')&&!result.baymau_by;
+    }
+    // Source may have become a real sale while editing. Resolve ONLY the existing exact source ID.
+    async function savePredicted(r,action){
+        try{return (await bmSave(supabase,diadiem,manv,[r.id_ct],action))[0];}
+        catch(first){
+            if(!r.sohd||!supabase.from)throw first;
+            const {data:linked,error}=await supabase.from('ct_hoadon_banle')
+                .select('id,sohd,diadiem,masp,size,tu_van_ct_id,tu_van_sohd')
+                .eq('tu_van_ct_id',r.id_ct).eq('tu_van_sohd',r.sohd).eq('diadiem',diadiem).limit(3);
+            const exact=(linked||[]).filter(x=>String(x.sohd||'').toLowerCase().startsWith('ban'+String(diadiem).toLowerCase()+'_')
+                && String(x.tu_van_ct_id)===idOf(r)&&x.tu_van_sohd===r.sohd
+                && String(x.masp||'').trim().toUpperCase()===String(r.masp||'').trim().toUpperCase()&&String(x.size||'').trim().toUpperCase()===String(r.size||'').trim().toUpperCase());
+            if(error||exact.length!==1)throw first;
+            return (await bmSave(supabase,diadiem,manv,[exact[0].id],action))[0];
+        }
+    }
+    async function saveDrafts(){
+        // Keep only confirmed operations. A failed batch must not silently discard remaining drafts.
+        for(const action of ['done','het','khong_thay','confirm']){
+            const pending=rows.filter(r=>{
+                const d=drafts.get(idOf(r));if(!d)return false;const b=baseline(r);
+                if(action==='done')return d.done&&!b.done;
+                if(action==='confirm')return d.check&&!b.check&&!d.done;
+                return !d.done&&d.note!==b.note&&d.note===(action==='het'?'Hết':'Không thấy');
+            });
+            const official=pending.filter(r=>!r.predicted), predicted=pending.filter(r=>r.predicted);
+            for(let i=0;i<official.length;i+=200){
+                const chunk=official.slice(i,i+200);
+                const changed=await bmSave(supabase,diadiem,manv,chunk.map(r=>r.id_ct),action);
+                let failed=[];
+                for(const r of chunk){
+                    const x=changed.find(x=>String(x.id_ct)===idOf(r));
+                    if(x&&applied(x,action)){mergeOne(idOf(r),x);
+                        // Done can leave an existing persisted note; only that action was requested.
+                        if(action==='done'||action==='confirm')drafts.delete(idOf(r));
+                    }else failed.push(bmMaSize(r));
+                }
+                if(failed.length)throw new Error('Dòng đã thay đổi trên máy chủ: '+failed.join(', '));
+            }
+            for(const r of predicted){
+                const x=await savePredicted(r,action);
+                if(!applied(x,action))throw new Error('Dòng đã thay đổi: '+bmMaSize(r));
+                mergeOne(idOf(r),x);drafts.delete(idOf(r));
+            }
+        }
+        if(drafts.size)throw new Error('Còn thao tác chưa xác nhận. Kiểm tra lại các dòng.');
     }
     function render(){
         if(closed)return;
         const all=getRows(), list=filtered(), totalPages=Math.max(1,Math.ceil(list.length/PAGE));page=Math.max(1,Math.min(page,totalPages));
         title.textContent=(viewMode==='history'?'LỊCH SỬ BÀY MẪU (31 NGÀY)':mode==='nv'?'BÀY MẪU TRƯỚC KHI CHẤM CÔNG':'YÊU CẦU BÀY MẪU SP')+' | Trước hôm nay: '+all.filter(r=>r.task_age!=='TODAY'&&!r.predicted).length+' | Hôm nay: '+all.filter(r=>r.task_age==='TODAY'&&!r.predicted).length+(mode==='mt'&&viewMode==='mt'?' | Dự kiến: '+all.filter(r=>r.predicted).length:'');
         history.textContent=viewMode==='history'?'Yêu cầu đang mở':'Lịch sử';
-        confirmAll.hidden=viewMode==='history';
+        undo.hidden=!drafts.size;
+        if(selectAll){const eligible=filtered().filter(canConfirm);const count=eligible.filter(r=>desired(r).check).length;selectAll.checked=eligible.length>0&&count===eligible.length;selectAll.indeterminate=count>0&&count<eligible.length;selectAll.disabled=busy||!eligible.length;}
         pageInfo.textContent=page+'/'+totalPages+' ('+list.length+' dòng)';
         prev.disabled=page<=1;next.disabled=page>=totalPages;
         tbody.replaceChildren();
         const chunk=list.slice((page-1)*PAGE,page*PAGE);
         for(const r of chunk){
             const tr=el('tr',r.predicted?'htbm22-pred':r.resolved?'htbm22-processed':r.task_age==='TODAY'?'htbm22-today':'htbm22-old');
+            const d=desired(r);if(drafts.has(idOf(r)))tr.classList.add('htbm22-draft');
             if(selectedId===r.id_ct)tr.classList.add('htbm22-selected');
-            const tdDone=el('td','htbm22-check'), chk=el('input');chk.type='checkbox';chk.checked=!!r.baymau_by;
-            chk.dataset.lock=(viewMode==='history'||r.baymau_by)?'1':'0';chk.disabled=busy||chk.dataset.lock==='1';chk.setAttribute('aria-label','Bày mẫu '+bmMaSize(r));chk.onchange=()=>{if(chk.checked)act([r.id_ct],'done');};
+            const tdDone=el('td','htbm22-check'), chk=el('input');chk.type='checkbox';chk.checked=d.done;
+            chk.dataset.lock=(viewMode==='history'||r.baymau_by)?'1':'0';chk.disabled=busy||chk.dataset.lock==='1';chk.setAttribute('aria-label','Bày mẫu '+bmMaSize(r));chk.onchange=()=>stage(r,{done:chk.checked,check:!!r.baymau_admin_confirm_by});
             tdDone.append(chk);if(r.predicted&&r.baymau_by)tdDone.append(el('span','htbm22-sub',r.baymau_by));
             const tdCode=el('td','htbm22-code',bmMaSize(r));tdCode.title='Mở tồn kho mã '+r.masp;tdCode.onclick=()=>{selectedId=r.id_ct;tbody.querySelectorAll('.htbm22-selected').forEach(x=>x.classList.remove('htbm22-selected'));tr.classList.add('htbm22-selected');onStock?.(r.masp,tdCode);};
             const tdNV=el('td',r.is_huy?'htbm22-huy':'',r.nvban||'—');
             if(r.nvten&&norm(r.nvten)!==norm(r.nvban))tdNV.append(el('span','htbm22-sub',r.nvten));
-            const tdNote=el('td'), note=select(noteOpts);note.value=r.note_status||'';note.dataset.lock=(viewMode==='history'||r.baymau_by||r.baymau_admin_confirm_by)?'1':'0';note.disabled=busy||note.dataset.lock==='1';
-            note.onchange=()=>{if(note.value)act([r.id_ct],note.value==='Hết'?'het':'khong_thay');else note.value=r.note_status||'';};
-            tdNote.append(note);if(r.baymau_note)tdNote.append(el('span','htbm22-sub',r.baymau_note));
+            const tdNote=el('td'), note=select(noteOpts);note.value=d.note;note.dataset.lock=(viewMode==='history'||r.baymau_by||r.baymau_admin_confirm_by)?'1':'0';note.disabled=busy||note.dataset.lock==='1';
+            note.onchange=()=>stage(r,{note:note.value||baseline(r).note,done:false,check:false});
+            tdNote.append(note);if(drafts.has(idOf(r)))tdNote.append(el('span','htbm22-sub htbm22-pending','Chờ lưu'));if(r.baymau_note)tdNote.append(el('span','htbm22-sub',r.baymau_note));
             const tdTime=el('td'),tim=el('span','htbm22-time');tim.dataset.id=String(r.id_ct);const t=bmTime(r,now());tim.dataset.state=t.key;tim.textContent=t.label;tdTime.append(tim,el('span','htbm22-sub',(r.predicted?'NV bán: ':'Bán: ')+fmtDate(r.created_at)));
             tr.append(tdDone,tdCode,tdNV,tdNote,tdTime);
-            if(mode==='mt'&&data.is_admin){const td=el('td','htbm22-check'),c=el('input');c.type='checkbox';c.checked=!!r.baymau_admin_confirm_by;c.dataset.lock=(viewMode==='history'||r.predicted||c.checked||!r.note_status)?'1':'0';c.disabled=busy||c.dataset.lock==='1';c.onchange=()=>{if(c.checked)act([r.id_ct],'confirm');};td.append(c);tr.append(td);}
+            if(mode==='mt'&&data.is_admin){const td=el('td','htbm22-check'),c=el('input');c.type='checkbox';c.checked=d.check;c.dataset.lock=canConfirm(r)?'0':'1';c.disabled=busy||c.dataset.lock==='1';c.onchange=()=>stage(r,{check:c.checked});td.append(c);tr.append(td);}
             tbody.append(tr);
         }
         if(!chunk.length){const tr=el('tr'),td=el('td',null,'Không có dòng phù hợp.');td.colSpan=cols.length;tr.append(td);tbody.append(tr);}
         if(!data.active&&!status.textContent)message('Chế độ thử nghiệm: chưa bật tự động 30 phút.');
-        else if(!status.textContent)message(mode==='nv'?'Chỉ hiện dòng chưa xử lý của bạn và admin.':'Thay đổi được lưu ngay. Bộ lọc áp dụng toàn bộ dữ liệu đã tải.');
+        else if(!status.textContent)message(mode==='nv'?'Chỉ hiện dòng chưa xử lý của bạn và admin.':'Thay đổi lưu khi đóng. Bộ lọc áp dụng toàn bộ dữ liệu đã tải.');
     }
     async function reload(target=viewMode, background=false){
-        if(busy||closed)return;setBusy(true);
+        if(busy||closed)return;
+        if(drafts.size){if(!background)message('Còn thay đổi chưa lưu. Lưu & Đóng hoặc bỏ thay đổi trước khi làm mới / xem lịch sử.',true);return;}
+        setBusy(true);
         try{
             const d=await bmFetch(supabase,diadiem,manv,target);
             data=d;rows=[...d.rows];viewMode=target;serverBase=Date.parse(d.server_now);perfBase=performance.now();if(!background)page=1;message('Đã làm mới từ máy chủ.');
@@ -158,20 +245,33 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     refresh.onclick=()=>reload();history.onclick=()=>reload(viewMode==='history'?'mt':'history');
     clear.onclick=()=>{for(const [k,f] of Object.entries(filters))f.value=k==='note'||k==='time'?'all':'';page=1;render();};
     prev.onclick=()=>{page--;render();body.scrollTop=0;};next.onclick=()=>{page++;render();body.scrollTop=0;};
-    confirmAll.onclick=async()=>{
-        if(busy||viewMode==='history')return;
-        const ids=filtered().filter(r=>!r.predicted&&r.note_status&&!r.baymau_admin_confirm_by).map(r=>r.id_ct);
-        if(!ids.length)return;
-        if(!confirm('Xác nhận '+ids.length+' dòng có ghi chú đúng bộ lọc hiện tại?'))return;
-        setBusy(true);
-        try{for(let i=0;i<ids.length;i+=200)merge(await bmSave(supabase,diadiem,manv,ids.slice(i,i+200),'confirm'));message('Đã xác nhận '+ids.length+' dòng.');}
-        catch(e){message('Có lỗi; hãy làm mới trước khi tiếp tục: '+(e?.message||e),true);alert(status.textContent);}
-        finally{setBusy(false);render();}
-    };
+    undo.onclick=()=>{if(!busy&&drafts.size&&confirm('Bỏ tất cả lựa chọn CHƯA lưu trong popup này?')){drafts.clear();draftMessage();render();}};
     function finish(ok){
-        if(busy||closed)return;closed=true;clearInterval(timer);clearInterval(refreshTimer);overlay.remove();onClose?.(ok);
+        if(closed)return;closed=true;clearInterval(timer);clearInterval(refreshTimer);
+        globalThis.removeEventListener?.('beforeunload',warning);overlay.remove();onClose?.(ok);
     }
-    close.onclick=()=>{if(mode==='nv'&&getRows().length){if(!confirm('Còn sản phẩm chưa xử lý. Đóng bảng và hủy thao tác chấm công?'))return;finish(false);}else finish(true);};
+    async function requestClose(){
+        if(busy||closed)return;
+        const count=drafts.size;setBusy(true);
+        try{
+            if(count){message('Đang lưu '+count+' dòng…');await saveDrafts();}
+            if(mode==='nv'){
+                const latest=await bmFetch(supabase,diadiem,manv,'nv');
+                if(latest.rows.length){
+                    data=latest;rows=[...latest.rows];serverBase=Date.parse(latest.server_now);perfBase=performance.now();
+                    if(!confirm('Còn sản phẩm chưa xử lý. Đóng bảng và hủy thao tác chấm công?')){
+                        message('Còn sản phẩm chưa xử lý.');return;
+                    }
+                    finish(false);return;
+                }
+            }
+            finish(true);
+        }catch(e){
+            message('Chưa lưu hết: '+(e?.message||e)+'. Dòng đã lưu vẫn được giữ kết quả; kiểm tra phần còn lại.',true);
+            alert(status.textContent);
+        }finally{if(!closed){setBusy(false);render();}}
+    }
+    close.onclick=requestClose;
     // Đồng hồ hiển thị theo mốc server; không quyết định trạng thái doanh số.
     const timer=setInterval(()=>{if(closed||busy)return;
         const byId=new Map(rows.map(r=>[String(r.id_ct),r]));
@@ -179,9 +279,9 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
         for(const node of tbody.querySelectorAll('.htbm22-time')){const r=byId.get(node.dataset.id);if(r){const t=bmTime(r,now());if(node.dataset.state!==t.key)filterChanged=true;node.textContent=t.label;node.dataset.state=t.key;}}
         if(filterChanged&&filters.time.value!=='all')render();
     },1000);
-    const refreshTimer=setInterval(()=>{if(!closed&&!busy&&viewMode!=='history')reload(viewMode,true);},15000);
+    const refreshTimer=setInterval(()=>{if(!closed&&!busy&&viewMode!=='history'&&!drafts.size)reload(viewMode,true);},15000);
     render();
-    return {close:()=>finish(mode!=='nv'||!getRows().length)};
+    return {close:requestClose};
 }
 export async function bmEnforceBeforeChamCong({supabase,diadiem,manv,onStock}){
     try{
