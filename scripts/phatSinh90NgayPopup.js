@@ -409,6 +409,7 @@ async function fetchPurchaseInvoices(masp, ngay) {
 }
 
 // Tra cứu theo quyền đọc hiện hành (RLS), chỉ khi bấm vào ô bán hàng.
+// Chỉ lấy bán lẻ cơ sở (phát sinh tồn); không lấy hóa đơn bán nhân viên.
 async function fetchSaleInvoices(masp, ngay, direction) {
   const coso = direction === "ban_cs1" ? "cs1" : "cs2";
   const pageSize = 200;
@@ -417,6 +418,7 @@ async function fetchSaleInvoices(masp, ngay, direction) {
     const { data, error } = await supabase.from("ct_hoadon_banle")
       .select("sohd,soluong,size,created_at")
       .eq("masp", masp).eq("ngay", ngay).eq("diadiem", coso)
+      .not("sohd", "ilike", "bannvcs%")
       .order("sohd").order("created_at").order("size").order("soluong")
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
@@ -432,7 +434,8 @@ async function fetchSaleInvoices(masp, ngay, direction) {
     if (offset >= 100000) throw new Error("Quá nhiều dòng chi tiết; hãy đối chiếu sổ chi tiết tồn.");
   }
   const ids = [...groups.keys()];
-  const saleTypes = new Set(["bancs1", "bancs2", "bannvcs1", "bannvcs2", "bancs1t", "bancs2t", "blt250608"]);
+  // Giữ loại bán lịch sử của cơ sở (theo quy tắc báo cáo tồn kho).
+  const saleTypes = new Set([`ban${coso}`, `ban${coso}t`, "blt250608"]);
   const rows = [];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await supabase.from("hoadon_banle")
@@ -440,8 +443,10 @@ async function fetchSaleInvoices(masp, ngay, direction) {
       .in("sohd", ids.slice(i, i + 100)).eq("ngay", ngay).eq("diadiem", coso);
     if (error) throw error;
     for (const h of data || []) {
-      const type = String(h.loaihd || h.sohd.split("_")[0]).toLowerCase();
-      if (!saleTypes.has(type)) continue;
+      const prefix = String(h.sohd || "").trim().split("_")[0].toLowerCase();
+      const type = String(h.loaihd || "").trim().toLowerCase() || prefix;
+      // Kiểm tra lại đầu hóa đơn, kể cả khi số HĐ và loại HĐ không đồng nhất.
+      if (prefix.startsWith("bannvcs") || !saleTypes.has(type)) continue;
       const item = groups.get(h.sohd);
       if (!item) continue;
       rows.push({ ...item, manv: h.manv, created_at: h.created_at, ghichu: h.ghichu, kiem_nhapkho: h.kiem_nhapkho, thongtin_hd_ok: true, loaihd: h.loaihd, diadiem: h.diadiem, coso, sizeText: [...item.sizes].sort(([a],[b]) => a.localeCompare(b, "vi", {numeric:true})).map(([size, qty]) => `${size}×${qty}`).join(", ") });
