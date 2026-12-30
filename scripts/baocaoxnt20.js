@@ -3,7 +3,7 @@ console.info('[XNT20] TUONGTAC V6 HITTEST loaded');
 // scripts/baocaoXNT20.js
 import { supabase } from "./supabaseClient.js";
 import * as authModule from "./authModule.js";
-import { initDatHangChuyenKhoKhan } from "./datHangChuyenKhoKhan.js";
+import { initDatHangChuyenKhoKhan } from "./datHangChuyenKhoKhan.js?v=20261230_smartkhan_v4";
 // THÊM DÒNG NÀY (quan trọng), đảm bảo popup chạy được trên mọi trang kiểu module.
 window.supabase = supabase;
 

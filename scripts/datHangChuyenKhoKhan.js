@@ -11,11 +11,12 @@
 
 import { ganBenTrai, keoPopup, enterVongSize } from "./dat_hang_ncc_stockquick.js?v=415";
 import { calcSuggestionsFromPayload } from "./services/luatChuyenKho.js";
-import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters,redrawUrgentTable} from "./datHangKhanTabulator.js?v=mobile_v21";
+import {loadUrgentTabulator,createUrgentTable,destroyUrgentTables,copyUrgentVisible,hasUrgentTables,updateUrgentTables,clearUrgentFilters,redrawUrgentTable} from "./datHangKhanTabulator.js?v=20261230_smartkhan_v4";
 
 let ctx = null;
 let realtimeChannel = null;
 let suppressRealtimeUntil = 0;
+let autoRealtimeTimer=null,autoRealtimeFlash=false;
 let audioCtx = null;
 let audioUnlocked = false;
 let repositionTimer = null;
@@ -48,7 +49,7 @@ function sortUrgentPriority(rows) {
     || (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)
     || Number(b.id)-Number(a.id));
 }
-function enrichedRow(r){return {...r,trang_thai_hienthi:effectiveUrgentStatus(r),gio_dat_hienthi:fmtTime(r.created_at),gio_thuc_hien_hienthi:fmtTime(r.thuc_hien_at),gio_giao_ca_hienthi:fmtTime(r.giao_ca_at)};}
+function enrichedRow(r){return {...r,nguon_hienthi:r.nguon==="auto_sau_ban"?"AUTO":"Thủ công",trang_thai_hienthi:effectiveUrgentStatus(r),gio_dat_hienthi:fmtTime(r.created_at),gio_thuc_hien_hienthi:fmtTime(r.thuc_hien_at),gio_giao_ca_hienthi:fmtTime(r.giao_ca_at)};}
 const SIZE_OPTIONS = ["0", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
 
 // Lớp hiển thị riêng cho popup Đặt hàng khẩn.
@@ -329,10 +330,23 @@ function openStockQuick(masp) {
 
 async function fetchOrders() {
   if (!ctx?.supabase) return [];
-  const results=await Promise.all(["cs1","cs2"].map(coso=>ctx.supabase.from(TABLE).select("*").eq("tu_coso",coso).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(HISTORY_LIMIT)));
-  const failed=results.find(r=>r.error);
-  if(failed){console.error("[Đặt hàng khẩn] Lỗi tải dữ liệu:",failed.error);return null;}
-  return results.flatMap(r=>r.data||[]).sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime());
+  // V4: all active rows first; latest 200 history per branch. Do not hide old tasks
+  // behind history when AUTO adds more rows. Keep active pagination bounded.
+  async function loadBranch(coso) {
+    const history = ctx.supabase.from(TABLE).select("*").eq("tu_coso",coso).neq("trang_thai","moi").order("created_at",{ascending:false}).order("id",{ascending:false}).limit(HISTORY_LIMIT);
+    const pending = [];
+    for(let page=0;page<30;page++){
+      const {data,error}=await ctx.supabase.from(TABLE).select("*").eq("tu_coso",coso).eq("trang_thai","moi").order("id",{ascending:false}).range(page*200,page*200+199);
+      if(error)throw error;pending.push(...(data||[]));if((data||[]).length<200)break;
+      if(page===29)throw Error("Quá 6000 đơn Mới; cần quản lý xử lý.");
+    }
+    const h=await history;if(h.error)throw h.error;
+    return [...pending,...(h.data||[])];
+  }
+  try{
+    const rows=(await Promise.all(["cs1","cs2"].map(loadBranch))).flat();
+    return [...new Map(rows.map(r=>[r.id,r])).values()].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  }catch(e){console.error("[Đặt hàng khẩn] Lỗi tải dữ liệu V4:",e);return null;}
 }
 
 async function checkDuplicates(items) {
@@ -448,7 +462,7 @@ function renderRows(rows,canMoveSection,isAdmin,handoffAdmin) {
       <td><select class="dhkhan-status-select" data-id="${Number(r.id)}" ${statusDisabled}>${statusOptions(st,handoffAdmin)}</select></td>
       <td style="text-align:center;">${esc(r.size)}</td>
       <td style="text-align:center;">${Number(r.soluong||1)}</td>
-      <td>${esc(r.manv_dat||"")}</td>
+      <td title="${esc(r.sohd_nguon||"")}">${esc(r.nguon==="auto_sau_ban"?"AUTO":r.manv_dat||"")}</td>
       <td>${esc(fmtTime(r.created_at))}</td>
       <td>${esc(r.manv_thuc_hien||"")}</td>
       <td>${esc(fmtTime(r.thuc_hien_at))}</td>
@@ -966,6 +980,7 @@ function bindPanelEvents(box) {
   });
 
   box.querySelector("#dhkhan-close")?.addEventListener("click",e=>{ e.stopPropagation(); panelMode="collapsed"; applyPanelMode(); });
+  box.querySelector("#dhkhan-cauhinh-v4")?.addEventListener("click",async()=>{try{const {openCaiDatDatHangKhanV4}=await import("./caiDatDatHangKhanV4.js?v=20261230_v4");await openCaiDatDatHangKhanV4(ctx.supabase);}catch(e){alert("Không mở được cài đặt AUTO: "+e.message);}});
   box.querySelector("#dhkhan-create")?.addEventListener("click",()=>{ showManualCreate(); });
   box.querySelector("#dhkhan-delete")?.addEventListener("click",()=>deleteSelectedOrders(box));
   box.querySelector("#dhkhan-create-ccn")?.addEventListener("click",()=>createUrgentCcnFromChecked(box));
@@ -1056,6 +1071,7 @@ async function renderPanel(rows,{forceOpen=false,flash=false,refreshSeq=null}={}
     <div id="dhkhan-body">${tableHtml('canmove',canMove,true)}${tableHtml('onlyview',onlyView,false)}</div>
     <div id="dhkhan-footer"><div id="dhkhan-count"></div><div id="dhkhan-actions">
       <button id="dhkhan-create">+ Đặt khẩn</button>
+      ${handoffAdmin?'<button id="dhkhan-cauhinh-v4">⚙ Cài đặt AUTO</button>':''}
       ${isAdmin?'<button id="dhkhan-delete">Xóa đặt hàng</button>':''}
       <button id="dhkhan-handoff-selected" disabled title="Chỉ admin được giao ca">Giao ca</button>
       <button id="dhkhan-create-ccn">Tạo HĐ CCN</button>
@@ -1344,6 +1360,13 @@ function setupRealtime() {
       if(Date.now()<suppressRealtimeUntil) return;
       const eventType=payload?.eventType||payload?.event||""; const row=payload?.new||{}; const current=getCurrentCoso();
       const incoming=eventType==="INSERT" && norm(row.tu_coso).toLowerCase()===current;
+      if(eventType==="INSERT" && row.nguon==="auto_sau_ban"){
+        if(incoming && !autoRealtimeFlash)playUrgentSound();
+        autoRealtimeFlash=autoRealtimeFlash||incoming;
+        if(autoRealtimeTimer)clearTimeout(autoRealtimeTimer);
+        autoRealtimeTimer=setTimeout(()=>{const flash=autoRealtimeFlash;autoRealtimeFlash=false;autoRealtimeTimer=null;refreshPanel({flash});},250);
+        return;
+      }
       if(incoming){
         // Có đơn mới: phát âm thanh + nháy nút/panel, nhưng KHÔNG tự bung panel.
         playUrgentSound();
