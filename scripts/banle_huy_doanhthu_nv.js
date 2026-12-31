@@ -131,6 +131,24 @@
     });
   }
 
+  // V2.3.1 - intent is tied to the loaded invoice and original DB line.
+  // The server independently checks Admin and confirmed EDIT.
+  function revenueIntent(context, source, displayedCode, newCode, restore) {
+    if (!context.isOld) return;
+    const key = String(source.item.line_keys?.[source.idx] || source.item.line_key || '');
+    const m = /^DB_([1-9][0-9]*)$/.exec(key);
+    if (!m) return; // a not-yet-saved line, nothing to restore on DB
+    const id = Number(m[1]), ctx = window.HD_CTX;
+    if (ctx?.bm23_sohd !== context.sohd || !ctx.bm23_loaded_ids?.includes(id)) {
+      throw Error('Hãy tải lại hóa đơn trước khi điều chỉnh doanh thu.');
+    }
+    const changes = ctx.bm231_dt || (ctx.bm231_dt = Object.create(null));
+    const first = changes[key]?.goc || displayedCode;
+    changes[key] = {goc:first, khoi_phuc: restore && first === displayedCode &&
+      first.endsWith(SUFFIX) && original(first) === newCode ? first : null,
+      masp:normalize(source.item.masp),size:normalize(source.item.sizes?.[source.idx])};
+  }
+
   let busy = false;
   table.addEventListener('click', async (event) => {
     const td = event.target.closest('td');
@@ -192,6 +210,7 @@
         if (employee.code === displayedCode) return;
         if (!confirm(`Đổi nhân viên bán: ${displayedCode} → ${employee.code} (${employee.name})?` + saveNotice)) return;
         if (!Array.isArray(source.item.tennv_bans)) throw Error('Dữ liệu tên nhân viên chưa đồng bộ.');
+        revenueIntent(context,source,displayedCode,employee.code,false);
         source.item.manv_bans[source.idx] = employee.code;
         source.item.tennv_bans[source.idx] = employee.name;
         liveRow.dataset.manvBan = employee.code;
@@ -202,6 +221,7 @@
           ? `Khôi phục doanh thu nhân viên: ${displayedCode} → ${nextCode}?`
           : `Không tính doanh thu cho ${displayedCode} trên dòng này?\nMã lưu thành: ${nextCode}`) + saveNotice;
         if (!confirm(message)) return;
+        revenueIntent(context,source,displayedCode,nextCode,displayedCode.endsWith(SUFFIX));
         source.item.manv_bans[source.idx] = nextCode;
         liveRow.dataset.manvBan = nextCode;
         liveRow.cells[8].textContent = nextCode;
