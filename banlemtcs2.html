@@ -1746,7 +1746,7 @@
 
                 // 5. Import và khởi tạo logic chính của trang (giống code cũ)
                 try {
-                    const module = await import("./scripts/main.js?v=102");
+                    const module = await import("./scripts/main.js?v=20261231_bm23");
                     if (typeof module.khoiTaoUngDung === "function") {
                         module.khoiTaoUngDung();
                     }
@@ -1973,7 +1973,7 @@
     </script>
 
     <script type="module">
-        import { luuHoaDonBaoMat } from "./scripts/banhangbaomat/luuHoaDonEntry.js?v=20261224_recovery_v3";
+        import { luuHoaDonBaoMat } from "./scripts/banhangbaomat/luuHoaDonEntry.js?v=20261231_bm23";
 
         function laTrangThaiXemHoaDon() {
             const hdState = String(document.getElementById("hd_state")?.value || "")
