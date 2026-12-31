@@ -1,27 +1,48 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quản lý quy tắc gửi Viettel V2</title>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:24px;background:#f2f5fa;color:#172333;font:16px Arial,sans-serif}main{max-width:1600px;margin:auto}h1{font-size:25px;margin:0}h2{font-size:20px;margin:26px 0 12px}.header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.note{line-height:1.45;background:#fff8dd;border:1px solid #e1cb7e;padding:12px 14px;margin:18px 0;border-radius:5px}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}.wrap{overflow-x:auto;border:1px solid #c8d2df;background:#fff;border-radius:5px}table{border-collapse:collapse;width:100%;min-width:1120px}th,td{border-bottom:1px solid #dce3ec;padding:12px 10px;text-align:left;vertical-align:top}th{background:#087bce;color:white;white-space:nowrap}tr:last-child td{border-bottom:0}input,select,button{font:inherit;border:1px solid #aab7c8;border-radius:5px;padding:8px}input[type=checkbox]{width:22px;height:22px}input[type=text]{width:100%;min-width:100px}input[type=number]{width:106px}input:disabled{background:#f0f1f4}button{border:0;background:#087bce;color:#fff;font-weight:bold;cursor:pointer;white-space:nowrap;padding:10px 14px}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#e2eaf5;color:#244061}.save{background:#11833e}.digits{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}.digits button{border:1px solid #b7c5d8;color:#33475d;background:#eef2f7;min-width:31px;padding:6px 4px}.digits button[aria-pressed=true]{color:white;background:#087bce;border-color:#087bce}.digits button:disabled{opacity:.45}.help{font-size:13px;color:#536377;margin:6px 0;line-height:1.4}.msg{font-size:14px;color:#176b33;min-height:20px}.error{color:#b42318}.status{display:inline-block;border-radius:4px;padding:5px 7px;background:#fff4d3;color:#795911;font-size:13px;white-space:nowrap}.status.error{background:#fde6e2;color:#a42418}.status.sending{background:#dbeafe;color:#174e9d}.queue table{min-width:1000px}.queue .money{text-align:right;white-space:nowrap}.queue td{vertical-align:middle}.rule-mode{min-width:170px}.rule-digits{min-width:210px}.pager{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0;align-items:center}a{color:#0871bd}#admin-label{font-size:14px;color:#4c6074}#queue-count{font-weight:bold}tr[data-dirty=true] td:first-child{border-left:4px solid #e6a83d}@media(max-width:700px){body{padding:12px}h1{font-size:20px}}
-</style>
+  <meta charset="UTF-8">
+  <title>Quản lý quy tắc Viettel</title>
+  <script type="module" src="/scripts/quanly_viettel_rule.js"></script>
+  <style>
+    body { font-family: Arial; padding: 16px; background:#f5f7fb; }
+    h2 { margin-top:0; }
+    table { border-collapse: collapse; width:100%; background:white; }
+    th, td { border:1px solid #ccc; padding:8px; text-align:center; }
+    th { background:#0078d7; color:white; }
+    input { width:120px; padding:6px; font-size:16px; text-align:right; }
+    input[type="checkbox"] { width:22px; height:22px; }
+    button { padding:8px 14px; font-size:16px; font-weight:bold; cursor:pointer; }
+    .save { background:#0b8f35; color:white; border:none; border-radius:6px; }
+    .reload { background:#0078d7; color:white; border:none; border-radius:6px; }
+    .note { background:#fff8d6; border:1px solid #e0c85a; padding:10px; margin-bottom:12px; }
+  </style>
 </head>
 <body>
-<div id="login-container"></div>
-<main id="app-container" style="display:none">
-  <div class="header"><h1>Quản lý quy tắc gửi Viettel V2.0</h1><div class="toolbar"><span id="admin-label">ADMIN</span><button id="logout" class="secondary">Đăng xuất</button></div></div>
-  <div class="note">Mỗi cơ sở chỉ dùng một phương thức ưu tiên gửi ngay. Hóa đơn không tự gửi vẫn nằm trong hàng chờ. Giới hạn tiền chỉ điều khiển gửi ngay, không xóa hoặc miễn phát hành hóa đơn.</div>
-  <div class="toolbar"><button id="reload">Tải lại cấu hình</button><span id="rule-message" role="status" class="msg"></span></div>
-  <div class="wrap"><table><thead><tr><th>Cơ sở</th><th>Bật quy tắc</th><th>Tự gửi Viettel</th><th>Phương thức ưu tiên</th><th>Chu kỳ</th><th>Số cuối</th><th>Giới hạn ngày</th><th>Giới hạn 1 hóa đơn</th><th>Lưu</th></tr></thead><tbody id="rules"></tbody></table></div>
-  <p class="help">Chỉ lưu cấu hình của dòng đang chọn. Cấu hình phương thức còn lại được giữ. Áp dụng khi lưu hóa đơn mới qua RPC bảo mật; không tự chuyển lại hóa đơn đã lưu.</p>
-  <h2>Hóa đơn chờ xử lý</h2>
-  <p class="help">Bao gồm hóa đơn chờ gửi, đang gửi và lỗi gửi. Danh sách theo ngày cũ nhất trước; không lọc bỏ theo chữ số cuối. Kiểm tra các nhà cung cấp trước khi phát hành để tránh trùng.</p>
-  <div class="toolbar"><button id="queue-reload">Tải hàng chờ</button><span id="queue-count"></span><span id="queue-message" role="status" class="msg"></span></div>
-  <div class="wrap queue"><table><thead><tr><th>Số hóa đơn</th><th>Cơ sở</th><th>Ngày</th><th>Thanh toán</th><th>Trạng thái</th><th>Chứng từ T</th><th>Mã HĐĐT</th><th>Xử lý</th></tr></thead><tbody id="queue"></tbody></table></div>
-  <div class="pager"><button class="secondary" id="prev" disabled>Trang trước</button><span id="page">Trang 1</span><button class="secondary" id="next" disabled>Trang sau</button></div>
-  <p class="help">Nút chuẩn bị T chỉ tạo chứng từ nội bộ, không phát hành. Sau đó mở <a href="./xemhoadonT.html" target="_blank" rel="noopener">trang xem hóa đơn T</a>, tìm đúng chứng từ và thực hiện theo quy trình gửi hiện có. Hóa đơn đã phát hành ngoài hệ thống cần được đối chiếu với nhà cung cấp trước khi thao tác; trang này không tự xác nhận thay họ.</p>
-</main>
-<script type="module" src="./scripts/quanly_viettel_rule.js?v=20261231-v2-queue"></script>
+  <h2>Quản lý quy tắc gửi Viettel</h2>
+
+  <div class="note">
+    Chu kỳ gửi = 4 nghĩa là 3 hóa đơn không gửi, hóa đơn thứ 4 gửi.
+    Chu kỳ gửi = 5 nghĩa là 4 hóa đơn không gửi, hóa đơn thứ 5 gửi.
+  </div>
+
+  <p>
+    <button id="btnReload" class="reload">Tải lại</button>
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Cơ sở</th>
+        <th>Bật quy tắc</th>
+        <th>Tự gửi Viettel</th>
+        <th>Chu kỳ gửi</th>
+        <th>Giới hạn ngày</th>
+        <th>Giới hạn 1 hóa đơn</th>
+        <th>Lưu</th>
+      </tr>
+    </thead>
+    <tbody id="ruleBody"></tbody>
+  </table>
 </body>
 </html>
