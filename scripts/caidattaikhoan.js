@@ -417,10 +417,10 @@ function validateForm(data) {
   }
 
   if (
-    !/^\d{4,30}$/.test(data.so_tk)
+    !/^[A-Za-z0-9]{4,30}$/.test(data.so_tk)
   ) {
     throw new Error(
-      "Số tài khoản chỉ được chứa chữ số, từ 4 đến 30 số."
+      "Số tài khoản chỉ được chứa chữ cái A–Z, a–z và chữ số 0–9, từ 4 đến 30 ký tự."
     );
   }
 
@@ -491,7 +491,7 @@ function renderSuggestions() {
         return (
           String(
             row.so_tk ?? ""
-          ).includes(q) ||
+          ).toLowerCase().includes(q) ||
           String(
             row.ten_tk ?? ""
           )
