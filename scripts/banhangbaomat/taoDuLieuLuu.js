@@ -123,8 +123,15 @@ function taoChiTiet(bangKetQua, isEdit) {
         throw new Error("ID dòng hóa đơn không hợp lệ, vui lòng tải lại hóa đơn.");
       }
 
+      const revenueIntent = isEdit && idCtGoc && window.HD_CTX?.bm23_sohd === getText("sohd")
+        ? window.HD_CTX?.bm231_dt?.[lineKey] : null;
+      const upper = v => String(v ?? "").trim().toUpperCase();
+      const restoreCode = upper(revenueIntent?.khoi_phuc);
+      const restore = restoreCode.endsWith("_HUY") && restoreCode.slice(0,-4) === upper(manvBan)
+        && revenueIntent.masp === upper(item.masp) && revenueIntent.size === upper(size);
       rows.push({
         ...(isEdit ? { id_ct_goc: idCtGoc } : {}),
+        ...(restore ? { khoi_phuc_doanh_thu_v231: restoreCode } : {}),
         masp: String(item.masp || "").trim(),
         tensp: String(item.tensp || "").trim(),
 
