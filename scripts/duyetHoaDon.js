@@ -96,6 +96,15 @@ async function taiHoaDonTiep() {
 
 export async function napHoaDonVaoTrang(hoadon) {
   if (!hoadon) return;
+  // Adjacent-invoice RPC may return only selected header columns.
+  // Fetch the precise version before rendering an editable retail invoice.
+  const bm23Retail = /^bancs[12]_/i.test(String(hoadon.sohd || ""));
+  if (bm23Retail && !Object.prototype.hasOwnProperty.call(hoadon, "updated_at")) {
+    const {data: fresh, error: freshError} = await supabase.from("hoadon_banle")
+      .select("*").eq("sohd", hoadon.sohd).maybeSingle();
+    if (freshError || !fresh) { alert("Không tải được phiên bản hóa đơn; vui lòng tải lại."); return; }
+    hoadon = fresh;
+  }
 
   document.getElementById("sohd").value = hoadon.sohd || "";
   document.getElementById("ngay").value = hoadon.ngay || "";
@@ -214,7 +223,11 @@ export async function napHoaDonVaoTrang(hoadon) {
   if (st) st.value = "xem";
 
   // ✅ đồng thời chặn “vô tình sửa” bằng cách reset HD_CTX về VIEW/NEW
-  window.HD_CTX = { mode: "VIEW", version: hoadon?.updated_at || null };
+  window.HD_CTX = { mode: "VIEW", version: hoadon?.updated_at ?? null,
+    bm23_sohd: bm23Retail && !error && Array.isArray(ct) ? hoadon.sohd : null,
+    bm23_loaded_ids: bm23Retail && !error && Array.isArray(ct) && ct.length
+      ? ct.map(x => Number(x.id)) : null };
+
   window.choPhepSua = false;
   window.dangSuaHoaDon = false;
 

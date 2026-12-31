@@ -1,4 +1,4 @@
-import { bmFetch, openBayMauV22 } from "./bayMauV22.js?v=20261228-v22";
+import { bmFetch, openBayMauV22 } from "./bayMauV22.js?v=20261231-bm23";
 // Module YÊU CẦU BÀY MẪU cho trang Tìm kiếm nhanh.
 // Chỉ hiện nút BM; dữ liệu chỉ được tải và popup chỉ mở khi người dùng bấm nút.
 

@@ -9,6 +9,9 @@ import { capNhatBangHTML, resetFormBang, resetFormSauKhiNhapSize } from './bangk
 import { supabase } from './supabaseClient.js';
 import { tinhKhuyenMai } from './khuyenmai.js';
 
+// V2.3: backend refuses a fresh EDIT from clients missing this identity support.
+window.__HT_BM_SAFE_EDIT_V23 = true;
+
 function _data() {
     return (window.bangKetQua && Object.keys(window.bangKetQua).length)
         ? window.bangKetQua
@@ -2035,6 +2038,7 @@ export function themVaoBang(forcedSize = null, opts = {}) {
     // - bannv: quyết định KM của nhân viên.
     // - banlemt: dòng tư vấn đã FIFO match.
     let lineMeta = opts?.clearanceMeta || null;
+    let editLineKey = null;
 
     // Khi sửa một dòng cũ ở quầy, ưu tiên giữ đúng metadata cũ.
     if (!lineMeta && window.__EDIT_LINE_META) {
@@ -2043,6 +2047,10 @@ export function themVaoBang(forcedSize = null, opts = {}) {
         const sameSize = String(em.size ?? "").trim().toUpperCase() === normSize.toUpperCase();
         if (sameMasp && sameSize) {
             lineMeta = { ...(em.meta || {}) };
+            // Preserve the exact DB row on a physical same-item/size edit.
+            if (isBanLeMainPage() && /^DB_[1-9][0-9]*$/.test(String(em.lineKey || ''))) {
+                editLineKey = em.lineKey;
+            }
             window.__EDIT_LINE_META = null;
             window.__TU_VAN_SELECTED = null;
         }
@@ -2067,7 +2075,9 @@ export function themVaoBang(forcedSize = null, opts = {}) {
         const matchedCtx = ctx && String(ctx.masp).toUpperCase() === String(masp).toUpperCase() ? ctx : null;
         lineMeta = currentEmployeeLineMeta(matchedCtx, false);
     }
-    const entryKey = taoEntryKeyMoi(masp);
+    if (isBanLeMainPage() && window.__EDIT_LINE_META) window.__EDIT_LINE_META = null;
+    // Only re-use a key that was explicitly removed by the Sửa dòng operation.
+    const entryKey = editLineKey && !bangKetQua[editLineKey] ? editLineKey : taoEntryKeyMoi(masp);
     const lineKey = entryKey;
 
     bangKetQua[entryKey] = {
@@ -2289,6 +2299,7 @@ export function suaDongDangChon() {
     window.__EDIT_LINE_META = {
         masp,
         size,
+        lineKey: item.line_keys?.[0] || item.line_key || entryKey,
         meta: {
             km_pct: item.km_pcts?.[0] ?? null,
             km_max_pct: item.km_max_pcts?.[0] ?? null,
