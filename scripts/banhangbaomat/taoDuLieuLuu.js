@@ -79,7 +79,7 @@ function tinhTongThanhTien(bangKetQua) {
   return tong;
 }
 
-function taoChiTiet(bangKetQua) {
+function taoChiTiet(bangKetQua, isEdit) {
   const rows = [];
 
   Object.values(bangKetQua || {}).forEach((item) => {
@@ -116,7 +116,15 @@ function taoChiTiet(bangKetQua) {
       const tuVanSohd =
         item.tu_van_sohds?.[index] ?? null;
 
+      const lineKey = String(item.line_keys?.[index] || item.line_key || "");
+      const match = /^DB_([1-9][0-9]*)$/.exec(lineKey);
+      const idCtGoc = match ? Number(match[1]) : null;
+      if (match && (!Number.isSafeInteger(idCtGoc) || idCtGoc > 2147483647)) {
+        throw new Error("ID dòng hóa đơn không hợp lệ, vui lòng tải lại hóa đơn.");
+      }
+
       rows.push({
+        ...(isEdit ? { id_ct_goc: idCtGoc } : {}),
         masp: String(item.masp || "").trim(),
         tensp: String(item.tensp || "").trim(),
 
@@ -220,7 +228,7 @@ export function taoDuLieuLuuBaoMat(requestId = taoRequestId()) {
   );
 
   const details =
-    taoChiTiet(bangKetQua);
+    taoChiTiet(bangKetQua, isEdit);
 
   return {
     request_id: requestId,
@@ -286,6 +294,13 @@ export function taoDuLieuLuuBaoMat(requestId = taoRequestId()) {
     details,
 
     flags: {
+      ...(isEdit ? {
+        safe_edit_v23: window.__HT_BM_SAFE_EDIT_V23 === true
+          && Array.isArray(window.HD_CTX?.bm23_loaded_ids)
+          && window.HD_CTX?.bm23_sohd === sohd,
+        bm23_hoa_don_updated_at: window.HD_CTX?.version ?? null,
+        bm23_loaded_ids: window.HD_CTX?.bm23_loaded_ids ?? null
+      } : {}),
       is_edit:
         isEdit,
 

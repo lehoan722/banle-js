@@ -1,6 +1,6 @@
 // scripts/banhangbaomat/luuHoaDonEntry.js
 
-import { taoDuLieuLuuBaoMat } from "./taoDuLieuLuu.js";
+import { taoDuLieuLuuBaoMat } from "./taoDuLieuLuu.js?v=20261231_bm23";
 import { guiDuLieuLuuBaoMat } from "./dichVuLuuHoaDon.js?v=20261224_recovery_v3";
 import { laTrangThuNghiem, layMaXacNhan } from "./xac_nhan_sua_hoa_don.js";
 import { xuLyKetQuaLuuBaoMat } from "./xuLyKetQuaLuu.js";
