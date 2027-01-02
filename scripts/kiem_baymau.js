@@ -1,9 +1,9 @@
-// Kiểm bày mẫu V2.0.0 — Smart Quick Check
+// Kiểm bày mẫu V2.0.1 — Smart Quick Check
 import { khoiTaoGoiYMaKiemBayMau } from './goi_y_ma_kiem_baymau.js?v=1.0';
 import { khoiTaoChonSizeKiemBayMau } from './chon_size_kiem_baymau.js?v=1.0';
 import { openKiemTonHangLoat } from './kiem_baymau_kiem_ton_hang_loat.js?v=1.9.5';
 import { supabase, startSessionKeeper } from './supabaseClient.js';
-import { playSuccessBeep, playAlertBeep, setupBeepUnlockOnce } from './soundBeep.js';
+import { playSuccessBeep, playWaitSizeBeep, playAlertBeep, setupBeepUnlockOnce } from './soundBeep.js';
 import {
   khoiTaoDangNhapDungChung,
   getCurrentUserInfo
@@ -1001,8 +1001,15 @@ async function handleScan() {
   } finally {
     scanBusy = false;
     syncSizeControls();
-    if ((focusSize || quickMode) && pendingScan) focusSizeInput();
-    else focusScan(quickMode);
+    if ((focusSize || quickMode) && pendingScan) {
+      focusSizeInput();
+      // Dùng đúng tiếng báo chờ nhập size của trang bán lẻ.
+      // Chỉ phát khi mã mới đã xác thực và đang chờ size, không phát lại
+      // sau mỗi size thành công hoặc với barcode đã chứa size.
+      if (focusSize) {
+        try { playWaitSizeBeep(); } catch (_) {}
+      }
+    } else focusScan(quickMode);
   }
 }
 
