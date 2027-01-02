@@ -11,7 +11,7 @@
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.5.1"></script>
   <script src="./scripts/menu-component.js?v=kbm-quick-1.0"></script>
-  <script type="module" src="./scripts/kiem_baymau.js?v=2.0.1-quick"></script>
+  <script type="module" src="./scripts/kiem_baymau.js?v=2.1-menu-search"></script>
 
   <style>
     :root {
@@ -134,14 +134,48 @@
       #kbm-search-input { font-size:14px; }
     }
 
-    #command-panel {
-      display: none;
-      margin-top: 7px;
-      padding-top: 7px;
-      border-top: 1px solid var(--line);
+    #command-panel {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:7px;position:relative;z-index:auto;}
+    #command-panel [hidden],#session-modal [hidden],#kbm-history-modal [hidden]{display:none!important;}
+    .kbm-menu-group{position:relative;min-width:0;}
+    .kbm-menu-trigger{width:100%;min-height:40px;padding:6px 3px;font-size:14px;color:#155e93;}
+    .kbm-menu-trigger[aria-expanded=true]{background:#176aa3;color:white;}
+    .kbm-menu-items{position:absolute;top:calc(100% + 3px);left:0;width:max-content;min-width:100%;max-width:min(290px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;border:1px solid #b4c7d6;border-radius:8px;box-shadow:0 7px 20px #132d4933;padding:4px;z-index:120;}
+    .kbm-menu-group:nth-child(n+3) .kbm-menu-items{left:auto;right:0;}
+    .kbm-menu-items button{display:block;width:100%;text-align:left;min-height:42px;margin:2px 0;font-size:14px;white-space:normal;}
+    #kbm-search-panel{grid-template-columns:minmax(0,1fr) auto auto auto;}
+    #session-modal .modal-box,#kbm-history-modal .modal-box{width:min(1080px,100%);height:min(90dvh,850px);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;}
+    #session-list,#kbm-history-results{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain;}
+    #session-modal .session-main{display:block;width:100%;text-align:left;background:#fff;border:0;min-height:48px;padding:4px;}
+    #session-modal .session-row{align-items:center;}
+    #session-modal .session-action-check{width:24px;height:24px;margin:4px;}
+    .kbm-session-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:7px 0;}
+    .kbm-session-tools button{width:auto;flex:1;min-width:100px;font-size:14px;}
+    #session-status,#kbm-history-status{font-size:14px;color:#155e93;margin:6px 0;white-space:normal;}
+    .kbm-history-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;}
+    .kbm-history-filters label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:12px;}
+    .kbm-history-filters input,.kbm-history-filters select{min-width:0;width:100%;font-size:14px;min-height:38px;padding:5px;}
+    .kbm-history-wide{grid-column:span 2;}
+    .kbm-history-group{border:1px solid #d5dce5;border-radius:8px;margin:8px 0;overflow:hidden;}
+    .kbm-history-group header{background:#eef3f8;padding:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+    .kbm-history-group header button{width:auto;min-height:34px;padding:4px 8px;font-size:13px;}
+    .kbm-history-group table{width:100%;border-collapse:collapse;font-size:13px;}
+    .kbm-history-group th,.kbm-history-group td{padding:6px 4px;text-align:left;border-top:1px solid #e3e8ef;overflow-wrap:anywhere;}
+    .kbm-history-group td button{width:auto;min-height:32px;padding:3px;border:0;background:transparent;color:#086eae;font-weight:700;text-decoration:underline;}
+    .kbm-history-meta{font-size:12px;color:#576071;overflow-wrap:anywhere;}
+    .kbm-history-pages{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-top:6px;}
+    .kbm-history-pages button{width:auto;min-width:75px;}
+    @media(max-width:600px){
+      #command-panel{gap:3px;}
+      .kbm-menu-trigger{font-size:12px;min-height:42px;}
+      .kbm-menu-group:nth-child(2) .kbm-menu-items{left:-30px;}
+      #kbm-search-panel{grid-template-columns:repeat(3,minmax(0,1fr));}
+      #kbm-search-input{grid-column:1/-1;}
+      #kbm-search-panel button{width:100%;padding-inline:3px;font-size:13px;}
+      #session-modal,#kbm-history-modal{padding:0;}
+      #session-modal .modal-box,#kbm-history-modal .modal-box{height:100dvh;max-height:none;border-radius:0;padding:8px;}
+      .kbm-history-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+      .kbm-history-group table{font-size:12px;}
     }
-    .command-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-
 
     #display-compare-filter {
       display: none;
@@ -346,44 +380,21 @@
           <input id="area-name" type="text" placeholder="Tên khu vực kiểm, ví dụ: GIA1-GIA10" autocomplete="off">
         </div>
 
-        <div class="grid-1 mt7">
-          <button id="btn-toggle-commands" class="btn-soft" type="button">Chức năng ▼</button>
-        </div>
-
+<nav id="command-panel" aria-label="Chức năng kiểm bày mẫu">
+<div class="kbm-menu-group"><button class="kbm-menu-trigger btn-soft" type="button" aria-expanded="false" aria-controls="kbm-menu-0">Phiên kiểm ▾</button><div class="kbm-menu-items" id="kbm-menu-0" hidden><button id="btn-save" class="btn-primary" type="button">Lưu ngay</button><button id="btn-load-session" class="btn-soft" type="button">Tải phiên kiểm</button><button id="btn-new-session" type="button">Tạo phiên mới</button><button id="btn-delete-rows" type="button">Xóa dòng chọn</button><button id="btn-back-main" type="button">Trở lại bảng quét</button></div></div>
+<div class="kbm-menu-group"><button class="kbm-menu-trigger btn-soft" type="button" aria-expanded="false" aria-controls="kbm-menu-1">Kiểm tra ▾</button><div class="kbm-menu-items" id="kbm-menu-1" hidden><button id="btn-load-stock-location" type="button">Tải vị trí kho</button><button id="btn-load-display-location" type="button">Tải vị trí bày mẫu</button><button id="btn-multi-location" type="button">Bày nhiều vị trí</button><button id="btn-toggle-check" type="button">Hàng chưa bày mẫu</button><button id="btn-kiem-ton-hang-loat" class="btn-primary" type="button" disabled>Kiểm tra tồn kho</button><button id="btn-compare" type="button">So sánh phiên</button></div></div>
+<div class="kbm-menu-group"><button class="kbm-menu-trigger btn-soft" type="button" aria-expanded="false" aria-controls="kbm-menu-2">Công việc ▾</button><div class="kbm-menu-items" id="kbm-menu-2" hidden><button id="btn-open-tasks" type="button">Danh sách công việc bày mẫu</button><button id="btn-assign-session-task" class="btn-admin" type="button" style="display:none;">Giao bày mẫu toàn phiên</button><button id="btn-save-task" class="btn-admin" type="button" style="display:none;">Lưu kết quả giao việc</button><button id="btn-task-complete" class="btn-admin" type="button" style="display:none;">Hoàn tất phiếu</button></div></div>
+<div class="kbm-menu-group" id="kbm-admin-menu" hidden><button class="kbm-menu-trigger btn-soft" type="button" aria-expanded="false" aria-controls="kbm-menu-3">Quản lý ▾</button><div class="kbm-menu-items" id="kbm-menu-3" hidden><button id="btn-set-standard" class="btn-admin" type="button" style="display:none;">Đặt làm phiên chuẩn</button><button id="btn-save-baymau" class="btn-admin" type="button" style="display:none;">Lưu vị trí bày mẫu</button></div></div>
+</nav>
         <div id="kbm-search-panel" role="search" aria-label="Tìm mã trong phiên kiểm">
           <input id="kbm-search-input" type="search" placeholder="Tìm mã sản phẩm trong phiên kiểm" autocomplete="off" aria-label="Tìm mã sản phẩm trong phiên kiểm">
-          <button id="kbm-search-button" class="btn-soft" type="button">Tìm mã</button>
+          <button id="kbm-search-button" class="btn-soft" type="button">Trong phiên</button>
           <button id="kbm-search-clear" type="button" disabled>Bỏ lọc</button>
+          <button id="kbm-search-history" class="btn-soft" type="button">Tất cả phiên</button>
           <div id="kbm-search-status" hidden>
             <span id="kbm-search-count" role="status" aria-live="polite"></span>
             <button id="kbm-search-delete" type="button" disabled>Xóa dòng chọn</button>
           </div>
-        </div>
-
-        <div id="command-panel">
-          <div class="command-grid">
-            <button id="btn-save" class="btn-primary" type="button">Lưu ngay</button>
-            <button id="btn-load-session" class="btn-soft" type="button">Tải phiên kiểm</button>
-            <button id="btn-load-stock-location" type="button">Tải vị trí kho</button>
-            <button id="btn-load-display-location" type="button">Tải vị trí bày mẫu</button>
-            <button id="btn-multi-location" type="button">Bày nhiều vị trí</button>
-            <button id="btn-toggle-check" type="button">Hàng chưa bày mẫu</button>
-            <button id="btn-kiem-ton-hang-loat" class="btn-primary" type="button" disabled>Kiểm tra tồn kho</button>
-            <button id="btn-compare" type="button">So sánh phiên</button>
-            <button id="btn-delete-rows" type="button">Xóa dòng chọn</button>
-            <button id="btn-new-session" type="button">Tạo phiên mới</button>
-            <button id="btn-back-main" type="button">Trở lại bảng quét</button>
-            <button id="btn-merge" class="btn-admin" type="button" style="display:none;">Ghép phiên</button>
-            <button id="btn-set-standard" class="btn-admin" type="button" style="display:none;">Đặt làm phiên chuẩn</button>
-            <button id="btn-delete-session" class="btn-admin" type="button" style="display:none;">Xóa phiên</button>
-            <button id="btn-save-baymau" class="btn-admin" type="button" style="display:none;">Lưu vị trí bày mẫu</button>
-            <button id="btn-assign-session-task" class="btn-admin" type="button" style="display:none;">Giao bày mẫu toàn phiên</button>
-            <button id="btn-save-task" class="btn-admin" type="button" style="display:none;">Lưu kết quả giao việc</button>
-            <button id="btn-open-tasks" type="button">Danh sách công việc bày mẫu</button>
-            <button id="btn-task-complete" class="btn-admin" type="button" style="display:none;">Hoàn tất phiếu</button>
-          </div>
-
-
         </div>
 
         <div id="display-compare-filter" aria-label="Lọc kết quả đối chiếu vị trí bày mẫu">
@@ -429,12 +440,42 @@
         <h3 id="session-modal-title">Chọn phiên kiểm</h3>
         <button id="session-modal-close" class="modal-close" type="button">✕</button>
       </div>
-      <div id="session-list"></div>
-      <div id="merge-actions" class="grid-1 mt7" style="display:none;">
-        <button id="btn-confirm-merge" class="btn-primary" type="button">Ghép các phiên đã chọn</button>
+      <input id="session-filter" type="search" placeholder="Tìm mã phiên, khu vực, nhân viên..." autocomplete="off">
+      <div id="session-admin-tools" class="kbm-session-tools" hidden>
+        <span id="session-selected-count">Đã chọn 0 phiên</span>
+        <button id="session-clear-selection" type="button">Bỏ chọn</button>
+        <button id="btn-confirm-merge" class="btn-admin" type="button" disabled>Ghép phiên</button>
+        <button id="btn-confirm-delete-session" class="btn-danger" type="button" disabled>Xóa phiên</button>
       </div>
-      <div id="delete-actions" class="grid-1 mt7" style="display:none;">
-        <button id="btn-confirm-delete-session" class="btn-danger" type="button">Xóa các phiên đã chọn</button>
+      <div id="session-status" role="status" aria-live="polite"></div>
+      <div id="session-list"></div>
+    </div>
+  </div>
+
+  <div id="kbm-history-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="kbm-history-title">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="kbm-history-title">Tìm mã trong tất cả phiên kiểm</h3>
+        <button id="kbm-history-close" class="modal-close" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <form id="kbm-history-form">
+        <div class="kbm-history-filters">
+          <label class="kbm-history-wide">Mã sản phẩm<input id="kbm-history-code" type="search" placeholder="Nhập mã hoặc một phần mã" maxlength="100" autocomplete="off"></label>
+          <label>Cơ sở<select id="kbm-history-branch"><option value="cs1">CS1</option><option value="cs2">CS2</option><option value="all">Cả hai cơ sở</option></select></label>
+          <label>Size<select id="kbm-history-size"><option value="">Tất cả</option><option>38</option><option>39</option><option>40</option><option>41</option><option>42</option><option>43</option><option>44</option><option>45</option><option>46</option><option>47</option><option>48</option></select></label>
+          <label>Từ ngày<input id="kbm-history-from" type="date"></label>
+          <label>Đến ngày<input id="kbm-history-to" type="date"></label>
+          <label>Vị trí<input id="kbm-history-location" placeholder="Tất cả" maxlength="100"></label>
+          <label>Loại phiên<select id="kbm-history-type"><option value="all">Nguồn và ghép</option><option value="source">Chỉ phiên nguồn</option><option value="merged">Chỉ phiên ghép</option><option value="standard">Chỉ phiên chuẩn</option></select></label>
+        </div>
+        <button class="btn-primary mt7" id="kbm-history-submit" type="submit">Tìm lịch sử</button>
+      </form>
+      <div id="kbm-history-status" role="status" aria-live="polite"></div>
+      <div id="kbm-history-results"></div>
+      <div class="kbm-history-pages" id="kbm-history-pages" hidden>
+        <button id="kbm-history-prev" type="button">◀ Trước</button>
+        <span id="kbm-history-page"></span>
+        <button id="kbm-history-next" type="button">Sau ▶</button>
       </div>
     </div>
   </div>
