@@ -1,3 +1,4 @@
+// V2.4: lich su Da bay theo ngay + admin xem tat ca tai co so.
 // V2.3: SAFE EDIT + lịch sử Đã bày của chính người tích trong ngày; giữ lưu khi đóng.
 // V2.2: dùng chung giữa popup BM và chấm công. Không tự chạy truy vấn khi mở trang.
 export function bmMaGoc(code) {
@@ -5,10 +6,13 @@ export function bmMaGoc(code) {
 }
 export const bmMaSize = row => [row.masp, row.size].filter(x => String(x ?? '').trim()).join('/');
 const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim();
-export async function bmFetch(supabase, diadiem, manv, mode = 'mt') {
-    const {data,error} = await supabase.rpc('ht_bm_get_v22',{p_diadiem:diadiem,p_mode:mode,p_manv:manv || null});
+export async function bmFetch(supabase, diadiem, manv, mode = 'mt', ngay = null) {
+    const {data,error} = mode==='done'
+        ? await supabase.rpc('ht_bm_da_bay_v24',{p_diadiem:diadiem,p_ngay:ngay})
+        : await supabase.rpc('ht_bm_get_v22',{p_diadiem:diadiem,p_mode:mode,p_manv:manv || null});
     if (error) throw error;
     if (!data || !Array.isArray(data.rows) || typeof data.is_admin !== 'boolean') throw new Error('Dữ liệu bày mẫu không hợp lệ. Kiểm tra SQL V2.2.');
+    if(mode==='done'&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.selected_date||'')||!/^\d{4}-\d{2}-\d{2}$/.test(data.today||''))) throw new Error('Thiếu ngày lịch sử. Kiểm tra SQL V2.4.');
     return data;
 }
 export async function bmSave(supabase,diadiem,manv,ids,action) {
@@ -38,7 +42,7 @@ function styles() {
     if(document.getElementById('ht-bm-v22-css'))return;
     const s=el('style');s.id='ht-bm-v22-css';s.textContent=`
     .htbm22-overlay{position:fixed;inset:0;z-index:9998;background:#0005;display:grid;place-items:center;padding:6px;box-sizing:border-box}
-    .htbm22-panel{width:min(1330px,100%);height:min(82dvh,790px);background:#fff8e6;border:1px solid #b68b3e;border-radius:8px;box-shadow:0 8px 25px #0005;display:flex;flex-direction:column;overflow:hidden;color:#182631;font:15px Arial,sans-serif}
+    .htbm22-panel{width:min(1330px,100%);height:calc(100vh - 12px);height:calc(100dvh - 12px);max-height:100%;box-sizing:border-box;background:#fff8e6;border:1px solid #b68b3e;border-radius:8px;box-shadow:0 8px 25px #0005;display:flex;flex-direction:column;overflow:hidden;color:#182631;font:15px Arial,sans-serif}
     .htbm22-head{display:flex;align-items:center;gap:7px;padding:8px;background:#f4c985;border-bottom:1px solid #bd9b59;flex-wrap:wrap}
     .htbm22-title{font-weight:800;flex:1 1 220px;font-size:17px}.htbm22-panel button{padding:7px 10px;font:inherit;cursor:pointer;border:1px solid #b7b7b7;border-radius:4px;background:white;color:#13436a}
     .htbm22-panel button:disabled{opacity:.5;cursor:wait}.htbm22-panel .htbm22-close{background:#a82121;color:white;border-color:#a82121;font-weight:bold}
@@ -54,7 +58,10 @@ function styles() {
     .htbm22-time[data-state=pred],.htbm22-time[data-state=pred_done]{color:#1565a0}.htbm22-time[data-state=urgent]{background:#ffe1bb;color:#805500}.htbm22-time[data-state=overdue],.htbm22-time[data-state=huy]{color:#a72020}
     .htbm22-sub{font-size:12px;color:#3f4a53;display:block;line-height:1.3;margin-top:3px}.htbm22-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px;background:#f4c985;border-top:1px solid #bd9b59}
     .htbm22-msg{flex:1;min-width:180px;font-size:14px}.htbm22-msg[data-error=true]{color:#a72020;font-weight:bold}
-    @media(max-width:600px){.htbm22-panel{height:90dvh;width:100%;font-size:14px}.htbm22-head{gap:4px}.htbm22-title{font-size:15px}}
+    .htbm22-date{display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:bold}
+    .htbm22-date[hidden],.htbm22-panel button[hidden]{display:none!important}
+    .htbm22-date input{min-height:33px;border:1px solid #aaa;border-radius:4px;padding:3px 5px;background:white;color:#182631;font:inherit;box-sizing:border-box}
+    @media(max-width:600px){.htbm22-panel{width:100%;font-size:14px}.htbm22-head{gap:4px}.htbm22-title{font-size:15px}}
     `;document.head.append(s);
 }
 // Mở một bảng có bộ lọc cột. mode nv chỉ nhận các việc của NV + admin chưa xử lý từ SQL.
@@ -68,7 +75,7 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     let savedFilters=null;
     const baseline=r=>({done:!!r.baymau_by,note:r.note_status||'',check:!!r.baymau_admin_confirm_by});
     const desired=r=>drafts.get(idOf(r))||baseline(r);
-    let selectAll=null;
+    let selectAll=null, nvLabel=null;
     const warning=e=>{if(drafts.size||busy){e.preventDefault();e.returnValue='';}};
     globalThis.addEventListener?.('beforeunload',warning);
     let serverBase = Date.parse(data.server_now), perfBase=performance.now();
@@ -79,6 +86,10 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     const refresh=el('button',null,'Làm mới'), clear=el('button',null,'Xóa bộ lọc');
     const doneButton=el('button',null,'Đã bày');
     header.append(doneButton);
+    const dateBox=el('label','htbm22-date','Chọn ngày');
+    const datePicker=el('input');datePicker.type='date';datePicker.setAttribute('aria-label','Ngày đã bày');
+    dateBox.append(datePicker);dateBox.hidden=true;header.append(dateBox);
+    const todayButton=el('button',null,'Hôm nay');todayButton.hidden=true;header.append(todayButton);
     const history=el('button',null,'Lịch sử');if(mode==='mt'&&data.is_admin)header.append(history);
     const close=el('button','htbm22-close',mode==='nv'?'Lưu / Tan ca':'Lưu & Đóng ×');
     header.append(refresh,clear,close);panel.append(header);
@@ -88,7 +99,7 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     if(mode==='mt'&&data.is_admin)cols.push(['QL',null,'78px']);
     const filters={};
     for(const [label,key,width] of cols){
-        const th=el('th',key?'':'htbm22-check',label);th.style.width=width;
+        const th=el('th',key?'':'htbm22-check',label);th.style.width=width;if(key==='nv')nvLabel=th.firstChild;
         if(key){
             let f;
             if(key==='note') f=select([['all','Tất cả'],['','Chưa xử lý'],['Hết','Hết'],['Không thấy','Không thấy'],['legacy','Ghi chú cũ']]);
@@ -121,7 +132,7 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     const filtered=()=>getRows().filter(r=>{
         const n=filters.note.value, t=filters.time.value, tm=timeOf(r).key;
         return norm(bmMaSize(r)).includes(norm(filters.masp.value))
-            && norm(String(r.nvban||'')+' '+String(r.nvten||'')).includes(norm(filters.nv.value))
+            && norm(String(r.nvban||'')+' '+String(r.nvten||'')+(viewMode==='done'?' '+String(r.baymau_by||''):'')).includes(norm(filters.nv.value))
             && (n==='all'||(n==='legacy'?!!r.baymau_note&&!r.note_status:n===''?!r.baymau_note:n===r.note_status))
             && (t==='all'||(t==='soon'?tm==='urgent':t==='pred'?['pred','pred_done'].includes(tm):tm===t));
     });
@@ -145,7 +156,7 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
     }
     function setBusy(v){
         busy=v;
-        for(const b of [close,refresh,clear,history,doneButton,undo,prev,next,...Object.values(filters)])b.disabled=v;
+        for(const b of [close,refresh,clear,history,doneButton,datePicker,todayButton,undo,prev,next,...Object.values(filters)])b.disabled=v;
         if(selectAll)selectAll.disabled=v;
         tbody.querySelectorAll('input,select,button').forEach(x=>x.disabled=v||x.dataset.lock==='1');
     }
@@ -208,8 +219,13 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
         if(closed)return;
         const all=getRows(), list=filtered(), totalPages=Math.max(1,Math.ceil(list.length/PAGE));page=Math.max(1,Math.min(page,totalPages));
         title.textContent=viewMode==='done'
-          ? 'ĐÃ BÀY HÔM NAY | '+(data.actor||manv||'')+' | '+all.length+' dòng'
+          ? 'ĐÃ BÀY '+(data.selected_date===data.today?'HÔM NAY':data.selected_date.split('-').reverse().join('/'))+' | '+(data.actor||manv||'')+' | '+all.length+' dòng'
           : (viewMode==='history'?'LỊCH SỬ BÀY MẪU (31 NGÀY)':mode==='nv'?'BÀY MẪU TRƯỚC KHI CHẤM CÔNG':'YÊU CẦU BÀY MẪU SP')+' | Trước hôm nay: '+all.filter(r=>r.task_age!=='TODAY'&&!r.predicted).length+' | Hôm nay: '+all.filter(r=>r.task_age==='TODAY'&&!r.predicted).length+(mode==='mt'&&viewMode==='mt'?' | Dự kiến: '+all.filter(r=>r.predicted).length:'');
+        dateBox.hidden=viewMode!=='done';
+        todayButton.hidden=viewMode!=='done'||data.selected_date===data.today;
+        if(viewMode==='done'){datePicker.max=data.today;datePicker.value=data.selected_date;}
+        if(nvLabel)nvLabel.textContent=viewMode==='done'?'NV bán / người bày':'NV bán';
+        filters.nv.placeholder=viewMode==='done'?'Mã NV bán / người bày…':'Mã / tên NV / _HUY…';
         history.textContent=viewMode==='history'?'Yêu cầu đang mở':'Lịch sử';
         doneButton.textContent=viewMode==='done'?'Yêu cầu đang mở':'Đã bày';
         doneButton.style.fontWeight=viewMode==='done'?'bold':'normal';
@@ -239,7 +255,7 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
             tdTime.append(tim,el('span','htbm22-sub',viewMode==='done'?'Bày: '+fmtDate(r.baymau_at)
                 :(r.predicted?'NV bán: ':isNewTask?'Phát sinh: ':'Bán: ')+fmtDate(r.created_at)));
             if(viewMode==='done'&&r.predicted)tdTime.append(el('span','htbm22-sub','Từ yêu cầu dự kiến'));
-            if(viewMode==='done')tdDone.append(el('span','htbm22-sub',r.baymau_by||''));
+            if(viewMode==='done')tdDone.append(el('span','htbm22-sub','Bày: '+(r.baymau_by||'')));
             tr.append(tdDone,tdCode,tdNV,tdNote,tdTime);
             if(mode==='mt'&&data.is_admin){const td=el('td','htbm22-check'),c=el('input');c.type='checkbox';c.checked=d.check;c.dataset.lock=canConfirm(r)?'0':'1';c.disabled=busy||c.dataset.lock==='1';c.onchange=()=>stage(r,{check:c.checked});td.append(c);tr.append(td);}
             tbody.append(tr);
@@ -248,12 +264,12 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
         if(!data.active&&!status.textContent)message('Chế độ thử nghiệm: chưa bật tự động 30 phút.');
         else if(!status.textContent)message(mode==='nv'?'Chỉ hiện dòng chưa xử lý của bạn và admin.':'Thay đổi lưu khi đóng. Bộ lọc áp dụng toàn bộ dữ liệu đã tải.');
     }
-    async function reload(target=viewMode, background=false){
+    async function reload(target=viewMode, background=false, ngay=target==='done'&&viewMode==='done'?data.selected_date:null){
         if(busy||closed)return;
         if(drafts.size){if(!background)message('Còn thay đổi chưa lưu. Lưu & Đóng hoặc bỏ thay đổi trước khi làm mới / xem lịch sử.',true);return;}
         setBusy(true);
         try{
-            const d=await bmFetch(supabase,diadiem,manv,target);
+            const d=await bmFetch(supabase,diadiem,manv,target,ngay);
             if(target==='done'&&viewMode!=='done'){
                 savedFilters=Object.fromEntries(Object.entries(filters).map(([k,f])=>[k,f.value]));
                 for(const [k,f] of Object.entries(filters))f.value=k==='note'||k==='time'?'all':'';
@@ -263,12 +279,14 @@ export function openBayMauV22({supabase,diadiem,manv,mode='mt',initial, onClose,
             }
             data=d;rows=[...d.rows];viewMode=target;serverBase=Date.parse(d.server_now);perfBase=performance.now();
             if(!background)page=1;
-            message(viewMode==='done'?'Chỉ xem sản phẩm chính bạn đã tích trong ngày. Bấm mã để kiểm tra hàng thực tế.':'Đã làm mới từ máy chủ.');
+            message(viewMode==='done'?(data.is_admin?'Bạn đang xem tất cả người bày tại '+diadiem.toUpperCase()+'.':'Chỉ xem sản phẩm chính bạn đã tích.')+' Bấm mã để kiểm tra hàng thực tế.':'Đã làm mới từ máy chủ.');
         }catch(error){message('Lỗi tải: '+(error?.message||error),true);if(!background)alert('Không tải được bày mẫu: '+(error?.message||error));}
         finally{setBusy(false);render();}
     }
     refresh.onclick=()=>reload();history.onclick=()=>reload(viewMode==='history'?'mt':'history');
     doneButton.onclick=()=>reload(viewMode==='done'?mode:'done');
+    datePicker.onchange=()=>{if(viewMode==='done'&&datePicker.value)reload('done',false,datePicker.value);else render();};
+    todayButton.onclick=()=>reload('done',false,null);
     clear.onclick=()=>{for(const [k,f] of Object.entries(filters))f.value=k==='note'||k==='time'?'all':'';page=1;render();};
     prev.onclick=()=>{page--;render();body.scrollTop=0;};next.onclick=()=>{page++;render();body.scrollTop=0;};
     undo.onclick=()=>{if(!busy&&drafts.size&&confirm('Bỏ tất cả lựa chọn CHƯA lưu trong popup này?')){drafts.clear();draftMessage();render();}};

@@ -1,4 +1,4 @@
-import { bmEnforceBeforeChamCong } from "./bayMauV22.js?v=20261231-bm23";
+import { bmEnforceBeforeChamCong } from "./bayMauV22.js?v=20270101-bm24";
 // scripts/chamcong.js
 
 // Dùng chung cơ chế đăng nhập như trang Up ảnh nhanh
