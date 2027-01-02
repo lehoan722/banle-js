@@ -4,6 +4,7 @@
 // - Thêm hướng dẫn sử dụng dạng tooltip cho toàn bộ nút chức năng
 // - Thông báo chi tiết số mã cập nhật / đã đúng / nhiều vị trí / không tìm thấy
 import { supabase, startSessionKeeper } from './supabaseClient.js';
+import { khoiTaoGoiYMaKiemViTri } from './goi_y_ma_kiem_vitri.js';
 import {
   khoiTaoDangNhapDungChung,
   getCurrentUserInfo
@@ -2047,9 +2048,24 @@ function attachEvents() {
   $('kvt-search-delete').addEventListener('click', deleteSelectedRows);
 
 
-  $('scan-masp').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+  // Gợi ý chỉ hỗ trợ nhập mã. Enter xác nhận vẫn đi qua handleScan cũ.
+  $('scan-masp').addEventListener('input', (e) => {
+    if (!e.isComposing) e.target.value = e.target.value.toUpperCase();
+  });
+  const goiYMa = khoiTaoGoiYMaKiemViTri({
+    supabase,
+    input: $('scan-masp'),
+    popup: $('kvt-masp-suggestions'),
+    coTheTim: () => !!currentCoSo && !!currentManv && tableMode !== 'task'
+  });
   $('scan-masp').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); handleScan(); }
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (e.repeat || $('scan-masp').disabled) return;
+    // Nếu đang chọn dòng gợi ý bằng phím: chỉ điền mã; Enter tiếp mới quét.
+    if (goiYMa.chonBangEnter()) return;
+    goiYMa.dong();
+    handleScan();
   });
   $('current-location').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); focusScan(); }
