@@ -10,7 +10,8 @@
 
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.5.1"></script>
-  <script type="module" src="./scripts/kiem_baymau.js?v=1.9.5"></script>
+  <script src="./scripts/menu-component.js?v=kbm-quick-1.0"></script>
+  <script type="module" src="./scripts/kiem_baymau.js?v=2.0.0-quick"></script>
 
   <style>
     :root {
@@ -36,11 +37,23 @@
     h1 { font-size: 20px; margin: 4px 0 7px; }
     .kbm-title-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .kbm-size-toggle { display:flex; align-items:center; gap:7px; margin:0; cursor:pointer; white-space:nowrap; }
-    #check-size { width:22px; height:22px; min-height:0; padding:0; margin:0; accent-color:var(--primary); }
-    #check-size:disabled { cursor:not-allowed; }
+    #check-size, #check-quick { width:22px; height:22px; min-height:0; padding:0; margin:0; accent-color:var(--primary); }
+    #check-size:disabled, #check-quick:disabled { cursor:not-allowed; }
     #scan-size { font-weight:700; border:2px solid #7cb7e8; }
     #scan-size:disabled { background:#edf0f3; color:#87909a; border-color:#d5dbe2; }
     .scan-location-row > input { min-width:0; }
+    .kbm-toggles { display:flex; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
+    .kbm-input-wrap { min-width:0; position:relative; }
+    .kbm-input-wrap > input { width:100%; min-width:0; }
+    .kbm-options { position:absolute; top:calc(100% + 3px); left:0; width:max(100%, 235px); max-width:calc(100vw - 28px); max-height:min(48vh, 330px); overflow:auto; z-index:70; background:white; border:1px solid #9db8ce; border-radius:8px; box-shadow:0 6px 18px #17203325; overscroll-behavior:contain; touch-action:pan-y; }
+    .kbm-options[hidden] { display:none; }
+    .kbm-options button { width:100%; text-align:left; border:0; border-bottom:1px solid #e1e6eb; border-radius:0; min-height:42px; padding:9px; background:#fff; color:#172033; }
+    .kbm-options button[aria-selected="true"], .kbm-options button:hover { background:#e5f0fb; }
+    .kbm-options small { display:block; font-weight:400; color:#526174; }
+    .kbm-size-options { left:auto; right:0; }
+    .kbm-size-options button { display:grid; grid-template-columns:38px 54px 1fr; align-items:center; gap:7px; min-height:45px; font-size:16px; }
+    .kbm-size-options button span:first-child { font-size:20px; color:#1769aa; }
+    @media(max-width:480px) { .kbm-title-row { flex-wrap:wrap; } .kbm-title-row h1 { flex:1 0 auto; } .kbm-size-toggle { font-size:13px; gap:4px; } .kbm-toggles { gap:8px; } #check-size,#check-quick { width:19px;height:19px; } }
 
     .sticky-top {
       position: sticky;
@@ -304,9 +317,12 @@
   <div id="app-container" style="display:none;">
     <div class="kbm-title-row">
       <h1>Kiểm bày mẫu</h1>
+      <div class="kbm-toggles">
       <label class="kbm-size-toggle" title="Chọn trước khi bắt đầu phiên; không đổi được sau lượt kiểm đầu tiên">
         <input id="check-size" type="checkbox"> Kiểm size
       </label>
+      <label class="kbm-size-toggle"><input id="check-quick" type="checkbox" disabled> Kiểm nhanh</label>
+      </div>
     </div>
 
     <div class="sticky-top">
@@ -317,8 +333,8 @@
         </div>
 
         <div class="grid-2 scan-location-row">
-          <input id="scan-masp" type="text" placeholder="Quét mã sản phẩm" autocomplete="off" inputmode="text">
-          <input id="scan-size" type="text" inputmode="text" enterkeyhint="done" placeholder="Size (38–48)" autocomplete="off" disabled>
+          <div class="kbm-input-wrap"><input id="scan-masp" type="text" placeholder="Quét mã sản phẩm" autocomplete="off" inputmode="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="kbm-masp-options"><div id="kbm-masp-options" class="kbm-options" role="listbox" hidden></div></div>
+          <div class="kbm-input-wrap"><input id="scan-size" type="text" inputmode="text" enterkeyhint="done" placeholder="Size (38–48)" autocomplete="off" aria-controls="kbm-size-options" disabled><div id="kbm-size-options" class="kbm-options kbm-size-options" aria-label="Chọn size" hidden></div></div>
         </div>
         <div class="grid-2 mt7 scan-location-row">
           <input id="current-location" type="text" placeholder="Vị trí bày mẫu" autocomplete="off">
