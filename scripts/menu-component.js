@@ -10,6 +10,19 @@
  */
 
 (function (global) {
+  const SIZE_ROWS = [
+      ['38', '2/S', '46/ 240/ 165'],
+      ['39', '3/M', '48/ 245/  170'],
+      ['40', '4/L', '50/ 250/ 175'],
+      ['41', '5/XL', '52/ 255/ 180'],
+      ['42', '6/2X', '54/ 260/ 185'],
+      ['43', '7/3X', '56/ 265/ 190'],
+      ['44', '8/4X', '58/ 270/ 195'],
+      ['45', '9/5X', '60/ 275/ 200'],
+      ['46', '10/6X', '62/ 280/ 205'],
+      ['47', '11/7X', '64/ 285/ 210'],
+      ['48', '12/8X', '66/ 290/ 215']
+    ];
   const DEFAULT_CACHE_TTL_MIN = 30;
   const CACHE_KEY_DATA = "MENU_CONFIG_CACHE_V1";
   const CACHE_KEY_TS = "MENU_CONFIG_CACHE_TS_V1";
@@ -245,19 +258,7 @@
     let __sizeInput;  // tham chiếu ô #size
 
     // Dữ liệu hiển thị (3 cột): [vòng cổ -> giá trị ghi vào #size, size chữ, cột 3] 
-    const SIZE_ROWS = [
-      ['38', '2/S', '46/ 240/ 165'],
-      ['39', '3/M', '48/ 245/  170'],
-      ['40', '4/L', '50/ 250/ 175'],
-      ['41', '5/XL', '52/ 255/ 180'],
-      ['42', '6/2X', '54/ 260/ 185'],
-      ['43', '7/3X', '56/ 265/ 190'],
-      ['44', '8/4X', '58/ 270/ 195'],
-      ['45', '9/5X', '60/ 275/ 200'],
-      ['46', '10/6X', '62/ 280/ 205'],
-      ['47', '11/7X', '64/ 285/ 210'],
-      ['48', '12/8X', '66/ 290/ 215']
-    ];
+
 
     // Tự tạo QR theo size, áp dụng cho 38 -> 48 và cả size mới sau này
     function getSizeQrSrc(neck) {
@@ -951,7 +952,7 @@
     }
   }
 
-  global.MenuComponent = { mount, buildCsvUrl, clearCache };
+  global.MenuComponent = { mount, buildCsvUrl, clearCache, getSizeRows: () => SIZE_ROWS.map(row => [...row]) };
 })(window);
 
 
