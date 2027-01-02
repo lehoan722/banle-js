@@ -1,12 +1,12 @@
-// HOANTUYET SMART CONNECTION V1.0 — không gửi lại lệnh nghiệp vụ.
-const VERSION = "1.0";
+// HOANTUYET SMART CONNECTION V1.0.1 — thông báo không chặn thao tác, không gửi lại lệnh nghiệp vụ.
+const VERSION = "1.0.1";
 const LABELS = {
   waiting: "Đang kiểm tra kết nối…",
   offline: "Mất mạng. Giữ nguyên trang và dữ liệu đang nhập.",
   retry: "Chưa kết nối được máy chủ. Đang thử lại.",
   expired: "Phiên đã kết thúc. Giữ dữ liệu đang nhập; cần đăng nhập lại.",
   changed: "Phiên đăng nhập đã thay đổi ở tab khác. Kiểm tra dữ liệu trước khi mở lại trang.",
-  denied: "Không xác minh được quyền kết nối. Bấm Thử lại hoặc báo quản lý.",
+  denied: "Không xác minh được quyền kết nối. Kiểm tra mạng hoặc báo quản lý.",
   ok: "Đã kết nối lại"
 };
 const SESSION_ERRORS = new Set(["session_not_found","refresh_token_not_found","refresh_token_already_used","session_expired","user_not_found","user_banned"]);
@@ -33,35 +33,40 @@ function sessionKey(session) {
 export function taoKetNoi({win = window, doc = document, nav = navigator, fetchGoc = globalThis.fetch.bind(globalThis), origin} = {}) {
   let client, active = false, requested = false, starting = null, state = "idle", key = null, generation = 0;
   let pending = null, timer = null, attempt = 0, lastFocus = 0, hideTimer = null;
-  let nextForce = 0, forceNeeded = false, box, label, button;
+  let nextForce = 0, forceNeeded = false, box, label;
   const log = [];
   const visible = () => !doc.hidden;
   const record = (event, status) => {
     log.push({time:new Date().toISOString(),event,status});
     if (log.length > 60) log.shift();
   };
+  // Chỉ thông báo trạng thái, không làm lớp phủ chặn menu/nút của trang.
+  // Tự ẩn ở MỌI trạng thái; ẩn thông báo không đồng nghĩa đã khôi phục phiên.
   function draw() {
     if (!doc.body || state === "idle") return;
     if (!box) {
       box = doc.createElement("aside");
       box.id = "ht-ket-noi-v1";
       box.setAttribute("role","status");
-      box.style.cssText = "position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;max-width:94vw;box-sizing:border-box;padding:8px 10px;border-radius:7px;box-shadow:0 2px 8px #0003;font:600 13px/1.4 system-ui,sans-serif;display:flex;gap:8px;align-items:center;";
+      box.setAttribute("aria-live","polite");
+      box.setAttribute("aria-atomic","true");
+      box.style.cssText = "position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;max-width:min(94vw,560px);width:max-content;box-sizing:border-box;padding:8px 10px;border-radius:7px;box-shadow:0 2px 8px #0003;font:600 13px/1.4 system-ui,sans-serif;display:flex;align-items:center;pointer-events:none;overflow-wrap:anywhere;";
+      // Toàn bộ toast không nhận click/chạm, kể cả phần chữ.
+      // Không đặt nút bấm hoặc phần tử focusable trong toast.
       label = doc.createElement("span");
-      button = doc.createElement("button");
-      button.type = "button";
-      button.textContent = "Thử lại";
-      button.style.cssText = "font:inherit;white-space:nowrap;color:#172536;background:white;border:1px solid #aaa;border-radius:5px;padding:4px 8px;cursor:pointer";
-      button.addEventListener("click", () => { void recover(true); });
-      box.append(label,button); doc.body.append(box);
+      label.style.pointerEvents = "none";
+      box.append(label); doc.body.append(box);
     }
     clearTimeout(hideTimer);
     label.textContent = LABELS[state] || "";
-    button.hidden = ["ok","waiting","expired","changed"].includes(state);
     box.style.display = "flex";
     box.style.background = state === "ok" ? "#d9f8df" : ["expired","changed","denied"].includes(state) ? "#ffe0dc" : "#fff0be";
     box.style.color = "#172536";
-    if (state === "ok") hideTimer = setTimeout(() => { if (state === "ok") box.style.display = "none"; }, 2500);
+    const shownState = state;
+    hideTimer = setTimeout(() => {
+      if (state === shownState) box.style.display = "none";
+      hideTimer = null;
+    }, state === "ok" ? 2500 : 5000);
   }
   function update(next, reason) {
     if (state === next) return;
