@@ -1,4 +1,5 @@
-// Kiểm bày mẫu V2.0.1 — Smart Quick Check
+// Kiểm bày mẫu V2.1 — Smart Menu & Search
+import { khoiTaoLichSuKiemBayMau } from './lich_su_kiem_baymau.js?v=2.1';
 import { khoiTaoGoiYMaKiemBayMau } from './goi_y_ma_kiem_baymau.js?v=1.0';
 import { khoiTaoChonSizeKiemBayMau } from './chon_size_kiem_baymau.js?v=1.0';
 import { openKiemTonHangLoat } from './kiem_baymau_kiem_ton_hang_loat.js?v=1.9.5';
@@ -33,7 +34,11 @@ let savingSession = false;
 let loadingSession = false;
 let selectedRows = new Set();
 let lastSavedRowsJson = '[]';
-let modalMode = 'load';
+let sessionInventory = [];
+let sessionSelection = new Set();
+let sessionActionBusy = false;
+let sessionMutationBusy = false;
+let historySearch = null;
 let currentAreaName = '';
 let currentIsStandard = false;
 let currentTaskId = null;
@@ -248,8 +253,6 @@ function updateActionAvailability() {
     if (el) el.disabled = !currentSessionId || isDirty;
   });
   $('btn-kiem-ton-hang-loat').disabled = !currentSessionId || isDirty || !checkSizeMode;
-  $('btn-merge').disabled = !isAdmin;
-  $('btn-delete-session').disabled = !isAdmin;
 }
 
 function currentRows() {
@@ -944,7 +947,7 @@ async function appendCheckedRow(masp, vitri, size = '') {
 }
 
 async function handleScan() {
-  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if (sessionMutationBusy || scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
   if (tableMode === 'task' || mergedSession) {
     setMessage('Phiếu công việc hoặc phiên ghép không dùng để quét. Hãy trở lại phiên kiểm nguồn hoặc tạo phiên mới.', 'warn');
     return;
@@ -1014,7 +1017,7 @@ async function handleScan() {
 }
 
 async function handleSizeEnter() {
-  if (!checkSizeMode || !pendingScan || scanBusy || savingSession || autoSaveInFlight || loadingSession || mergedSession || tableMode !== 'scan') return;
+  if (sessionMutationBusy || !checkSizeMode || !pendingScan || scanBusy || savingSession || autoSaveInFlight || loadingSession || mergedSession || tableMode !== 'scan') return;
   const size = normalizeText($('scan-size').value);
   if (!validCheckSize(size)) {
     if (quickMode) {
@@ -1056,7 +1059,7 @@ async function handleSizeEnter() {
 async function saveSession(options = {}) {
   const automatic = !!options.automatic;
   const focusAfter = options.focusAfter !== false;
-  if (tableMode !== 'scan' || mergedSession || savingSession || loadingSession || (!automatic && (scanBusy || autoSaveInFlight))) {
+  if (sessionMutationBusy || tableMode !== 'scan' || mergedSession || savingSession || loadingSession || (!automatic && (scanBusy || autoSaveInFlight))) {
     if (!automatic) setMessage('Hãy trở lại bảng quét phiên nguồn và chờ thao tác đang chạy hoàn tất.', 'warn');
     return false;
   }
@@ -1122,55 +1125,86 @@ async function listSessions() {
   return data || [];
 }
 
-function openSessionModal(mode, sessions) {
-  modalMode = mode;
-  const list = $('session-list');
-  const isMerge = mode === 'merge';
-  const isDelete = mode === 'delete';
-  $('session-modal-title').textContent = isMerge ? 'Chọn các phiên cần ghép' : isDelete ? 'Chọn các phiên cần xóa' : `Các phiên ${currentCoSo.toUpperCase()}`;
-  $('merge-actions').style.display = isMerge ? '' : 'none';
-  $('delete-actions').style.display = isDelete ? '' : 'none';
-
-  list.innerHTML = '';
-  if (!sessions.length) {
-    list.textContent = 'Chưa có phiên kiểm nào tại cơ sở này.';
-  } else {
-    sessions.forEach((s) => {
-      const row = document.createElement('div');
-      row.className = 'session-row';
-      row.innerHTML = `
-        ${(isMerge || isDelete) ? `<input type="checkbox" class="session-action-check" value="${s.id}">` : '<span>›</span>'}
-        <div class="session-main" data-id="${s.id}">
-          <div class="session-title">${s.maphien}${s.is_phien_ghep ? ' · Phiên ghép' : ''}${s.is_standard ? ' · CHUẨN' : ''}</div>
-          <div class="session-meta">${s.ngay_tao || ''} · ${s.tennv_tao || s.manv_tao || ''} · ${Number(s.so_dong || 0)} dòng${s.khu_vuc ? ' · ' + s.khu_vuc : ''}</div>
-        </div>`;
-      list.appendChild(row);
-    });
-  }
-
-  if (!isMerge && !isDelete) {
-    list.querySelectorAll('.session-main').forEach((el) => {
-      el.addEventListener('click', () => loadSession(el.dataset.id));
-    });
-  }
-  $('session-modal').classList.add('show');
+function sessionStatus(message) { $('session-status').textContent = message; }
+function syncSessionTools() {
+  $('session-admin-tools').hidden = !isAdmin;
+  $('session-selected-count').textContent = `Đã chọn ${sessionSelection.size} phiên`;
+  $('btn-confirm-merge').disabled = sessionActionBusy || !isAdmin || sessionSelection.size < 2;
+  $('btn-confirm-delete-session').disabled = sessionActionBusy || !isAdmin || !sessionSelection.size;
+  $('session-clear-selection').disabled = sessionActionBusy || !sessionSelection.size;
+  $('session-filter').disabled = sessionActionBusy;
+  $('session-modal-close').disabled = sessionActionBusy;
 }
-
-function closeModal() { $('session-modal').classList.remove('show'); }
-
+function renderSessionList() {
+  const list = $('session-list');
+  list.replaceChildren();
+  const q = normalizeMasp($('session-filter').value);
+  const sessions = sessionInventory.filter(s => normalizeMasp([s.maphien,s.khu_vuc,s.tennv_tao,s.manv_tao].join(' ')).includes(q));
+  if (!sessions.length) list.textContent = 'Không có phiên phù hợp.';
+  for (const s of sessions) {
+    const row = document.createElement('div');
+    row.className = 'session-row';
+    const check = document.createElement(isAdmin ? 'input' : 'span');
+    if (isAdmin) {
+      check.type = 'checkbox';
+      check.className = 'session-action-check';
+      check.checked = sessionSelection.has(s.id);
+      check.disabled = sessionActionBusy;
+      check.setAttribute('aria-label', 'Chọn ' + s.maphien);
+      check.addEventListener('change', () => {
+        if (check.checked) sessionSelection.add(s.id); else sessionSelection.delete(s.id);
+        syncSessionTools();
+      });
+    } else check.textContent = '›';
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'session-main';
+    main.disabled = sessionActionBusy;
+    const title = document.createElement('div');
+    title.className = 'session-title';
+    title.textContent = s.maphien + (s.is_phien_ghep ? ' · Phiên ghép' : '') + (s.is_standard ? ' · CHUẨN' : '');
+    const meta = document.createElement('div');
+    meta.className = 'session-meta';
+    meta.textContent = [s.ngay_tao,s.tennv_tao || s.manv_tao,Number(s.so_dong || 0)+' dòng',s.khu_vuc].filter(Boolean).join(' · ');
+    main.append(title,meta);
+    main.addEventListener('click', async () => {
+      if (sessionActionBusy || loadingSession) return;
+      if (!(await loadSession(s.id))) sessionStatus($('message').textContent || 'Chưa chuyển phiên.');
+    });
+    row.append(check,main); list.append(row);
+  }
+  syncSessionTools();
+}
+function closeModal() {
+  if (!sessionActionBusy) $('session-modal').classList.remove('show');
+}
+async function refreshSessionList() {
+  sessionInventory = await listSessions();
+  sessionSelection = new Set([...sessionSelection].filter(id => sessionInventory.some(s => s.id === id)));
+  renderSessionList();
+}
 async function showLoadSessions() {
+  if (sessionActionBusy || loadingSession) return;
+  goiYMa?.dong(); chonSize?.dong();
+  sessionSelection.clear(); sessionInventory = [];
+  $('session-filter').value = '';
+  $('session-modal-title').textContent = 'Quản lý phiên kiểm · ' + currentCoSo.toUpperCase();
+  $('session-modal').classList.add('show');
+  sessionActionBusy = true; renderSessionList();
+  sessionStatus('Đang tải danh sách phiên kiểm...');
   try {
-    setMessage('Đang tải danh sách phiên kiểm...');
-    openSessionModal('load', await listSessions());
-    setMessage('Chọn một phiên cùng cơ sở để tiếp tục kiểm.', 'ok');
+    await refreshSessionList();
+    sessionStatus(isAdmin ? 'Bấm tên phiên để tải; tích ô để ghép hoặc xóa.' : 'Bấm tên phiên để tải.');
   } catch (err) {
-    setMessage(`Không tải được danh sách phiên: ${err.message || err}`, 'err');
+    sessionStatus('Không tải được danh sách: ' + (err.message || err));
+  } finally {
+    sessionActionBusy = false; renderSessionList(); $('session-filter').focus();
   }
 }
 
 async function loadSession(id) {
-  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
-  if ((hasUnfinishedScan() || (isDirty && currentRows().length)) && !confirm('Phiên có dữ liệu chưa lưu hoặc đang chờ size. Chuyển phiên?')) return;
+  if (sessionActionBusy || scanBusy || savingSession || autoSaveInFlight || loadingSession) return false;
+  if ((hasUnfinishedScan() || (isDirty && (currentSessionId || currentRows().length))) && !confirm('Phiên có dữ liệu chưa lưu hoặc đang chờ size. Chuyển phiên?')) return false;
   loadingSession = true;
   syncSizeControls();
   try {
@@ -1209,8 +1243,10 @@ async function loadSession(id) {
     closeModal();
     setMessage(`Đã tải ${currentSessionCode}, gồm ${rows.length} dòng.`, 'ok');
     focusScan();
+    return true;
   } catch (err) {
     setMessage(`Không tải được phiên: ${err.message || err}`, 'err');
+    return false;
   } finally {
     loadingSession = false;
     syncSizeControls();
@@ -1572,7 +1608,7 @@ async function deleteSelectedRows() {
 }
 
 function newSession() {
-  if (scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
+  if (sessionMutationBusy || scanBusy || savingSession || autoSaveInFlight || loadingSession) return;
   if ((hasUnfinishedScan() || (isDirty && currentRows().length)) && !confirm('Dữ liệu hiện tại chưa lưu hoặc đang chờ size. Bạn có chắc muốn tạo phiên mới?')) return;
   if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
   autoSavePending = false;
@@ -1597,73 +1633,48 @@ function newSession() {
   focusScan();
 }
 
-async function showMergeSessions() {
-  if (!isAdmin) return;
-  try {
-    openSessionModal('merge', await listSessions());
-  } catch (err) {
-    setMessage(`Không tải được phiên để ghép: ${err.message || err}`, 'err');
-  }
-}
-
-async function confirmMerge() {
-  if (!isAdmin || modalMode !== 'merge') return;
-  const ids = Array.from(document.querySelectorAll('.session-action-check:checked')).map((x) => x.value);
-  if (ids.length < 2) {
-    setMessage('Phải chọn ít nhất hai phiên để ghép.', 'warn');
+async function runSessionAction(kind) {
+  if (!isAdmin || sessionActionBusy || loadingSession) return;
+  if (scanBusy || savingSession || autoSaveInFlight || hasUnfinishedScan() ||
+      (isDirty && (currentSessionId || currentRows().length))) {
+    sessionStatus('Hãy hoàn tất và lưu dữ liệu đang kiểm trước khi ghép hoặc xóa phiên.');
     return;
   }
+  const ids = [...sessionSelection];
+  const merge = kind === 'merge';
+  if (ids.length < (merge ? 2 : 1)) return;
+  sessionActionBusy = true; sessionMutationBusy = true; renderSessionList();
+  let completed = false;
   try {
-    const { data, error } = await supabase.rpc('kbm_merge_sessions', {
-      p_phien_ids: ids,
-      p_coso: currentCoSo,
-      p_manv: currentManv,
-      p_tennv: currentTenNv
-    });
+    const fresh = await listSessions();
+    const selected = fresh.filter(s => ids.includes(s.id));
+    if (selected.length !== ids.length) throw new Error('Danh sách phiên đã thay đổi. Vui lòng chọn lại.');
+    const names = selected.map(s => s.maphien).join(', ');
+    const total = selected.reduce((sum,s) => sum+Number(s.so_dong||0),0);
+    const prompt = merge ? `Ghép ${ids.length} phiên:\n${names}\n\nTiếp tục?` :
+      `Xóa ${ids.length} phiên (khoảng ${total} dòng hiển thị):\n${names}\n\nKhông thể hoàn tác. Tiếp tục?`;
+    if (!confirm(prompt)) return;
+    const {data,error} = merge
+      ? await supabase.rpc('kbm_merge_sessions',{p_phien_ids:ids,p_coso:currentCoSo,p_manv:currentManv,p_tennv:currentTenNv})
+      : await supabase.rpc('kbm_admin_delete_sessions',{p_phien_ids:ids,p_coso:currentCoSo});
     if (error) throw error;
-    closeModal();
-    await loadSession(data.id || data.phien_id);
-    setMessage(`Đã tạo phiên ghép ${data.maphien}.`, 'ok');
+    completed = true;
+    if (!merge && ids.includes(currentSessionId)) {
+      sessionMutationBusy = false; newSession(); sessionMutationBusy = true;
+    }
+    sessionSelection.clear();
+    sessionStatus(merge ? 'Đã ghép phiên ' + (data?.maphien || '') + '. Đang cập nhật danh sách...' :
+      'Đã xóa ' + (data?.deleted_count ?? ids.length) + ' phiên. Đang cập nhật danh sách...');
+    await refreshSessionList();
+    sessionStatus(merge ? 'Đã ghép phiên ' + (data?.maphien || '') + '. Bấm tên phiên mới để tải.' :
+      'Đã xóa ' + (data?.deleted_count ?? ids.length) + ' phiên.');
   } catch (err) {
-    setMessage(`Ghép phiên thất bại: ${err.message || err}`, 'err');
-  }
+    sessionStatus((completed ? 'Thao tác đã thành công, nhưng chưa tải lại được danh sách. Hãy đóng và mở lại. ' : 'Chưa xác nhận thành công. Hãy kiểm tra danh sách trước khi thực hiện lại. ') + (err.message || err));
+    if (completed) {sessionInventory = []; sessionSelection.clear();}
+  } finally { sessionMutationBusy = false; sessionActionBusy = false; renderSessionList(); $('session-filter').focus(); }
 }
-
-
-async function showDeleteSessions() {
-  if (!isAdmin) return;
-  try {
-    openSessionModal('delete', await listSessions());
-  } catch (err) {
-    setMessage(`Không tải được phiên để xóa: ${err.message || err}`, 'err');
-  }
-}
-
-async function confirmDeleteSessions() {
-  if (!isAdmin || modalMode !== 'delete') return;
-  const ids = Array.from(document.querySelectorAll('.session-action-check:checked')).map((x) => x.value);
-  if (!ids.length) {
-    setMessage('Bạn chưa chọn phiên cần xóa.', 'warn');
-    return;
-  }
-  const sessions = await listSessions();
-  const selected = sessions.filter(s => ids.includes(s.id));
-  const totalRows = selected.reduce((sum, s) => sum + Number(s.so_dong || 0), 0);
-  const names = selected.map(s => s.maphien).join(', ');
-  if (!confirm(`Bạn sắp xóa ${ids.length} phiên với khoảng ${totalRows} dòng dữ liệu:\n${names}\n\nThao tác này không thể hoàn tác. Tiếp tục?`)) return;
-  try {
-    const { data, error } = await supabase.rpc('kbm_admin_delete_sessions', {
-      p_phien_ids: ids,
-      p_coso: currentCoSo
-    });
-    if (error) throw error;
-    if (ids.includes(currentSessionId)) newSession();
-    closeModal();
-    setMessage(`Đã xóa ${data?.deleted_count || ids.length} phiên.`, 'ok');
-  } catch (err) {
-    setMessage(`Xóa phiên thất bại: ${err.message || err}`, 'err');
-  }
-}
+function confirmMerge() { return runSessionAction('merge'); }
+function confirmDeleteSessions() { return runSessionAction('delete'); }
 
 async function setCurrentAsStandard() {
   if (!isAdmin || !requireSaved()) return;
@@ -2226,14 +2237,12 @@ function attachEvents() {
     showScanTable(scanRowsForSave());
     setMessage('Đã trở lại bảng quét.', 'ok');
   });
-  $('btn-merge').addEventListener('click', showMergeSessions);
   $('btn-confirm-merge').addEventListener('click', confirmMerge);
   $('btn-save-baymau').addEventListener('click', saveBayMauToCatalog);
   $('btn-assign-session-task').addEventListener('click', assignCurrentSessionAsTask);
   $('btn-save-task').addEventListener('click', saveCurrentResultAsTask);
   $('btn-open-tasks').addEventListener('click', showTaskList);
   $('btn-task-complete').addEventListener('click', toggleTaskComplete);
-  $('btn-delete-session').addEventListener('click', showDeleteSessions);
   $('btn-confirm-delete-session').addEventListener('click', confirmDeleteSessions);
   $('btn-set-standard').addEventListener('click', setCurrentAsStandard);
   $('btn-compare').addEventListener('click', showCompareModal);
@@ -2249,11 +2258,44 @@ function attachEvents() {
     scheduleAutoSave(500);
   });
 
-  $('btn-toggle-commands').addEventListener('click', () => {
-    const p = $('command-panel');
-    const open = p.style.display === 'block';
-    p.style.display = open ? 'none' : 'block';
-    $('btn-toggle-commands').textContent = open ? 'Chức năng ▼' : 'Chức năng ▲';
+  const menu = $('command-panel');
+  const triggers = [...menu.querySelectorAll('.kbm-menu-trigger')];
+  const closeMenus = () => triggers.forEach(t => {
+    t.setAttribute('aria-expanded','false'); $(t.getAttribute('aria-controls')).hidden = true;
+  });
+  triggers.forEach(t => t.addEventListener('click', () => {
+    const wasOpen = t.getAttribute('aria-expanded') === 'true';
+    closeMenus();
+    if (!wasOpen) {
+      goiYMa?.dong(); chonSize?.dong();
+      t.setAttribute('aria-expanded','true'); $(t.getAttribute('aria-controls')).hidden = false;
+    }
+  }));
+  menu.addEventListener('click', e => { if (e.target.closest('.kbm-menu-items button')) closeMenus(); });
+  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target)) closeMenus(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeMenus();
+      if ($('session-modal').classList.contains('show')) closeModal();
+    }
+  });
+  $('session-filter').addEventListener('input',renderSessionList);
+  $('session-clear-selection').addEventListener('click',() => {sessionSelection.clear();renderSessionList();});
+  historySearch = khoiTaoLichSuKiemBayMau({
+    supabase,
+    getContext: () => ({coso:currentCoSo,isAdmin}),
+    onOpenSession: async (row) => {
+      if (currentCoSo !== row.coso) return false;
+      if (!(await loadSession(row.id_phien))) return false;
+      $('kbm-search-input').value = row.filterMasp || row.masp;
+      applyScanSearch();
+      return true;
+    },
+    onStock: masp => { if (typeof window.stockQuickPopup === 'function') window.stockQuickPopup(masp); }
+  });
+  $('kbm-search-history').addEventListener('click',() => {
+    goiYMa?.dong(); chonSize?.dong();
+    historySearch.open($('kbm-search-input').value);
   });
   $('btn-toggle-check').addEventListener('click', () => {
     showCheckError('');
@@ -2318,10 +2360,9 @@ function attachEvents() {
       currentManv = normalizeMasp(nhanvien?.manv || info.manv);
       currentTenNv = normalizeText(nhanvien?.tennv || info.tennv || currentManv);
       isAdmin = !!(nhanvien?.is_admin || info.is_admin);
-      $('btn-merge').style.display = isAdmin ? '' : 'none';
+      $('kbm-admin-menu').hidden = !isAdmin;
       $('btn-save-baymau').style.display = isAdmin ? '' : 'none';
       $('btn-set-standard').style.display = isAdmin ? '' : 'none';
-      $('btn-delete-session').style.display = isAdmin ? '' : 'none';
       $('btn-assign-session-task').style.display = isAdmin ? '' : 'none';
       $('btn-save-task').style.display = isAdmin ? '' : 'none';
       updateHeader();
