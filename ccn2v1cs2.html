@@ -1360,7 +1360,7 @@
                 const ccnBackup = localStorage.getItem('CCN2V1_DRAFT_BACKUP');
                 const ccnBackupTime = localStorage.getItem('CCN2V1_DRAFT_BACKUP_TIME');
 
-                await window.supabase.auth.signOut();
+                await window.supabase.auth.signOut({ scope: "local" });
                 localStorage.clear();
                 sessionStorage.clear();
 

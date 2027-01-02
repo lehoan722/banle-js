@@ -809,7 +809,7 @@
         // dang xuat
         document.getElementById('btn-logout').onclick = async function () {
             if (window.supabase && window.supabase.auth) {
-                await window.supabase.auth.signOut();
+                await window.supabase.auth.signOut({ scope: "local" });
                 localStorage.clear();
                 sessionStorage.clear();
             }

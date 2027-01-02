@@ -805,7 +805,7 @@
                 statusEl.style.color = 'red';
 
                 // Đăng xuất ngay nếu nhập mã nhân viên sai!
-                await supabase.auth.signOut();
+                await supabase.auth.signOut({ scope: "local" });
                 localStorage.clear();
                 sessionStorage.clear();
 
@@ -1037,7 +1037,7 @@
         async function dangXuatApp() {
             // Copy đoạn đăng xuất cũ ở đây hoặc gọi hàm logout bạn đã viết
             if (window.supabase && window.supabase.auth) {
-                await window.supabase.auth.signOut();
+                await window.supabase.auth.signOut({ scope: "local" });
                 localStorage.clear();
                 sessionStorage.clear();
                 localStorage.removeItem("quyen_sua_hoadon");

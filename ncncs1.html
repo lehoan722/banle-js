@@ -998,7 +998,7 @@
 
         async function dangXuatApp() {
             if (window.supabase && window.supabase.auth) {
-                await window.supabase.auth.signOut();
+                await window.supabase.auth.signOut({ scope: "local" });
                 localStorage.clear();
                 sessionStorage.clear();
                 localStorage.removeItem("quyen_sua_hoadon");

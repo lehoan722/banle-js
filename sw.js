@@ -1,62 +1,35 @@
-// sw.js
-const CACHE_NAME = 'banle-offline-v3';
-const URLS_TO_CACHE = [
-  '/',
-  '/banlemt1.1.html',
-  '/scripts/main.js',
-  '/scripts/index.js',
-  '/scripts/supabaseClient.js',
-  '/style.css',
-  '/favicon.ico',
-  '/chamcongcs1.html',
-  
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  // Thêm file offline nếu có: '/offline.html' 
-];
-
+// SMART CONNECTION V1.0: chỉ cache ảnh icon tĩnh, không cache API/Auth/HTML/JS.
+const CACHE_NAME = 'hoantuyet-icons-v4';
+const ICONS = new Set(['/favicon.ico','/icons/icon-192.png','/icons/icon-512.png']);
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(async cache => {
-      const promises = URLS_TO_CACHE.map(async url => {
-        try {
-          const response = await fetch(url, { cache: 'no-store' });
-          if (response.ok) {
-            await cache.put(url, response.clone());
-          } else {
-            console.warn('❌ Không thể cache:', url);
-          }
-        } catch (err) {
-          console.error('⚠️ Lỗi khi tải:', url, err);
-        }
-      });
-      await Promise.all(promises);
-    })
-  );
+  event.waitUntil(self.skipWaiting());
 });
-
-// Fetch handler với fallback nếu fetch lỗi
-self.addEventListener('fetch', function (event) {
-  event.respondWith(
-    caches.match(event.request).then(function (response) {
-      return response || fetch(event.request).catch(err => {
-        console.warn("⚠️ Lỗi fetch:", event.request.url, err);
-        // Trả về response rỗng tránh lỗi
-        return new Response('', {
-          status: 408,
-          statusText: 'Offline fallback'
-        });
-      });
-    })
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    await caches.delete('banle-offline-v3');
+    await self.clients.claim();
+  })());
 });
-
-self.addEventListener("activate", event => {
-  event.waitUntil(self.clients.claim());
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin ||
+      url.search || req.mode === 'navigate' || !ICONS.has(url.pathname)) return;
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(req);
+      if (response.ok) {
+        try { await (await caches.open(CACHE_NAME)).put(req,response.clone()); } catch (_) {}
+      }
+      return response;
+    } catch (error) {
+      const cached = await caches.match(req,{cacheName:CACHE_NAME});
+      if (cached) return cached;
+      throw error;
+    }
+  })());
 });
-
-// HOANTUYET_NOTIFICATION_V1: keep the existing offline fetch handler unchanged.
+// Giữ nguyên xử lý push và notificationclick hiện có.
 self.addEventListener('push', event => {
   let item = {};
   try { item = event.data ? event.data.json() : {}; }

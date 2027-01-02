@@ -275,7 +275,7 @@
 
       if (!resp.ok || !r.ok) {
         tokenAdminTam = "";
-        await supabaseQuanTri.auth.signOut().catch(() => {});
+        await supabaseQuanTri.auth.signOut({ scope: "local" }).catch(() => {});
         if (resp.status === 403) {
           throw new Error("Tài khoản này đăng nhập được nhưng không có quyền ADMIN.");
         }
