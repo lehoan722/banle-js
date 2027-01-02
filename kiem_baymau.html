@@ -11,7 +11,7 @@
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.5.1"></script>
   <script src="./scripts/menu-component.js?v=kbm-quick-1.0"></script>
-  <script type="module" src="./scripts/kiem_baymau.js?v=2.0.0-quick"></script>
+  <script type="module" src="./scripts/kiem_baymau.js?v=2.0.1-quick"></script>
 
   <style>
     :root {
@@ -58,7 +58,8 @@
     .sticky-top {
       position: sticky;
       top: 0;
-      z-index: 50;
+      /* Hai popup nhập liệu phải ở trên toàn bộ các lớp của bảng HOT. */
+      z-index: 100;
       background: var(--bg);
       padding-bottom: 6px;
     }
@@ -189,6 +190,10 @@
     #message.err { color: var(--danger); border-color: #e6a4a4; }
 
     #hot {
+      /* Giới hạn cả header/clone của Handsontable vào một stacking context. */
+      position: relative;
+      z-index: 0;
+      isolation: isolate;
       background: #fff;
       border-radius: 10px;
       overflow: hidden;
