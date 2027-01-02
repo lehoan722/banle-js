@@ -1,11 +1,11 @@
-// HOANTUYET SMART CONNECTION V1.0.1 — thông báo không chặn thao tác, không gửi lại lệnh nghiệp vụ.
-const VERSION = "1.0.1";
+// HOANTUYET SMART CONNECTION V1.0.2 — xác minh cùng người dùng khi đổi phiên, không gửi lại lệnh nghiệp vụ.
+const VERSION = "1.0.2";
 const LABELS = {
   waiting: "Đang kiểm tra kết nối…",
   offline: "Mất mạng. Giữ nguyên trang và dữ liệu đang nhập.",
   retry: "Chưa kết nối được máy chủ. Đang thử lại.",
   expired: "Phiên đã kết thúc. Giữ dữ liệu đang nhập; cần đăng nhập lại.",
-  changed: "Phiên đăng nhập đã thay đổi ở tab khác. Kiểm tra dữ liệu trước khi mở lại trang.",
+  changed: "Phiên đăng nhập thay đổi. Đang cần xác minh lại đúng người dùng. Giữ nguyên dữ liệu.",
   denied: "Không xác minh được quyền kết nối. Kiểm tra mạng hoặc báo quản lý.",
   ok: "Đã kết nối lại"
 };
@@ -34,6 +34,73 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
   let client, active = false, requested = false, starting = null, state = "idle", key = null, generation = 0;
   let pending = null, timer = null, attempt = 0, lastFocus = 0, hideTimer = null;
   let nextForce = 0, forceNeeded = false, box, label;
+  let profile = null, observedKey = null, reconciliation = null, changeTimer = null;
+  function readProfile() {
+    try {
+      const ls = win.localStorage;
+      const manv = (ls.getItem("manv") || "").trim().toUpperCase();
+      const cs = (ls.getItem("diadiem") || "").trim().toLowerCase();
+      const admin = ls.getItem("is_admin");
+      const kind = (ls.getItem("auth_kind") || (admin === "true" ? "admin" : admin === "false" ? "employee" : "")).toLowerCase();
+      if (!manv || !["cs1","cs2"].includes(cs) || !["admin","employee"].includes(kind) ||
+          admin !== String(kind === "admin")) return null;
+      return {manv,cs,kind,edit:ls.getItem("quyen_sua_hoadon") || ""};
+    } catch { return null; }
+  }
+  const sameProfile = () => !!profile && JSON.stringify(profile) === JSON.stringify(readProfile());
+  const parts = k => { try { return JSON.parse(k || "null") || []; } catch { return []; } };
+  const uuid = s => typeof s === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
+  function cancelChangeTimer() { if (changeTimer !== null) clearTimeout(changeTimer); changeTimer = null; }
+  function markChanged(session) {
+    const candidate = sessionKey(session);
+    if (state !== "changed" || observedKey !== candidate) {
+      generation++; observedKey = candidate; cancelTimer(); cancelChangeTimer();
+      update("changed","identity-changed");
+      // Callback auth chỉ đánh dấu. Thực hiện RPC sau khi SDK đã nhả khóa.
+      changeTimer = setTimeout(() => { changeTimer = null; void reconcile(); }, 700);
+    }
+  }
+  async function reconcile() {
+    if (!active || state !== "changed" || nav.onLine === false) return false;
+    if (reconciliation) return reconciliation;
+    const gen = generation, oldKey = key;
+    const work = (async () => {
+      try {
+        if (!sameProfile()) { record("profile-mismatch","changed"); return false; }
+        const [oldUid,oldSid] = parts(oldKey);
+        if (!uuid(oldUid) || !uuid(oldSid)) return false;
+        const first = await client.auth.getSession();
+        if (first.error || !first.data?.session) return false;
+        const candidate = first.data.session;
+        const candidateKey = sessionKey(candidate);
+        const [newUid,newSid] = parts(candidateKey);
+        if (newUid !== oldUid || !uuid(newSid)) { record("different-account","changed"); return false; }
+        if (generation !== gen || state !== "changed" || !sameProfile()) return false;
+        const u = await client.auth.getUser();
+        if (u.error || u.data?.user?.id !== oldUid) return false;
+        // Cả phiên cũ lẫn mới phải thuộc cùng nhân viên tại DB (warehouse dùng chung UID).
+        // RPC chỉ đọc, không nhận mặc định rằng cùng UID là cùng nhân viên.
+        const v = await client.rpc("ht_ket_noi_xac_minh_phien_v102",{
+          p_phien_cu:oldSid,p_manv:profile.manv,p_coso:profile.cs,p_kind:profile.kind
+        });
+        if (v.error || v.data?.ok !== true || v.data?.phien !== newSid) {
+          record("server-identity-not-verified","changed"); return false;
+        }
+        const last = await client.auth.getSession();
+        if (last.error || sessionKey(last.data?.session) !== candidateKey ||
+            generation !== gen || state !== "changed" || key !== oldKey || !sameProfile()) return false;
+        key = candidateKey; observedKey = candidateKey; generation++;
+        cancelTimer(); cancelChangeTimer(); attempt = 0; forceNeeded = false; nextForce = 0;
+        update("ok","same-actor-verified");
+        win.dispatchEvent(new CustomEvent("ht:ket-noi-phuc-hoi"));
+        return true;
+      } catch {
+        record("identity-check-unavailable","changed"); return false;
+      }
+    })();
+    reconciliation = work;
+    try { return await work; } finally { if (reconciliation === work) reconciliation = null; }
+  }
   const log = [];
   const visible = () => !doc.hidden;
   const record = (event, status) => {
@@ -121,11 +188,11 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
       throw new Error("Phiên đã kết thúc. Cần đăng nhập lại; không tự tải lại trang.");
     }
     const newKey = sessionKey(session);
-    if (active && (state === "changed" || (key && newKey !== key))) {
-      cancelTimer(); update("changed","identity-changed");
-      throw new Error("Phiên đăng nhập đã thay đổi. Kiểm tra hóa đơn đang nhập trước khi mở lại trang.");
-    }
     if (active && state === "expired") throw new Error("Phiên đã kết thúc. Cần xác thực lại.");
+    if (active && (state === "changed" || (key && newKey !== key))) {
+      if (state !== "changed" || observedKey !== newKey) markChanged(session);
+      throw Object.assign(new Error("Phiên đăng nhập đã thay đổi. Chưa xác minh cùng người dùng."),{code:"HT_SESSION_CHANGED"});
+    }
     if (active && !key) key = newKey;
     return session;
   }
@@ -136,7 +203,12 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
   }
   async function getSessionForUse() {
     try {
-      const session = await readSession();
+      let session;
+      try { session = await readSession(); }
+      catch (e) {
+        if (state !== "changed" || !await reconcile()) throw e;
+        session = await readSession();
+      }
       if (session.expires_at && session.expires_at * 1000 <= Date.now()) {
         report({code:"PGRST301"});
         throw new Error("Phiên đang cần làm mới. Thử lại sau khi kết nối phục hồi.");
@@ -149,7 +221,8 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
     }
   }
   function recover(manual = false, probe = true) {
-    if (!active || ["expired","changed"].includes(state)) return Promise.resolve(false);
+    if (!active || state === "expired") return Promise.resolve(false);
+    if (state === "changed") return reconcile();
     if (pending) return pending;
     if (nav.onLine === false) { update("offline","browser-offline"); return Promise.resolve(false); }
     if (!manual && !visible()) return Promise.resolve(false);
@@ -212,10 +285,11 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
         if (requested && session && ["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)) setTimeout(()=>start(session),0);
         return;
       }
-      if (event === "SIGNED_OUT") { generation++; cancelTimer(); update("expired","signed-out"); return; }
-      if (session && key && sessionKey(session) !== key) { generation++; cancelTimer(); update("changed","identity-changed"); }
+      if (event === "SIGNED_OUT") { generation++; cancelTimer(); cancelChangeTimer(); update("expired","signed-out"); return; }
+      if (state === "expired") return; // đăng xuất thật: không tự đăng nhập.
+      if (session && key && (sessionKey(session) !== key || state === "changed")) markChanged(session);
     });
-    win.addEventListener("online",()=>{ if (active && !["expired","changed"].includes(state)) { update("retry","browser-online"); cancelTimer(); void recover(); } });
+    win.addEventListener("online",()=>{ if (active && state === "changed") void reconcile(); else if (active && state !== "expired") { update("retry","browser-online"); cancelTimer(); void recover(); } });
     win.addEventListener("offline",()=>{ if (active && !["expired","changed"].includes(state)) { cancelTimer(); update("offline","browser-offline"); } });
     win.addEventListener("focus",wake);
     doc.addEventListener("visibilitychange",wake);
@@ -223,7 +297,7 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
   }
   function start(session, explicitLogin = false) {
     requested = true;
-    if (active && !(explicitLogin && session && ["expired","changed"].includes(state))) return;
+    if (active && !(explicitLogin && session)) return;
     if (!session) {
       // Một số trang đăng ký keeper ngay khi mở, trước lúc đăng nhập.
       if (!starting && !active) starting = client.auth.getSession().then(({data,error}) => {
@@ -232,7 +306,8 @@ export function taoKetNoi({win = window, doc = document, nav = navigator, fetchG
       return;
     }
     const reset = active;
-    active = true; key = sessionKey(session); generation++; attempt = 0;
+    active = true; key = sessionKey(session); observedKey = key; profile = readProfile();
+    generation++; attempt = 0; cancelChangeTimer(); cancelTimer();
     forceNeeded = false; nextForce = 0;
     if (reset) { cancelTimer(); update("ok","explicit-login"); }
     if (nav.onLine === false) update("offline","start-offline");
