@@ -16,6 +16,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
+import { ganPhienBayMau } from "../lib/gan_phien_bay_mau.js";
 import { xacThucMatKhauNhanVien, traLoiLoiXacThuc } from "../lib/xac_thuc_mat_khau_nhan_vien.js";
 
 const SUPABASE_URL =
@@ -284,6 +285,8 @@ async function handleExchange(req, res) {
       error: "Không tạo được warehouse session",
     });
   }
+
+  await ganPhienBayMau(admin,signInData.session,nv.manv,wh.diadiem);
 
   // KBM V1.9: cung danh tinh SSO da ky nhu login-cs1, chi sau khi Passkey thanh cong.
   const secret = process.env.ONLINE_CRM_SESSION_SECRET;

@@ -8,6 +8,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
+import { ganPhienBayMau } from "../lib/gan_phien_bay_mau.js";
 import { xacThucMatKhauNhanVien, diaChiIpXacThuc } from "../lib/xac_thuc_mat_khau_nhan_vien.js";
 
 const SUPABASE_URL =
@@ -493,6 +494,7 @@ export default async function handler(req, res) {
     }
 
     const session = signInData.session;
+    await ganPhienBayMau(supabaseAdmin,session,nv.manv,diadiem);
 
     // Dang nhap dung: xoa bo dem tai khoan+IP; van giu bo dem IP tong.
     // Bo dem tai khoan/IP da reset trong RPC tap trung.
