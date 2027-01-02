@@ -443,6 +443,10 @@ async function htFinishCommitted(result,payload,fromRecovery=false) {
   return {...result, post_save_warnings:warnings};
 }
 export async function luuHoaDonBaoMat(opts={}) {
+  const ketNoiState=window.HT_KET_NOI?.getState();
+  if(ketNoiState==="changed" || ketNoiState==="expired") {
+    return {ok:false,code:"HT_SESSION_CHANGED",message:"Phiên đã kết thúc hoặc thay đổi. Giữ nguyên hóa đơn và kiểm tra phiên trước khi tiếp tục."};
+  }
   if(dangLuuBaoMat) return {ok:false,code:"SAVE_IN_PROGRESS",silent:true};
   if(htCommitted?.ok) {
     if(HT_RECOVERY_V3 && htRecoveredCommit) return htMarkRecoveredCommit(htCommitted);

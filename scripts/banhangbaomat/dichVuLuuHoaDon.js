@@ -1,12 +1,13 @@
 // scripts/banhangbaomat/dichVuLuuHoaDon.js
 
-import { supabase } from "../supabaseClient.js";
+import { supabase, layPhienAnToan } from "../supabaseClient.js";
 
 export async function guiDuLieuLuuBaoMat(payload,maXacNhan=null,signal=undefined) {
   if (!payload || typeof payload !== "object") {
     throw new Error("SECURE_PAYLOAD_INVALID");
   }
 
+  await layPhienAnToan();
   let q = supabase.rpc(
     maXacNhan ? "rpc_sua_hoa_don_xac_nhan" : "rpc_save_invoice_secure",
     maXacNhan ? {p_payload:payload,p_ma_xac_nhan:maXacNhan} : {p_payload:payload}
