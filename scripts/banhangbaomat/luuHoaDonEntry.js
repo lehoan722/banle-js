@@ -348,7 +348,8 @@ function htError(e,id) {
     details:e?.details||"",hint:e?.hint||"",time:new Date().toISOString()});
 }
 async function htLookup(id) {
-  const {supabase} = await import("../supabaseClient.js");
+  const {supabase,layPhienAnToan} = await import("../supabaseClient.js");
+  await layPhienAnToan();
   let q = supabase.rpc("rpc_secure_save_status_v2",{p_request_id:id});
   const signal=HT_RECOVERY_V3 ? htTimeout(8000) : undefined;
   if(signal) q=q.abortSignal(signal);
@@ -368,12 +369,12 @@ function htMarkRecoveredCommit(result) {
     message:"Hóa đơn "+result.sohd+" ĐÃ LƯU trên máy chủ. Không lưu lại hóa đơn này. Nếu cần in, mở lại hóa đơn để in. Bấm Thêm mới để tiếp tục; nếu màn hình đang có đơn khác, ghi lại hàng trước khi bấm Thêm mới."};
 }
 async function htRequestRecovery(id,huy) {
-  const {supabase}=await import("../supabaseClient.js");
-  const {data,error}=await supabase.auth.getSession();
-  if(error||!data?.session?.access_token) throw new Error("NO_SESSION");
+  const {layPhienAnToan}=await import("../supabaseClient.js");
+  const session=await layPhienAnToan();
+  if(!session?.access_token) throw new Error("NO_SESSION");
   const r=await fetch("/api/online/session",{
     method:"POST",cache:"no-store",credentials:"same-origin",
-    headers:{"Content-Type":"application/json",Authorization:"Bearer "+data.session.access_token},
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
     body:JSON.stringify({action:"khoi_phuc_secure_save_v3",args:{request_id:id,cs:location.pathname.toLowerCase().includes("cs1")?"cs1":"cs2",huy}}),
     signal:htTimeout(12000)
   });
@@ -443,11 +444,22 @@ async function htFinishCommitted(result,payload,fromRecovery=false) {
   return {...result, post_save_warnings:warnings};
 }
 export async function luuHoaDonBaoMat(opts={}) {
-  const ketNoiState=window.HT_KET_NOI?.getState();
-  if(ketNoiState==="changed" || ketNoiState==="expired") {
-    return {ok:false,code:"HT_SESSION_CHANGED",message:"Phiên đã kết thúc hoặc thay đổi. Giữ nguyên hóa đơn và kiểm tra phiên trước khi tiếp tục."};
-  }
   if(dangLuuBaoMat) return {ok:false,code:"SAVE_IN_PROGRESS",silent:true};
+  const ketNoi=window.HT_KET_NOI;
+  const ketNoiState=ketNoi?.getState();
+  if(ketNoiState==="changed" || ketNoiState==="expired") {
+    // Giữ chốt chống trùng; kiểm tra phiên trước khi gửi bất kỳ lệnh lưu nào.
+    // Không tự lưu lại: người dùng chủ động bấm Lưu lần nữa sau xác minh.
+    dangLuuBaoMat=true;
+    try {
+      if(ketNoiState==="changed" && await ketNoi.reconnect() && ketNoi.getState()==="ok") {
+        return {ok:false,code:"HT_SESSION_RECOVERED",message:"Đã xác minh đúng người dùng và phục hồi phiên. Hóa đơn vẫn giữ nguyên. Bấm Lưu lại để tiếp tục."};
+      }
+      return {ok:false,code:"HT_SESSION_CHANGED",message:"Chưa xác minh được cùng người dùng hoặc phiên đã kết thúc. Giữ nguyên hóa đơn. Kiểm tra đúng tài khoản, cơ sở và kết nối trước khi lưu lại."};
+    } catch {
+      return {ok:false,code:"HT_SESSION_CHANGED",message:"Chưa xác minh được phiên. Giữ nguyên hóa đơn và thử lại sau."};
+    } finally { dangLuuBaoMat=false; }
+  }
   if(htCommitted?.ok) {
     if(HT_RECOVERY_V3 && htRecoveredCommit) return htMarkRecoveredCommit(htCommitted);
     // Duplicate click while the previous invoice is already committed:
@@ -457,6 +469,11 @@ export async function luuHoaDonBaoMat(opts={}) {
   dangLuuBaoMat=true;
   let id=htReadId() || (HT_RECOVERY_V3 ? htPendingPayload?.request_id : null), payload=htPendingPayload;
   try {
+    // Kiểm tra phiên trước cả tra cứu/đóng yêu cầu cũ, không tạo ID mới nếu chưa xác minh.
+    if(ketNoi?.getSessionForUse) {
+      try { await ketNoi.getSessionForUse(); }
+      catch { return {ok:false,code:"HT_SESSION_UNVERIFIED",message:"Chưa xác minh được phiên hiện tại. Giữ nguyên hóa đơn, kiểm tra kết nối và bấm Lưu lại."}; }
+    }
     if(HT_RECOVERY_V3 && id) return await htRecoverPending(id);
     if(opts.recoveryOnly) return {ok:false,silent:true};
     if(id && !payload) {
