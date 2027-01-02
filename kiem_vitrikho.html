@@ -10,7 +10,7 @@
 
   <!-- Dùng lại popup và module đăng nhập hiện có của hệ thống -->
   <script src="./scripts/stockQuickPopup.js?v=1.0"></script>
-  <script type="module" src="./scripts/kiem_vitrikho.js?v=1.8.1"></script>
+  <script type="module" src="./scripts/kiem_vitrikho.js?v=1.8.2-goi-y-masp"></script>
 
   <style>
     :root {
@@ -98,6 +98,27 @@
 
     #current-location { font-weight: 700; border: 2px solid #7cb7e8; }
     #scan-masp { font-weight: 700; text-transform: uppercase; border: 2px solid #59a56a; }
+
+    /* Danh sách gợi ý riêng cho ô quét mã; không dùng chung ô tìm trong phiên. */
+    .kvt-masp-wrap { position: relative; min-width: 0; }
+    #kvt-masp-suggestions {
+      position: absolute; top: calc(100% + 3px); left: 0; right: 0;
+      z-index: 90; max-height: min(280px, 42vh); overflow-y: auto;
+      overscroll-behavior: contain; background: #fff; border: 1px solid #9ebed6;
+      border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,.16);
+    }
+    #kvt-masp-suggestions[hidden] { display: none; }
+    #kvt-masp-suggestions button {
+      display: block; width: 100%; min-height: 40px; border: 0;
+      border-bottom: 1px solid #e7e9ed; border-radius: 0; text-align: left;
+      padding: 8px 10px; font-size: 15px; font-weight: 400; overflow-wrap: anywhere;
+    }
+    #kvt-masp-suggestions button:last-child { border-bottom: 0; }
+    #kvt-masp-suggestions button:hover,
+    #kvt-masp-suggestions button[aria-selected="true"] { background: #e6f2ff; }
+    #kvt-masp-suggestions b { color: #155e93; }
+    #kvt-masp-suggestions small { display: block; color: #576071; font-size: 12px; }
+
 
     /* Tìm trong phiên kiểm: không thay thế ô quét mã. */
     #kvt-search-panel { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:7px; margin-top:7px; align-items:center; }
@@ -299,7 +320,12 @@
         </div>
 
         <div class="grid-2 scan-location-row">
-          <input id="scan-masp" type="text" placeholder="Quét mã sản phẩm" autocomplete="off" inputmode="text">
+          <div class="kvt-masp-wrap">
+            <input id="scan-masp" type="text" placeholder="Quét mã sản phẩm" autocomplete="off" inputmode="text"
+              role="combobox" aria-label="Quét hoặc nhập mã sản phẩm" aria-autocomplete="list"
+              aria-controls="kvt-masp-suggestions" aria-expanded="false">
+            <div id="kvt-masp-suggestions" role="listbox" aria-label="Mã sản phẩm trong danh mục" hidden></div>
+          </div>
           <input id="current-location" type="text" list="warehouse-location-list" placeholder="Chọn vị trí kho" autocomplete="off"><datalist id="warehouse-location-list"></datalist>
         </div>
         <div class="grid-1 mt7">
