@@ -117,7 +117,7 @@ export async function khoiTaoDangNhapEmailAdmin(options = {}) {
       }
     } catch (e) {
       // Không phải admin -> signOut luôn
-      try { await window.supabase.auth.signOut(); } catch (_) {}
+      try { await window.supabase.auth.signOut({ scope: "local" }); } catch (_) {}
       localStorage.removeItem('is_admin');
 
       if (e?.code === 'NOT_ADMIN') {
@@ -166,7 +166,7 @@ export async function dangXuatEmail(options = {}) {
   const { loginContainerId = 'login-container', appContainerId = 'app-container' } = options;
 
   try {
-    await window.supabase.auth.signOut();
+    await window.supabase.auth.signOut({ scope: "local" });
   } catch (_) {}
 
   localStorage.removeItem('is_admin');

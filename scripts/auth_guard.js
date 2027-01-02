@@ -6,7 +6,7 @@
 import { supabase } from "./supabaseClient.js";
 
 // Cache quyền theo từng trang (theo manv + page)
-const CACHE_KEY = "perm_cache_page_ok_v2";
+const CACHE_KEY = "perm_cache_page_ok_v3";
 const CACHE_TTL_MS = 2 * 60 * 1000; // 2 phút
 
 function getCurrentPagePath() {
@@ -39,13 +39,9 @@ function writeJSON(key, val) {
 }
 
 async function getIsAdmin() {
-  try {
-    const { data, error } = await supabase.rpc("is_admin");
-    if (error) return false;
-    return !!data;
-  } catch (e) {
-    return false;
-  }
+  const { data, error } = await supabase.rpc("is_admin");
+  if (error) throw error;
+  return data === true;
 }
 
 function renderBlocked(message) {
@@ -76,8 +72,7 @@ function renderBlocked(message) {
 
   wrap.querySelector("#auth-guard-back")?.addEventListener("click", () => history.back());
   wrap.querySelector("#auth-guard-logout")?.addEventListener("click", async () => {
-    try { localStorage.clear(); } catch (e) {}
-    try { await supabase.auth.signOut(); } catch (e) {}
+    try { await supabase.auth.signOut({ scope: "local" }); } catch (e) {}
     location.href = "/"; // hoặc trang login của bạn
   });
 }
@@ -107,18 +102,21 @@ async function hasAccessByPath(manv, pagePath) {
   const tries = [pg, pg.startsWith("/") ? pg : ("/" + pg)];
 
   let ok = false;
+  let lastError = null;
   for (const pTry of tries) {
     try {
       const { data, error } = await supabase.rpc("has_access_path", {
         p_manv: mv,
         p_path: pTry
       });
-      if (!error && data === true) {
+      if (error) { lastError=error; continue; }
+      if (data === true) {
         ok = true;
         break;
       }
-    } catch (e) {}
+    } catch (e) { lastError=e; }
   }
+  if (!ok && lastError) throw lastError;
 
   writeJSON(CACHE_KEY, { manv: mv, page: pg, ts: now, ok });
   return ok;
@@ -128,7 +126,7 @@ async function hasAccessByPath(manv, pagePath) {
  * ensureAccess({ manv })
  * - manv: mã nhân viên lấy từ localStorage (bạn set sau khi login nội bộ).
  */
-export async function ensureAccess({ manv } = {}) {
+async function checkAccess({ manv } = {}) {
   const page = getCurrentPagePath();
 
   // Cho qua các trang login (tùy bạn thêm/bớt)
@@ -136,15 +134,14 @@ export async function ensureAccess({ manv } = {}) {
   if (lower.includes("login") || lower.includes("dangnhap")) return true;
 
   // Nếu đang có session supabase => có thể check admin
-  let user = null;
-  try {
-    const r = await supabase.auth.getUser();
-    user = r?.data?.user || null;
-  } catch (e) {}
+  const r = await supabase.auth.getUser();
+  if (r.error) throw r.error;
+  const user = r.data?.user;
+  if (!user) throw new Error("Không có phiên đăng nhập");
 
   // Đồng bộ is_admin vào currentUser nếu có
   let currentUser = readJSON("currentUser", null);
-  const isAdmin = user ? await getIsAdmin() : !!currentUser?.is_admin;
+  const isAdmin = await getIsAdmin();
 
   // Đồng bộ lại currentUser để main.js và các trang khác nhận đúng trạng thái ADMIN
   if (!currentUser && isAdmin) {
@@ -179,4 +176,30 @@ export async function ensureAccess({ manv } = {}) {
     return false;
   }
   return true;
+}
+
+
+// Giữ nguyên kiểm tra quyền server, không chuyển lỗi mạng thành "không có quyền".
+// Chỉ chạy ở lúc khởi tạo trang. Không tải lại trang, không lặp lệnh ghi.
+export async function ensureAccess(options = {}) {
+  for (;;) {
+    try { return await checkAccess(options); }
+    catch(e) {
+      window.HT_KET_NOI?.report(e);
+      const retry = await new Promise(resolve => {
+        const panel=document.createElement("div");
+        panel.style.cssText="position:fixed;inset:0;z-index:999999;background:#f5f6f8;display:grid;place-content:center;padding:24px;font:600 16px system-ui";
+        const msg=document.createElement("p");
+        msg.textContent="Chưa xác minh được quyền truy cập. Kiểm tra kết nối rồi bấm Thử lại. Nếu phiên đã kết thúc, hãy đăng nhập lại.";
+        const btn=document.createElement("button");btn.type="button";btn.textContent="Thử lại kiểm tra quyền";
+        const back=document.createElement("button");back.type="button";back.textContent="Quay lại";
+        panel.append(msg,btn,back);document.body.append(panel);
+        const finish=value=>{window.removeEventListener("ht:ket-noi-phuc-hoi",onRecovery);panel.remove();resolve(value);};
+        const onRecovery=()=>finish(true);
+        btn.onclick=()=>finish(true);back.onclick=()=>{finish(false);history.back();};
+        window.addEventListener("ht:ket-noi-phuc-hoi",onRecovery,{once:true});
+      });
+      if (!retry) return false;
+    }
+  }
 }

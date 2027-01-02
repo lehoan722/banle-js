@@ -811,7 +811,7 @@ async function initPageAfterLogin() {
       alert('❌ Bạn không có quyền truy cập trang Lịch sử chứng từ.');
 
       try {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
       } catch (e) {
         console.warn('Không signOut được khi chặn truy cập non-admin:', e);
       }
@@ -845,7 +845,7 @@ function init() {
           alert('❌ Bạn không được phép truy cập trang này.');
 
           try {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: "local" });
           } catch (e) {
             console.warn('Không signOut được sau khi chặn non-admin:', e);
           }

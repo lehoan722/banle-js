@@ -128,7 +128,7 @@ export function createPasskeyManager({ supabaseUrl, supabaseAnonKey }) {
   }
 
   async function signOutIdentity() {
-    try { await identityClient.auth.signOut(); } catch { }
+    try { await identityClient.auth.signOut({ scope: "local" }); } catch { }
   }
 
   async function listCurrentPasskeys() {

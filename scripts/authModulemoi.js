@@ -234,13 +234,13 @@ async function loginAdmin({ cs, email, password }) {
 
   const isAdmin = await checkIsAdminBestEffort();
   if (!isAdmin) {
-    await window.supabase.auth.signOut().catch(() => { });
+    await window.supabase.auth.signOut({ scope: "local" }).catch(() => { });
     throw new Error("Tài khoản không có quyền admin");
   }
 
   const profile = await readAdminProfile();
   if (!profile) {
-    await window.supabase.auth.signOut().catch(() => { });
+    await window.supabase.auth.signOut({ scope: "local" }).catch(() => { });
     throw new Error("Không đọc được hồ sơ admin");
   }
 
@@ -261,7 +261,7 @@ export async function logoutAndClear() {
   try { await fetch('/api/online/session', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'}),credentials:'same-origin'}); } catch {}
 
   try {
-    await window.supabase.auth.signOut();
+    await window.supabase.auth.signOut({ scope: "local" });
   } catch { }
 
   clearUiProfile();

@@ -1881,7 +1881,7 @@ function xemTonDongDangChon() {
 async function dangXuatApp() {
   try {
     if (window.supabase?.auth) {
-      await window.supabase.auth.signOut();
+      await window.supabase.auth.signOut({ scope: "local" });
     }
   } catch (e) {
     console.warn("signOut error:", e);

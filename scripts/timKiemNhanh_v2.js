@@ -786,6 +786,7 @@ async function search(reset=true){
     $("btnMore").style.display="none";
   }catch(e){
     if(version===requestVersion){console.error(e);
+    window.HT_KET_NOI?.report(e);
     if(reset)clearResults("Không tải được kết quả. Hãy chọn lại điều kiện tìm kiếm.",true);
     toast("Lỗi tìm sản phẩm V2: "+(e.message||e),5000);}
   }finally{
@@ -1556,9 +1557,14 @@ async function initScanner(){
 }
 
 let appStarted=false;
+let khoiTaoChoKetNoi=false;
+window.addEventListener("ht:ket-noi-phuc-hoi",()=>{
+  if(khoiTaoChoKetNoi&&!appStarted)void startApp();
+});
 async function startApp(){
   if(appStarted)return;
   appStarted=true;
+  khoiTaoChoKetNoi=false;
   refreshAuthState();
 
   // Nhận MASP từ StockQuick thật sớm để mã xuất hiện ngay trên ô nhập.
@@ -1571,7 +1577,11 @@ async function startApp(){
   khachV27.init();loadSelected();recoverSaleAcks();renderSourceLocation();renderSelected();renderSizes();renderModes();clearResults("Quét mã hoặc nhập mã sản phẩm rồi nhấn Enter để bắt đầu.");
   try{
     if(!validBranch())throw new Error("Không xác định được CS1/CS2 từ phiên đăng nhập.");
-    await loadConfig();
+    try { await loadConfig(); } catch(e) {
+      window.HT_KET_NOI?.report(e);
+      khoiTaoChoKetNoi=["offline","retry","waiting"].includes(window.HT_KET_NOI?.getState());
+      throw e;
+    }
     renderGroups();
     bind();
     khoiTaoTomTatTimKiem();

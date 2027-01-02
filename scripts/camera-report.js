@@ -193,7 +193,7 @@ async function bootstrapAuth() {
       showOnly("login"); el.email.focus(); return;
     }
     if (!isAdmin) {
-      await supabase.auth.signOut().catch(() => {});
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
       setLoginError("Tài khoản hiện tại không có quyền Admin."); showOnly("login"); return;
     }
     await enterApp(session);
@@ -212,7 +212,7 @@ async function handleLogin(event) {
     if (error || !data?.session) throw new Error("Email hoặc mật khẩu không đúng.");
     const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
     if (adminError) throw adminError;
-    if (isAdmin !== true) { await supabase.auth.signOut().catch(() => {}); throw new Error("Tài khoản này không có quyền Admin."); }
+    if (isAdmin !== true) { await supabase.auth.signOut({ scope: "local" }).catch(() => {}); throw new Error("Tài khoản này không có quyền Admin."); }
     localStorage.setItem("last_login_identifier", email); localStorage.setItem("is_admin", "true");
     el.password.value = ""; await enterApp(data.session);
   } catch (error) { console.error(error); setLoginError(error?.message || "Không đăng nhập được."); }
@@ -220,7 +220,7 @@ async function handleLogin(event) {
 }
 
 async function handleLogout() {
-  stopAutoRefresh(); await supabase.auth.signOut().catch(() => {});
+  stopAutoRefresh(); await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   ["manv", "tennv", "is_admin", "quyen_sua_hoadon"].forEach((key) => { localStorage.removeItem(key); sessionStorage.removeItem(key); });
   currentUser = null; showOnly("login"); el.password.value = ""; el.email.focus();
 }

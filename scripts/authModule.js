@@ -1,5 +1,5 @@
 // scripts/authModule.js
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.48.0/+esm";
+import { batKetNoiSauDangNhap } from "./supabaseClient.js";
 import { initCopyDuLieu } from "./copyDuLieu.js";
 import { createPasskeyManager } from "./passkeyModule.js";
 
@@ -14,22 +14,6 @@ for (const storageName of ["localStorage", "sessionStorage"]) {
 const SUPABASE_URL = "https://rddjrmbyftlcvrgzlyby.supabase.co";
 const SUPABASE_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJkZGpybWJ5ZnRsY3ZyZ3pseWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDY3NjU4MDQsImV4cCI6MjA2MjM0MTgwNH0.-0xtqxn6b9OBz4unTTvJ4klxizWhHa1iSuYGm7cOYTM";
-
-// Luôn tái sử dụng 1 instance trên window để đồng bộ session giữa các trang/tab
-if (
-  !window.supabase ||
-  !window.supabase.auth ||
-  typeof window.supabase.auth.setSession !== "function"
-) {
-  window.supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: {
-      persistSession: true,
-      storage: localStorage,   // ✅ giữ đăng nhập lâu dài trên máy riêng
-      autoRefreshToken: true,
-      detectSessionInUrl: true
-    }
-  });
-}
 
 // Helper: lấy client Supabase chuẩn (cho page nào muốn dùng chung)
 export function getSupabaseClient() {
@@ -77,9 +61,9 @@ function registerAuthStateListener() {
   if (authStateListenerRegistered) return;
   authStateListenerRegistered = true;
 
-  window.supabase.auth.onAuthStateChange(async (event, session) => {
+  window.supabase.auth.onAuthStateChange((event, session) => {
     try {
-      if (event === "SIGNED_OUT" || !session) {
+      if (event === "SIGNED_OUT") {
         clearLocalAuthProfile({ keepBranch: true, keepIdentifier: true });
         return;
       }
@@ -140,9 +124,10 @@ async function checkIsAdminBestEffortGlobal({ forceRpc = false } = {}) {
 
     // Chỉ đăng nhập ADMIN mới bắt buộc xác minh quyền bằng RPC.
     const { data, error } = await window.supabase.rpc("is_admin");
-    if (error) return false;
+    if (error) throw error;
     return data === true;
-  } catch {
+  } catch (error) {
+    if (forceRpc) throw error;
     return false;
   }
 }
@@ -169,7 +154,7 @@ async function hydrateCurrentUserFromSession(macDinhDiaDiem = "cs1") {
 
         if (!profErr && prof) {
           if (prof.active === false) {
-            await window.supabase.auth.signOut().catch(() => { });
+            await window.supabase.auth.signOut({ scope: "global" }).catch(() => { });
             throw new Error("Tài khoản admin đang bị khóa");
           }
 
@@ -201,7 +186,7 @@ async function hydrateCurrentUserFromSession(macDinhDiaDiem = "cs1") {
 
         if (!nvErr && nv) {
           if (nv.trangthai === false) {
-            await window.supabase.auth.signOut().catch(() => { });
+            await window.supabase.auth.signOut({ scope: "global" }).catch(() => { });
             throw new Error("Tài khoản nhân viên đang bị khóa");
           }
 
@@ -397,6 +382,7 @@ export function khoiTaoDangNhapDungChung(options = {}) {
   if (tuDongKhoaCoSo) csSelect.disabled = true;
 
   function showAppAfterLogin(nhanvienLike, context) {
+    batKetNoiSauDangNhap(context?.session);
     const hook =
       typeof onLoginSuccess === "function"
         ? Promise.resolve(onLoginSuccess(nhanvienLike, context))
@@ -541,9 +527,14 @@ export function khoiTaoDangNhapDungChung(options = {}) {
       return { ok: false, error: "Không đăng nhập được" };
     }
 
-    const isAdmin = await checkIsAdminBestEffortGlobal({ forceRpc: true });
+    let isAdmin;
+    try { isAdmin = await checkIsAdminBestEffortGlobal({ forceRpc: true }); }
+    catch (error) {
+      await window.supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      return {ok:false,error:"Chưa xác minh được quyền ADMIN. Kiểm tra kết nối và thử đăng nhập lại."};
+    }
     if (!isAdmin) {
-      await window.supabase.auth.signOut().catch(() => { });
+      await window.supabase.auth.signOut({ scope: "local" }).catch(() => { });
       return { ok: false, error: "Không được phép đăng nhập" };
     }
 
@@ -562,7 +553,7 @@ export function khoiTaoDangNhapDungChung(options = {}) {
 
         if (!profErr && prof) {
           if (prof.active === false) {
-            await window.supabase.auth.signOut().catch(() => { });
+            await window.supabase.auth.signOut({ scope: "global" }).catch(() => { });
             return { ok: false, error: "Tài khoản admin đang bị khóa" };
           }
           manvAdmin = String(prof.manv || "ADMIN").trim().toUpperCase();
@@ -994,7 +985,7 @@ export async function dangXuatDungChung(options = {}) {
   // =====================================================
   try {
     if (window.supabase && window.supabase.auth) {
-      await window.supabase.auth.signOut();
+      await window.supabase.auth.signOut({ scope: "local" });
     }
   } catch (err) {
     console.warn('Lỗi khi signOut Supabase:', err);

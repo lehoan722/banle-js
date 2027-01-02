@@ -1,0 +1,238 @@
+// HOANTUYET SMART CONNECTION V1.0 — không gửi lại lệnh nghiệp vụ.
+const VERSION = "1.0";
+const LABELS = {
+  waiting: "Đang kiểm tra kết nối…",
+  offline: "Mất mạng. Giữ nguyên trang và dữ liệu đang nhập.",
+  retry: "Chưa kết nối được máy chủ. Đang thử lại.",
+  expired: "Phiên đã kết thúc. Giữ dữ liệu đang nhập; cần đăng nhập lại.",
+  changed: "Phiên đăng nhập đã thay đổi ở tab khác. Kiểm tra dữ liệu trước khi mở lại trang.",
+  denied: "Không xác minh được quyền kết nối. Bấm Thử lại hoặc báo quản lý.",
+  ok: "Đã kết nối lại"
+};
+const SESSION_ERRORS = new Set(["session_not_found","refresh_token_not_found","refresh_token_already_used","session_expired","user_not_found","user_banned"]);
+export function phanLoaiLoi(error) {
+  if (!error) return null;
+  const status = Number(error.status || 0);
+  const code = String(error.code || "");
+  if (SESSION_ERRORS.has(code) || error.name === "AuthSessionMissingError") return "expired";
+  if (code === "PGRST301" || status === 401) return "retry";
+  if (status === 403) return "denied";
+  if (status === 408 || status === 429 || status >= 500 || error.name === "AuthRetryableFetchError" ||
+      error.name === "TypeError" || /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|network connection/i.test(String(error.message || ""))) return "retry";
+  return null;
+}
+function sessionKey(session) {
+  if (!session) return null;
+  try {
+    const b = session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");
+    const payload = JSON.parse(atob(b.padEnd(Math.ceil(b.length/4)*4,"=")));
+    return JSON.stringify([session.user?.id, payload.session_id || ""]);
+  } catch { return JSON.stringify([session.user?.id || "", ""]); }
+}
+// Chỉ một điều phối viên mỗi tab. SDK giữ autoRefreshToken + khóa đa tab.
+export function taoKetNoi({win = window, doc = document, nav = navigator, fetchGoc = globalThis.fetch.bind(globalThis), origin} = {}) {
+  let client, active = false, requested = false, starting = null, state = "idle", key = null, generation = 0;
+  let pending = null, timer = null, attempt = 0, lastFocus = 0, hideTimer = null;
+  let nextForce = 0, forceNeeded = false, box, label, button;
+  const log = [];
+  const visible = () => !doc.hidden;
+  const record = (event, status) => {
+    log.push({time:new Date().toISOString(),event,status});
+    if (log.length > 60) log.shift();
+  };
+  function draw() {
+    if (!doc.body || state === "idle") return;
+    if (!box) {
+      box = doc.createElement("aside");
+      box.id = "ht-ket-noi-v1";
+      box.setAttribute("role","status");
+      box.style.cssText = "position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;max-width:94vw;box-sizing:border-box;padding:8px 10px;border-radius:7px;box-shadow:0 2px 8px #0003;font:600 13px/1.4 system-ui,sans-serif;display:flex;gap:8px;align-items:center;";
+      label = doc.createElement("span");
+      button = doc.createElement("button");
+      button.type = "button";
+      button.textContent = "Thử lại";
+      button.style.cssText = "font:inherit;white-space:nowrap;color:#172536;background:white;border:1px solid #aaa;border-radius:5px;padding:4px 8px;cursor:pointer";
+      button.addEventListener("click", () => { void recover(true); });
+      box.append(label,button); doc.body.append(box);
+    }
+    clearTimeout(hideTimer);
+    label.textContent = LABELS[state] || "";
+    button.hidden = ["ok","waiting","expired","changed"].includes(state);
+    box.style.display = "flex";
+    box.style.background = state === "ok" ? "#d9f8df" : ["expired","changed","denied"].includes(state) ? "#ffe0dc" : "#fff0be";
+    box.style.color = "#172536";
+    if (state === "ok") hideTimer = setTimeout(() => { if (state === "ok") box.style.display = "none"; }, 2500);
+  }
+  function update(next, reason) {
+    if (state === next) return;
+    state = next; record(reason,next); draw();
+    win.dispatchEvent(new CustomEvent("ht:ket-noi",{detail:{state,reason}}));
+  }
+  function cancelTimer() { if (timer !== null) clearTimeout(timer); timer = null; }
+  function schedule(immediate = false) {
+    if (!active || !visible() || nav.onLine === false || ["expired","changed","denied"].includes(state) || timer !== null) return;
+    const delays = [2500,5000,10000,20000,40000,60000];
+    timer = setTimeout(() => { timer = null; void recover(); }, immediate ? 0 : delays[Math.min(attempt,delays.length-1)]);
+  }
+  function report(error) {
+    if (!active || ["expired","changed"].includes(state)) return;
+    const kind = phanLoaiLoi(error);
+    if (!kind) return;
+    record("request-"+(Number(error.status)||0),kind);
+    if (kind === "expired") { cancelTimer(); update("expired","session-ended"); return; }
+    if (kind === "denied") return; // 403 nghiệp vụ không đồng nghĩa mất mạng.
+    if (String(error.code || "") === "PGRST301") forceNeeded = true;
+    update(nav.onLine === false ? "offline" : "retry","request-error");
+    schedule();
+  }
+  async function trackedFetch(input, init) {
+    let watched = false;
+    try {
+      const u = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      watched = u.origin === origin && (u.pathname.startsWith("/rest/v1/") || u.pathname.startsWith("/storage/v1/"));
+    } catch {}
+    // Không đổi request, headers, body, response, timeout hay tự gửi lại.
+    try {
+      const response = await fetchGoc(input,init);
+      if (watched && active && !response.ok) {
+        const status = response.status;
+        if (status === 401) {
+          report({status});
+          // Chỉ đọc mã lỗi JWT; không lưu body và không chờ clone ở luồng nghiệp vụ.
+          try { void response.clone().json().then(e => {
+            if (e?.code === "PGRST301") report({code:e.code,status});
+          }).catch(()=>{}); } catch {}
+        } else if (status === 408 || status === 429 || status >= 500) report({status});
+      }
+      return response;
+    } catch (error) {
+      if (watched && error?.name !== "AbortError") report(error);
+      throw error;
+    }
+  }
+  function assertIdentity(session) {
+    if (!session) {
+      if (active) { cancelTimer(); update("expired","no-session"); }
+      throw new Error("Phiên đã kết thúc. Cần đăng nhập lại; không tự tải lại trang.");
+    }
+    const newKey = sessionKey(session);
+    if (active && (state === "changed" || (key && newKey !== key))) {
+      cancelTimer(); update("changed","identity-changed");
+      throw new Error("Phiên đăng nhập đã thay đổi. Kiểm tra hóa đơn đang nhập trước khi mở lại trang.");
+    }
+    if (active && state === "expired") throw new Error("Phiên đã kết thúc. Cần xác thực lại.");
+    if (active && !key) key = newKey;
+    return session;
+  }
+  async function readSession() {
+    const {data,error} = await client.auth.getSession();
+    if (error) { report(error); throw error; }
+    return assertIdentity(data?.session);
+  }
+  async function getSessionForUse() {
+    try {
+      const session = await readSession();
+      if (session.expires_at && session.expires_at * 1000 <= Date.now()) {
+        report({code:"PGRST301"});
+        throw new Error("Phiên đang cần làm mới. Thử lại sau khi kết nối phục hồi.");
+      }
+      return session;
+    } catch(e) {
+      if (phanLoaiLoi(e) === "retry" || nav.onLine === false)
+        throw new Error("Chưa xác minh được phiên do kết nối. Giữ nguyên hóa đơn, kiểm tra lại trước khi lưu.");
+      throw e;
+    }
+  }
+  function recover(manual = false, probe = true) {
+    if (!active || ["expired","changed"].includes(state)) return Promise.resolve(false);
+    if (pending) return pending;
+    if (nav.onLine === false) { update("offline","browser-offline"); return Promise.resolve(false); }
+    if (!manual && !visible()) return Promise.resolve(false);
+    cancelTimer();
+    const currentGeneration = generation;
+    const wasDegraded = ["offline","retry","waiting","denied"].includes(state);
+    pending = (async () => {
+      try {
+        let session = await readSession();
+        if (!active || currentGeneration !== generation) return false;
+        // SDK getSession đã tự làm mới khi gần hết hạn; chỉ refresh cưỡng bức với PGRST301.
+        if (forceNeeded && Date.now() >= nextForce) {
+          nextForce = Date.now()+60000; forceNeeded = false;
+          const {data,error} = await client.auth.refreshSession();
+          if (error) { report(error); throw error; }
+          session = assertIdentity(data?.session);
+        }
+        if (probe || wasDegraded) {
+          const userResult = await client.auth.getUser();
+          if (userResult.error) {
+            if (Number(userResult.error.status) === 401 && !SESSION_ERRORS.has(userResult.error.code)) forceNeeded = true;
+            throw userResult.error;
+          }
+          if (!userResult.data?.user || userResult.data.user.id !== session.user?.id)
+            throw Object.assign(new Error("Không xác minh được phiên"), {code:"session_not_found"});
+          // RPC chỉ đọc đã có sẵn trong luồng lưu hóa đơn.
+          const result = await client.rpc("server_now_iso");
+          if (result.error || !result.data) throw result.error ? {...result.error,status:result.status || result.error.status} : new Error("Không xác minh được máy chủ");
+        }
+        if (!active || currentGeneration !== generation || ["changed","expired"].includes(state)) return false;
+        attempt = 0;
+        if (wasDegraded || manual) {
+          update("ok","verified");
+          win.dispatchEvent(new CustomEvent("ht:ket-noi-phuc-hoi"));
+        }
+        return true;
+      } catch(e) {
+        if (!active || currentGeneration !== generation || ["changed","expired"].includes(state)) return false;
+        const kind = phanLoaiLoi(e);
+        if (kind === "expired") update("expired","session-ended");
+        else if (kind === "denied" || !kind) update("denied","verification-failed");
+        else { update(nav.onLine === false ? "offline":"retry","verification-retry"); attempt++; schedule(); }
+        return false;
+      }
+    })().finally(() => { pending = null; });
+    return pending;
+  }
+  function wake() {
+    if (!active || !visible() || Date.now()-lastFocus < 15000) return;
+    lastFocus = Date.now();
+    if (["retry","offline","waiting"].includes(state)) { cancelTimer(); void recover(); }
+    else if (state !== "denied") void recover(false,false);
+  }
+  function attach(sb) {
+    if (client) return;
+    client = sb;
+    client.auth.onAuthStateChange((event,session) => {
+      // Không gọi API Supabase trực tiếp bên trong callback auth (tránh deadlock).
+      if (!active) {
+        if (requested && session && ["INITIAL_SESSION","SIGNED_IN","TOKEN_REFRESHED"].includes(event)) setTimeout(()=>start(session),0);
+        return;
+      }
+      if (event === "SIGNED_OUT") { generation++; cancelTimer(); update("expired","signed-out"); return; }
+      if (session && key && sessionKey(session) !== key) { generation++; cancelTimer(); update("changed","identity-changed"); }
+    });
+    win.addEventListener("online",()=>{ if (active && !["expired","changed"].includes(state)) { update("retry","browser-online"); cancelTimer(); void recover(); } });
+    win.addEventListener("offline",()=>{ if (active && !["expired","changed"].includes(state)) { cancelTimer(); update("offline","browser-offline"); } });
+    win.addEventListener("focus",wake);
+    doc.addEventListener("visibilitychange",wake);
+    setInterval(wake, 5*60*1000);
+  }
+  function start(session, explicitLogin = false) {
+    requested = true;
+    if (active && !(explicitLogin && session && ["expired","changed"].includes(state))) return;
+    if (!session) {
+      // Một số trang đăng ký keeper ngay khi mở, trước lúc đăng nhập.
+      if (!starting && !active) starting = client.auth.getSession().then(({data,error}) => {
+        if (!error && data?.session && !active) start(data.session);
+      }).catch(()=>{}).finally(()=>{starting=null;});
+      return;
+    }
+    const reset = active;
+    active = true; key = sessionKey(session); generation++; attempt = 0;
+    forceNeeded = false; nextForce = 0;
+    if (reset) { cancelTimer(); update("ok","explicit-login"); }
+    if (nav.onLine === false) update("offline","start-offline");
+    else void recover(false,false);
+  }
+  return {version:VERSION,attach,start,fetch:trackedFetch,report,reconnect:()=>recover(true),getSessionForUse,
+    getState:()=>state,getDiagnostics:()=>({version:VERSION,state,events:log.map(x=>({...x}))})};
+}

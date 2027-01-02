@@ -12,7 +12,7 @@ async function blockNonAdminAccess(message = '❌ Bạn không được phép tr
   alert(message);
 
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   } catch (e) {
     console.warn('Không signOut được khi chặn non-admin:', e);
   }

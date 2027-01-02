@@ -14,7 +14,7 @@ export async function onlineVerify(){
 export async function onlineLogin(email,password){
  const {data,error}=await onlineSB.auth.signInWithPassword({email:email.trim(),password});
  if(error||!data?.user)throw new Error(error?.message||'Đăng nhập Online thất bại');
- try{const user=await onlineVerify();return user;}catch(e){await onlineSB.auth.signOut();throw e;}
+ try{const user=await onlineVerify();return user;}catch(e){await onlineSB.auth.signOut({ scope: "local" });throw e;}
 }
-export async function onlineLogout(){await onlineSB.auth.signOut();}
+export async function onlineLogout(){await onlineSB.auth.signOut({ scope: "local" });}
 export function onlineLoginUrl(back=location.pathname+location.search){return '/hoantuyet_online_login.html?redirect='+encodeURIComponent(back);}
